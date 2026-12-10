@@ -740,6 +740,39 @@ export interface Runner extends Ownership {
   agent_definitions: Array<{ id: string; name: string; acp_agent: string | null }>;
   /** Runs allowed at once per machine agent name (e.g. `{claude: 1}`); absent = unlimited. */
   agent_concurrency?: Record<string, number>;
+  /** Full git commit of the acp-web-proxy build (0.5.0+). */
+  commit?: string;
+  /**
+   * Follow new acp-web-proxy releases: carrier moves the default to each new
+   * release and asks the machine to update. Off: it stays on its version
+   * unless given one of its own. Absent (older carrier): on.
+   */
+  proxy_auto_update?: boolean;
+  /** acp-web-proxy version, target and update state (newer carrier only). */
+  proxy?: RunnerProxy;
+}
+
+/** A runner's acp-web-proxy version as carrier sees it. */
+export interface RunnerProxy {
+  version: string;
+  commit: string;
+  auto_update?: boolean;
+  /** The release it should run: its own, or the default; null = none. */
+  target: { ref: string; sha: string; source: "runner" | "default" } | null;
+  /** Null when unknown (no target, or the machine reports no commit). */
+  up_to_date: boolean | null;
+  /** What the machine allows (its own config.yaml). */
+  updates: { mode: string; source: string; supervised: boolean } | null;
+  update_status: RunnerUpdateStatus | null;
+}
+
+export interface RunnerUpdateStatus {
+  /** requested | accepted | waiting | installing | restarting | done | failed | refused | unsupported */
+  state: string;
+  ref: string | null;
+  sha: string | null;
+  error: string | null;
+  updated_at: string | null;
 }
 
 export interface RunnerLimit {
@@ -791,6 +824,8 @@ export interface RunnerUpdateRequest {
   team_id?: string;
   /** Merged into the stored map; null removes that agent's cap. */
   agent_concurrency?: Record<string, number | null>;
+  /** Follow new acp-web-proxy releases (owner only). */
+  proxy_auto_update?: boolean;
 }
 
 export async function updateRunner(
@@ -800,6 +835,11 @@ export async function updateRunner(
     method: "PATCH",
     body: JSON.stringify(payload),
   });
+}
+
+/** Ask a runner again to move to its target acp-web-proxy release. */
+export async function retryRunnerUpdate(id: string): Promise<{ runner_id: string; outcome: string }> {
+  return request(`${RUNNERS}/${encodeURIComponent(id)}/update`, { method: "POST" });
 }
 
 // ─── Agent-runtime concurrency ───────────────────────────────────────────────

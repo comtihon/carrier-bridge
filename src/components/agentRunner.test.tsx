@@ -6,6 +6,7 @@ vi.mock("@/lib/api", async () => {
   return {
     ...actual,
     updateAgent: vi.fn(async (id: string, p: Record<string, unknown>) => ({ id, ...p })),
+    updateRunner: vi.fn(async (id: string, p: Record<string, unknown>) => ({ id, ...p })),
     listRunners: vi.fn(async () => []),
     listRuntimePools: vi.fn(async () => []),
     listLlmProviders: vi.fn(async () => []),
@@ -120,5 +121,49 @@ describe("agent on a runner", () => {
     expect(api.updateAgent).toHaveBeenCalledWith("pi", expect.objectContaining({
       default_runtime: "pool", pool_id: "eng", protocol: "acp", runner_id: null, acp_agent: null,
     }));
+  });
+
+  it("shows the machine's proxy autoupdate, on by default, and saves a change on the runner", async () => {
+    const onSave = vi.fn();
+    render(<AgentModal
+      agent={{ ...agent, default_runtime: "runner", protocol: "acp", runner_id: "r1", acp_agent: "claude" }}
+      onSave={onSave} onClose={vi.fn()} />);
+    const box = await screen.findByLabelText("Enable proxy autoupdate");
+    await waitFor(() => expect(box).not.toBeDisabled());
+    expect(box).toBeChecked();
+
+    fireEvent.click(box);
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect(api.updateRunner).toHaveBeenCalledWith("r1", { proxy_auto_update: false });
+  });
+
+  it("leaves the runner alone when the checkbox is not changed", async () => {
+    vi.mocked(api.listRunners).mockResolvedValue([runner({ proxy_auto_update: false })]);
+    const onSave = vi.fn();
+    render(<AgentModal
+      agent={{ ...agent, default_runtime: "runner", protocol: "acp", runner_id: "r1", acp_agent: "claude" }}
+      onSave={onSave} onClose={vi.fn()} />);
+    const box = await screen.findByLabelText("Enable proxy autoupdate");
+    await waitFor(() => expect(box).not.toBeDisabled());
+    expect(box).not.toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect(api.updateRunner).not.toHaveBeenCalled();
+  });
+
+  it("does not save the agent when the machine's setting is refused", async () => {
+    vi.mocked(api.updateRunner).mockRejectedValueOnce(new Error("Only the runner's owner may change how it updates"));
+    const onSave = vi.fn();
+    render(<AgentModal
+      agent={{ ...agent, default_runtime: "runner", protocol: "acp", runner_id: "r1", acp_agent: "claude" }}
+      onSave={onSave} onClose={vi.fn()} />);
+    const box = await screen.findByLabelText("Enable proxy autoupdate");
+    await waitFor(() => expect(box).not.toBeDisabled());
+    fireEvent.click(box);
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+    expect(await screen.findByText("Only the runner's owner may change how it updates")).toBeInTheDocument();
+    expect(api.updateAgent).not.toHaveBeenCalled();
+    expect(onSave).not.toHaveBeenCalled();
   });
 });

@@ -4,10 +4,10 @@ import { useCallback, useEffect, useState } from "react";
 import { Bot, Gauge, Laptop, Loader2, Pencil, Plus, Unplug } from "lucide-react";
 import { clsx } from "clsx";
 import {
-  addRunnerAgent, deleteRunner, isSuperAdmin, listRunners, updateRunner,
+  addRunnerAgent, deleteRunner, isSuperAdmin, listRunners, retryRunnerUpdate, updateRunner,
   type CurrentUser, type Runner, type Visibility,
 } from "@/lib/api";
-import { agentDisplayName, formatAgo, formatClock } from "@/lib/runners";
+import { agentDisplayName, autoUpdateOf, formatAgo, formatClock, proxyUpdateText } from "@/lib/runners";
 import { PanelShell } from "./dock";
 import { VisibilityBadge, VisibilityControl, canEdit, useCurrentUser, useTeams } from "../Visibility";
 
@@ -21,6 +21,10 @@ import { VisibilityBadge, VisibilityControl, canEdit, useCurrentUser, useTeams }
  * Each agent can carry a concurrency cap (`agent_concurrency`): the most runs
  * of it on this machine at once, across all workflows and users — the rest
  * queue. Whoever can edit the machine can set or clear it.
+ *
+ * Under the machine line: its acp-web-proxy update state ("up to date",
+ * "v0.6.0 available", "updating …", "update … failed" with a Retry), and an
+ * "auto-update" toggle — on, carrier moves the machine to each new release.
  *
  * Connecting a new machine happens in a dialog the caller owns (`onConnect`),
  * so `#approve-runner` can open it without this panel. Online state changes
@@ -156,6 +160,7 @@ function RunnerCard({ runner, me, now, act, onOpenAgent, onAgentAdded }: {
         {" · "}{runner.os}/{runner.arch}
         {runner.version && <> · v{runner.version}</>}
       </p>
+      <ProxyUpdateLine runner={runner} editable={editable} act={act} />
       {owner && <p className="text-[10px] text-slate-500">Owned by <span className="text-slate-300">{owner}</span></p>}
 
       {confirmRevoke && (
@@ -233,6 +238,40 @@ function RunnerCard({ runner, me, now, act, onOpenAgent, onAgentAdded }: {
           );
         })}
       </ul>
+    </div>
+  );
+}
+
+/** The machine's acp-web-proxy update state, a retry, and its auto-update toggle. */
+function ProxyUpdateLine({ runner, editable, act }: {
+  runner: Runner;
+  editable: boolean;
+  act: (change: () => Promise<unknown>) => Promise<void>;
+}) {
+  const status = proxyUpdateText(runner.proxy);
+  const auto = autoUpdateOf(runner);
+  return (
+    <div className="flex items-center gap-1.5 text-[10px] text-slate-500 min-w-0" data-testid="runner-proxy">
+      {status && (
+        <span title={status.text} className={clsx("truncate", {
+          "text-emerald-400": status.tone === "ok",
+          "text-sky-300": status.tone === "busy",
+          "text-amber-300": status.tone === "warn",
+        })}>{status.text}</span>
+      )}
+      {status?.canRetry && editable && (
+        <button onClick={() => act(() => retryRunnerUpdate(runner.id))}
+          className="shrink-0 px-1 rounded border border-slate-700 hover:bg-slate-800 text-slate-300">
+          {status.tone === "warn" ? "Retry" : "Update"}
+        </button>
+      )}
+      <label className="ml-auto flex items-center gap-1 shrink-0"
+        title="On: carrier moves this machine to each new acp-web-proxy release (when its agents are idle)">
+        <input type="checkbox" aria-label="Auto-update acp-web-proxy" checked={auto} disabled={!editable}
+          onChange={(e) => { const next = e.target.checked; void act(() => updateRunner(runner.id, { proxy_auto_update: next })); }}
+          className="accent-teal-500" />
+        auto-update
+      </label>
     </div>
   );
 }
