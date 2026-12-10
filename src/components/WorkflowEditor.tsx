@@ -30,8 +30,8 @@ import { useLlmProviders } from "@/hooks/useLlmProviders";
 import { useEvents } from "@/hooks/useEvents";
 import { useDatasources } from "@/hooks/useDatasources";
 import { DatasourceParamsEditor } from "@/components/DatasourceParamsEditor";
-import { agentDisplayName } from "@/lib/runners";
-import { fetchWorkflows, listRunners, listRuntimePools, type RuntimePool, type AgentRuntime, type Runner, listAgents, getAgent, createAgent, updateAgent, updateAgentAddons, deleteAgent, listMcpIntegrations, listAgentTools, type AgentToolInfo, type AgentDefinition, type McpIntegration, listDatasources, createDatasource, updateDatasource, deleteDatasource, probeDatasource, tryDatasourceOperation, fetchDatasourceSchema, uploadDatasourceSchema, listConfigKeys, listServiceIdentities, getGoogleSheetsTemplate, DATASOURCE_SECRET_REDACTED, type GoogleSheetsTemplate, type DataSourceDefinition, type DataSourceKind, type DataSourceAuth, type DataSourceAuthWrite, type ServiceIdentitiesResponse, type DataSourceOperation, type DataSourceParamSpec, type DiscoveredSchema, type SchemaImportResult, type TryOperationDestructivePlan, listEvents, createEvent, updateEvent, deleteEvent, EventNameConflictError, type EventDefinition } from "@/lib/api";
+import { agentDisplayName, autoUpdateOf, proxyUpdateText } from "@/lib/runners";
+import { fetchWorkflows, listRunners, updateRunner, listRuntimePools, type RuntimePool, type AgentRuntime, type Runner, listAgents, getAgent, createAgent, updateAgent, updateAgentAddons, deleteAgent, listMcpIntegrations, listAgentTools, type AgentToolInfo, type AgentDefinition, type McpIntegration, listDatasources, createDatasource, updateDatasource, deleteDatasource, probeDatasource, tryDatasourceOperation, fetchDatasourceSchema, uploadDatasourceSchema, listConfigKeys, listServiceIdentities, getGoogleSheetsTemplate, DATASOURCE_SECRET_REDACTED, type GoogleSheetsTemplate, type DataSourceDefinition, type DataSourceKind, type DataSourceAuth, type DataSourceAuthWrite, type ServiceIdentitiesResponse, type DataSourceOperation, type DataSourceParamSpec, type DiscoveredSchema, type SchemaImportResult, type TryOperationDestructivePlan, listEvents, createEvent, updateEvent, deleteEvent, EventNameConflictError, type EventDefinition } from "@/lib/api";
 import { BACKEND_URL } from "@/lib/config";
 import { PythonStepFields } from "./PythonStepFields";
 import { DataStepFields, dataStepProblem } from "./DataStepFields";
@@ -3655,6 +3655,10 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
     return () => { live = false; };
   }, [onRunner, runners]);
   const runner = runners?.find((r) => r.id === runnerId) ?? null;
+  // "Enable proxy autoupdate": a setting of the machine (all its agents), so
+  // it shows the runner's value until the user changes it; null = untouched.
+  const [proxyAutoUpdate, setProxyAutoUpdate] = useState<boolean | null>(null);
+  const autoUpdate = proxyAutoUpdate ?? (runner ? autoUpdateOf(runner) : true);
   // Pool runtime: the runtime pool whose members run the agent; the member
   // decides the machine and its ACP agent.
   const [poolId, setPoolId]                 = useState(agent?.pool_id ?? "");
@@ -3739,6 +3743,10 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
         max_concurrency: maxConcurrency === "" ? null : maxConcurrency,
         ...access.payload,
       };
+      // The machine's setting first: if the caller may not change it, nothing is saved.
+      if (onRunner && runner && autoUpdate !== autoUpdateOf(runner)) {
+        await updateRunner(runner.id, { proxy_auto_update: autoUpdate });
+      }
       onSave(isEdit
         ? await updateAgent(agent.id, payload)
         : await createAgent({ id: id.trim(), ...payload }));
@@ -3957,6 +3965,29 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
             )}
             {acpAgent && !runner && <option value={acpAgent}>{acpAgent}</option>}
           </select>
+        </div>
+      )}
+      {onRunner && runnerId && (
+        <div className="space-y-1">
+          <label className="flex items-center gap-2 text-xs font-medium text-slate-400">
+            <input
+              type="checkbox"
+              aria-label="Enable proxy autoupdate"
+              checked={autoUpdate}
+              disabled={!runner || runner.can_edit === false}
+              onChange={(e) => setProxyAutoUpdate(e.target.checked)}
+              className="accent-sky-500"
+            />
+            Enable proxy autoupdate
+          </label>
+          <p className="text-[11px] text-slate-500">
+            Carrier moves {runner?.name ?? "the machine"} to each new acp-web-proxy release when its agents are idle.
+            Applies to every agent on that machine.
+            {runner?.version && <> Now v{runner.version}{(() => {
+              const st = proxyUpdateText(runner.proxy);
+              return st ? ` — ${st.text}` : "";
+            })()}.</>}
+          </p>
         </div>
       )}
       <div className="space-y-1.5">

@@ -10,11 +10,12 @@ vi.mock("@/lib/api", async () => {
     updateRunner: vi.fn(async () => ({})),
     deleteRunner: vi.fn(async () => undefined),
     addRunnerAgent: vi.fn(async () => ({})),
+    retryRunnerUpdate: vi.fn(async () => ({ runner_id: "r1", outcome: "accepted" })),
   };
 });
 
 import { RunnersPanel } from "./RunnersPanel";
-import { addRunnerAgent, deleteRunner, listRunners, updateRunner, type Runner } from "@/lib/api";
+import { addRunnerAgent, deleteRunner, listRunners, retryRunnerUpdate, updateRunner, type Runner } from "@/lib/api";
 import { resetCurrentUserCache } from "../Visibility";
 
 const base: Runner = {
@@ -189,5 +190,27 @@ describe("RunnersPanel", () => {
 
     fireEvent.click(screen.getByTitle("Connect a machine"));
     expect(onConnect).toHaveBeenCalled();
+  });
+
+  it("shows the proxy update state, retries a failed one and toggles auto-update", async () => {
+    vi.mocked(listRunners).mockResolvedValue([{
+      ...base,
+      proxy_auto_update: true,
+      proxy: {
+        version: "0.5.0", commit: "a".repeat(40), auto_update: true,
+        target: { ref: "v0.6.0", sha: "b".repeat(40), source: "default" }, up_to_date: false, updates: null,
+        update_status: { state: "failed", ref: "v0.6.0", sha: "b".repeat(40), error: "rolled back", updated_at: null },
+      },
+    }]);
+    render(<RunnersPanel onClose={vi.fn()} onConnect={vi.fn()} />);
+    const line = await screen.findByTestId("runner-proxy");
+    expect(within(line).getByText("update to v0.6.0 failed: rolled back")).toBeInTheDocument();
+    fireEvent.click(within(line).getByRole("button", { name: "Retry" }));
+    await waitFor(() => expect(retryRunnerUpdate).toHaveBeenCalledWith("r1"));
+
+    const toggle = within(line).getByLabelText("Auto-update acp-web-proxy");
+    expect(toggle).toBeChecked();
+    fireEvent.click(toggle);
+    await waitFor(() => expect(updateRunner).toHaveBeenCalledWith("r1", { proxy_auto_update: false }));
   });
 });

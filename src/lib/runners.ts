@@ -52,6 +52,44 @@ export function agentDisplayName(name: string): string {
   return name ? name[0].toUpperCase() + name.slice(1) : name;
 }
 
+// ─── acp-web-proxy versions ───────────────────────────────────────────────────
+
+const UPDATING = new Set(["requested", "accepted", "waiting", "installing", "restarting"]);
+const UPDATE_FAILED = new Set(["failed", "refused", "unsupported"]);
+
+/** Whether a runner follows new acp-web-proxy releases (absent = on). */
+export function autoUpdateOf(runner: { proxy_auto_update?: boolean }): boolean {
+  return runner.proxy_auto_update ?? true;
+}
+
+/**
+ * One line about a runner's acp-web-proxy update, and how it should look:
+ * "updating to v0.6.0 (installing)", "update to v0.6.0 failed: …",
+ * "v0.6.0 available", "up to date", or null when there is nothing to say.
+ */
+export function proxyUpdateText(
+  proxy: {
+    target: { ref: string } | null;
+    up_to_date: boolean | null;
+    update_status: { state: string; ref: string | null; error: string | null } | null;
+  } | null | undefined,
+): { text: string; tone: "ok" | "busy" | "warn" | "muted"; canRetry: boolean } | null {
+  if (!proxy) return null;
+  const st = proxy.update_status;
+  const ref = st?.ref ?? proxy.target?.ref ?? "";
+  if (proxy.up_to_date) return { text: "up to date", tone: "ok", canRetry: false };
+  if (st && st.ref === (proxy.target?.ref ?? st.ref)) {
+    if (UPDATING.has(st.state)) {
+      return { text: `updating to ${ref} (${st.state}${st.error ? `: ${st.error}` : ""})`, tone: "busy", canRetry: false };
+    }
+    if (UPDATE_FAILED.has(st.state)) {
+      return { text: `update to ${ref} ${st.state}${st.error ? `: ${st.error}` : ""}`, tone: "warn", canRetry: true };
+    }
+  }
+  if (proxy.target && proxy.up_to_date === false) return { text: `${proxy.target.ref} available`, tone: "muted", canRetry: true };
+  return null;
+}
+
 // ─── Waits in a run's state ───────────────────────────────────────────────────
 
 /** A step parked because its agent ran out of quota. */
