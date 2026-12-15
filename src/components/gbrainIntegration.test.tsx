@@ -12,9 +12,14 @@ vi.mock("@/lib/api", async () => {
   return {
     ...actual,
     checkBrainHealth: vi.fn(async () => ({ status: "not_configured", detail: null })),
+    listBrains: vi.fn(async () => ({ brains: [], can_configure: true, legacy: false, unknown: false })),
+    listTeams: vi.fn(async () => []),
     getGbrainSettings: vi.fn(),
     saveGbrainSettings: vi.fn(),
     deleteGbrainSettings: vi.fn(),
+    getTeamGbrainSettings: vi.fn(),
+    saveTeamGbrainSettings: vi.fn(),
+    deleteTeamGbrainSettings: vi.fn(),
   };
 });
 
@@ -74,7 +79,7 @@ describe("gbrain settings screen", () => {
     vi.mocked(api.saveGbrainSettings).mockResolvedValue({ ...envSettings(), source: "ui", write_namespace: "team", api_key: null });
     render(<><BrainHealthIndicator compact /><GbrainAdmin /></>);
     fireEvent.change(await screen.findByLabelText("Write namespace"), { target: { value: "team" } });
-    await waitFor(() => expect(api.checkBrainHealth).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(api.listBrains).toHaveBeenCalledTimes(2)); // the icon and the page's status list
     const save = screen.getByRole("button", { name: /Save override/ });
     expect(save).toBeDisabled();
     expect(screen.getByTestId("gbrain-api_key-reenter")).toBeInTheDocument();
@@ -87,7 +92,7 @@ describe("gbrain settings screen", () => {
       api_key: { value: "" },
     });
     // The brain icon is re-checked right away, not at its next interval.
-    await waitFor(() => expect(api.checkBrainHealth).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(api.listBrains).toHaveBeenCalledTimes(4));
   });
 
   it("refuses an http URL outside the allowlist before saving", async () => {
@@ -138,9 +143,70 @@ describe("gbrain settings screen", () => {
   });
 });
 
+// ─── Status list and team brains ─────────────────────────────────────────────
+
+const teamSettings = (over: Partial<api.TeamGbrainSettings> = {}): api.TeamGbrainSettings => ({
+  ...settings(), team_id: "t2", team_name: "SupplyCommander", inherits_global: true, ...over,
+});
+
+describe("brain status and team brains", () => {
+  const overview = (brains: api.BrainEntry[], can_configure: boolean) =>
+    vi.mocked(api.listBrains).mockResolvedValue({ brains, can_configure, legacy: false, unknown: false });
+  const entry = (id: string, name: string, status: "ok" | "unavailable", detail: string | null = null): api.BrainEntry => ({
+    id, scope: id === "global" ? "global" : "team", team_id: id === "global" ? null : id,
+    team_name: id === "global" ? null : name, name, source: "env", status, detail, write_namespace: "carrier",
+  });
+
+  it("shows every brain's status to someone who cannot configure them, and no settings", async () => {
+    overview([entry("t1", "Personal", "ok"), entry("t2", "SupplyCommander", "unavailable", "timeout")], false);
+    render(<GbrainAdmin canConfigure={false} />);
+    expect(await screen.findByTestId("brain-row-t1")).toHaveTextContent(/Personal.*Connected/);
+    expect(screen.getByTestId("brain-row-t2")).toHaveTextContent(/SupplyCommander.*Unavailable — timeout/);
+    expect(screen.getByTestId("brain-status-list")).toHaveAttribute("data-status", "mixed");
+    expect(screen.queryByLabelText("gbrain URL")).not.toBeInTheDocument();
+    expect(api.getGbrainSettings).not.toHaveBeenCalled();
+  });
+
+  it("says a team inherits the default brain, and saves a team's own through the team route", async () => {
+    overview([entry("global", "Default", "ok")], true);
+    vi.mocked(api.getGbrainSettings).mockResolvedValue(envSettings());
+    vi.mocked(api.listTeams).mockResolvedValue([{ id: "t2", name: "SupplyCommander", members: [] }]);
+    vi.mocked(api.getTeamGbrainSettings).mockResolvedValue(teamSettings());
+    vi.mocked(api.saveTeamGbrainSettings).mockResolvedValue(teamSettings({
+      inherits_global: false, configured: true, source: "ui", url: `http://${INTERNAL}:3131/mcp`, status: "ok",
+    }));
+    render(<GbrainAdmin />);
+    expect(await screen.findByTestId("team-gbrain-inherits")).toHaveTextContent(/inherits the default brain/);
+    const editor = screen.getByTestId("team-gbrain-editor");
+    const url = editor.querySelector('input[aria-label="gbrain URL"]') as HTMLInputElement;
+    fireEvent.change(url, { target: { value: `http://${INTERNAL}:3131/mcp` } });
+    const key = editor.querySelector('input[aria-label="API key"]') as HTMLInputElement;
+    fireEvent.change(key, { target: { value: "team-secret" } });
+    const save = Array.from(editor.querySelectorAll("button")).find((b) => b.textContent === "Save")!;
+    fireEvent.click(save);
+    await waitFor(() => expect(api.saveTeamGbrainSettings).toHaveBeenCalled());
+    expect(vi.mocked(api.saveTeamGbrainSettings).mock.calls[0][0]).toBe("t2");
+    expect(vi.mocked(api.saveTeamGbrainSettings).mock.calls[0][1]).toMatchObject({
+      url: `http://${INTERNAL}:3131/mcp`, api_key: { value: "team-secret" },
+    });
+    expect(api.saveGbrainSettings).not.toHaveBeenCalled();
+    expect(await screen.findByTestId("team-gbrain-status")).toHaveTextContent(/Connected/);
+  });
+
+  it("says when a team's brain is configured by the deployment", async () => {
+    overview([entry("t2", "SupplyCommander", "ok")], true);
+    vi.mocked(api.getGbrainSettings).mockResolvedValue(settings());
+    vi.mocked(api.listTeams).mockResolvedValue([{ id: "t2", name: "SupplyCommander", members: [] }]);
+    vi.mocked(api.getTeamGbrainSettings).mockResolvedValue(teamSettings({
+      inherits_global: false, configured: true, source: "env", env_configured: true, api_key: "deployment", status: "ok",
+    }));
+    render(<GbrainAdmin />);
+    expect(await screen.findByTestId("team-gbrain-source")).toHaveTextContent(/configured by the deployment \(GBRAIN_TEAMS\)/);
+  });
+});
+
 describe("brain icon", () => {
-  it("opens the gbrain settings for super admins", async () => {
-    vi.mocked(api.checkBrainHealth).mockResolvedValue({ status: "ok", detail: null });
+  it("opens the brain page when clicked", async () => {
     const open = vi.fn();
     render(<BrainHealthIndicator compact onClick={open} />);
     const icon = await screen.findByTestId("brain-health");

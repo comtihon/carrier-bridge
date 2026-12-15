@@ -44,6 +44,7 @@ import { AccessSection, TeamTag, UsageScopeProvider, VisibilityBadge, useCurrent
 import { ResourceGrants } from "./ResourceGrants";
 import { TeamsPanel } from "./panels/TeamsPanel";
 import { AdminView, type AdminTab } from "./admin/AdminView";
+import { BrainsView } from "./admin/BrainsView";
 import { EventEditor, emptyEventDraft, eventToDraft, type EventDraft } from "./EventEditor";
 import { DockRail, PanelShell, PANEL_ORDER, type PanelId } from "./panels/dock";
 import { AgentsPanel } from "./panels/AgentsPanel";
@@ -269,7 +270,7 @@ function useHiddenWorkflows() {
 
 /** Which editor the centre pane shows. */
 type CenterView =
-  | "run" | "workflow" | "script" | "event" | "agent" | "datasource" | "approval" | "admin" | null;
+  | "run" | "workflow" | "script" | "event" | "agent" | "datasource" | "approval" | "admin" | "brains" | null;
 
 export function Dashboard() {
   const { hidden: hiddenWorkflows, toggle: toggleHiddenWorkflow } = useHiddenWorkflows();
@@ -927,6 +928,9 @@ export function Dashboard() {
     if (center === "admin" && isSuperAdmin(me)) {
       return <AdminView me={me} tab={adminTab} onTabChange={setAdminTab} onClose={() => setCenter(null)} />;
     }
+    if (center === "brains") {
+      return <BrainsView onClose={() => setCenter(null)} />;
+    }
     if (center === "approval") {
       return approvalCase ? (
         <ApprovalDetail
@@ -1065,7 +1069,7 @@ export function Dashboard() {
           <div className="flex flex-col items-center gap-2">
             <TeamTag me={me} />
             <BackendHealthIndicator compact />
-            <BrainHealthIndicator compact onClick={isSuperAdmin(me) ? () => openAdmin("gbrain") : undefined} />
+            <BrainHealthIndicator compact onClick={isSuperAdmin(me) ? () => openAdmin("gbrain") : () => setCenter("brains")} />
             <SentryHealthIndicator onClick={isSuperAdmin(me) ? () => openAdmin("integrations") : undefined} />
           </div>
         }

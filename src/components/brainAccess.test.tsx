@@ -26,6 +26,7 @@ vi.mock("@/lib/api", async () => {
     ...actual,
     // Overridden per test where the status matters; the editors only need an answer.
     checkBrainHealth: vi.fn(async () => ({ status: "ok", detail: null })),
+    listBrains: vi.fn(async () => ({ brains: [], can_configure: false, legacy: false, unknown: false })),
     updateAgent: vi.fn(async (id: string, p: Record<string, unknown>) => ({ id, ...p })),
     createAgent: vi.fn(async (p: Record<string, unknown>) => p),
     listAgents: vi.fn(async () => []),
@@ -88,69 +89,151 @@ describe("checkBrainHealth", () => {
 
 // ─── Indicator ────────────────────────────────────────────────────────────────
 
+const brain = (over: Partial<api.BrainEntry> = {}): api.BrainEntry => ({
+  id: "global", scope: "global", team_id: null, team_name: null, name: "Default", source: "env",
+  status: "ok", detail: null, write_namespace: "carrier", ...over,
+});
+const team = (id: string, name: string, over: Partial<api.BrainEntry> = {}) =>
+  brain({ id, scope: "team", team_id: id, team_name: name, name, ...over });
+
 describe("BrainHealthIndicator", () => {
-  const withStatus = (h: api.BrainHealth) => vi.mocked(api.checkBrainHealth).mockResolvedValue(h);
+  const withBrains = (brains: api.BrainEntry[], extra: Partial<api.BrainsOverview> = {}) =>
+    vi.mocked(api.listBrains).mockResolvedValue({ brains, can_configure: false, legacy: false, unknown: false, ...extra });
   const icon = async () => {
     const el = await screen.findByTestId("brain-health");
-    return { el, svg: el.querySelector("svg")! };
+    return { el, svgs: Array.from(el.querySelectorAll("svg")) };
   };
 
-  it("is green when connected", async () => {
-    withStatus({ status: "ok", detail: null });
+  it("is one green brain when the only brain is connected", async () => {
+    withBrains([brain()]);
     render(<BrainHealthIndicator compact />);
-    const { el, svg } = await icon();
-    expect(svg).toHaveClass("text-emerald-400");
+    const { el, svgs } = await icon();
+    expect(svgs).toHaveLength(1);
+    expect(svgs[0]).toHaveClass("text-emerald-400");
+    expect(el).toHaveAttribute("data-status", "ok");
     expect(el).toHaveAttribute("title", "Brain: connected");
   });
 
-  it("is red with the detail when configured but unavailable", async () => {
-    withStatus({ status: "unavailable", detail: "timeout" });
+  it("is one green brain when every brain is connected, listing each", async () => {
+    withBrains([team("t1", "Personal"), team("t2", "SupplyCommander")]);
     render(<BrainHealthIndicator compact />);
-    const { el, svg } = await icon();
-    expect(svg).toHaveClass("text-red-400");
+    const { el, svgs } = await icon();
+    expect(svgs).toHaveLength(1);
+    expect(svgs[0]).toHaveClass("text-emerald-400");
+    expect(el.getAttribute("title")).toBe("Brains: connected\nPersonal: connected\nSupplyCommander: connected");
+  });
+
+  it("is half green, half red when some brains are down", async () => {
+    withBrains([team("t1", "Personal"), team("t2", "SupplyCommander", { status: "unavailable", detail: "timeout" })]);
+    render(<BrainHealthIndicator compact />);
+    const { el, svgs } = await icon();
+    expect(el).toHaveAttribute("data-status", "mixed");
+    expect(svgs).toHaveLength(2);
+    expect(svgs[0]).toHaveClass("text-emerald-400");
+    expect(svgs[1]).toHaveClass("text-red-400");
+    expect(el.getAttribute("title")).toContain("SupplyCommander: unavailable — timeout");
+  });
+
+  it("is red when every brain is down", async () => {
+    withBrains([brain({ status: "unavailable", detail: "timeout" })]);
+    render(<BrainHealthIndicator compact />);
+    const { el, svgs } = await icon();
+    expect(svgs).toHaveLength(1);
+    expect(svgs[0]).toHaveClass("text-red-400");
     expect(el).toHaveAttribute("title", "Brain: unavailable — timeout");
   });
 
-  it("is gray when not configured", async () => {
-    withStatus({ status: "not_configured", detail: null });
-    render(<BrainHealthIndicator compact />);
-    const { el, svg } = await icon();
-    expect(svg).toHaveClass("text-slate-500");
-    expect(svg).not.toHaveClass("text-red-400");
-    expect(el).toHaveAttribute("title", "Brain: not configured");
-  });
-
-  it("is gray for a 404 and for an unreachable backend", async () => {
-    vi.mocked(api.checkBrainHealth).mockImplementation(actualApi.checkBrainHealth);
-
-    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 404 })));
+  it("is gray when no brain is configured or the status is unknown", async () => {
+    withBrains([]);
     const first = render(<BrainHealthIndicator compact />);
-    expect((await icon()).svg).toHaveClass("text-slate-500");
+    let { el, svgs } = await icon();
+    expect(svgs[0]).toHaveClass("text-slate-500");
+    expect(el).toHaveAttribute("title", "Brain: not configured");
     first.unmount();
 
-    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
+    withBrains([], { unknown: true });
     render(<BrainHealthIndicator compact />);
-    const { el, svg } = await icon();
-    expect(svg).toHaveClass("text-slate-500");
-    expect(el.getAttribute("title")).toMatch(/^Brain: /);
+    ({ el, svgs } = await icon());
+    expect(svgs[0]).toHaveClass("text-slate-500");
+    expect(el).toHaveAttribute("title", "Brain: status unknown");
+  });
+
+  it("opens the brain page when clicked", async () => {
+    withBrains([brain()]);
+    const open = vi.fn();
+    render(<BrainHealthIndicator compact onClick={open} />);
+    fireEvent.click((await icon()).el);
+    expect(open).toHaveBeenCalled();
   });
 
   it("shows a label in the full variant", async () => {
-    withStatus({ status: "ok", detail: null });
+    withBrains([brain()]);
     render(<BrainHealthIndicator />);
     expect(await screen.findByText("Brain connected")).toBeInTheDocument();
   });
 
   it("re-checks every minute and stops when unmounted", async () => {
     vi.useFakeTimers();
-    withStatus({ status: "ok", detail: null });
+    withBrains([brain()]);
     const { unmount } = render(<BrainHealthIndicator compact />);
-    expect(api.checkBrainHealth).toHaveBeenCalledTimes(1);
+    expect(api.listBrains).toHaveBeenCalledTimes(1);
     await act(async () => { vi.advanceTimersByTime(BRAIN_REFRESH_MS); });
-    expect(api.checkBrainHealth).toHaveBeenCalledTimes(2);
+    expect(api.listBrains).toHaveBeenCalledTimes(2);
     unmount();
     await act(async () => { vi.advanceTimersByTime(BRAIN_REFRESH_MS * 3); });
-    expect(api.checkBrainHealth).toHaveBeenCalledTimes(2);
+    expect(api.listBrains).toHaveBeenCalledTimes(2);
+  });
+});
+
+// ─── listBrains / aggregateBrains ────────────────────────────────────────────
+
+describe("aggregateBrains", () => {
+  const agg = (brains: api.BrainEntry[], unknown = false) => actualApi.aggregateBrains({ brains, unknown });
+  it("is ok when all are ok, mixed when some are, down when none are", () => {
+    expect(agg([brain(), team("t", "T")])).toBe("ok");
+    expect(agg([brain(), team("t", "T", { status: "unavailable" })])).toBe("mixed");
+    expect(agg([brain({ status: "unavailable" }), team("t", "T", { status: "unavailable" })])).toBe("down");
+  });
+  it("is none without brains and unknown when the backend did not answer", () => {
+    expect(agg([])).toBe("none");
+    expect(agg([brain()], true)).toBe("unknown");
+  });
+});
+
+describe("listBrains", () => {
+  it("reads the brains route", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({
+      brains: [team("t2", "SupplyCommander", { status: "unavailable", detail: "401" })], can_configure: true,
+    }), { status: 200 })));
+    const o = await actualApi.listBrains();
+    expect(fetch).toHaveBeenCalledWith(expect.stringMatching(/\/api\/v1\/integrations\/gbrain\/brains$/), expect.anything());
+    expect(o).toEqual({ brains: [team("t2", "SupplyCommander", { status: "unavailable", detail: "401" })], can_configure: true, legacy: false, unknown: false });
+  });
+
+  it("falls back to /health/brain on an older backend (404)", async () => {
+    const fetchMock = vi.fn(async (url: string) => url.endsWith("/health/brain")
+      ? new Response(JSON.stringify({ status: "unavailable", detail: "down" }), { status: 200 })
+      : new Response(null, { status: 404 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const o = await actualApi.listBrains();
+    expect(o.legacy).toBe(true);
+    expect(o.brains).toHaveLength(1);
+    expect(o.brains[0]).toMatchObject({ id: "global", status: "unavailable", detail: "down" });
+    expect(actualApi.aggregateBrains(o)).toBe("down");
+
+    fetchMock.mockImplementation(async (url: string) => url.endsWith("/health/brain")
+      ? new Response(JSON.stringify({ status: "not_configured", detail: null }), { status: 200 })
+      : new Response(null, { status: 404 }));
+    expect(actualApi.aggregateBrains(await actualApi.listBrains())).toBe("none");
+  });
+
+  it("is unknown when the backend is unreachable or answers nonsense", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
+    expect((await actualApi.listBrains()).unknown).toBe(true);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("{}", { status: 200 })));
+    expect((await actualApi.listBrains()).unknown).toBe(true);
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 500 })));
+    expect((await actualApi.listBrains()).unknown).toBe(true);
   });
 });
 
