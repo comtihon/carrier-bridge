@@ -2563,3 +2563,117 @@ export async function saveGbrainSettings(update: GbrainSettingsUpdate): Promise<
 export async function deleteGbrainSettings(): Promise<void> {
   return request<void>("/integrations/gbrain", { method: "DELETE" });
 }
+
+// ─── gbrain per team ─────────────────────────────────────────────────────────
+
+/** A team's own gbrain. `inherits_global`: it has none, so its workflows use the default brain. */
+export interface TeamGbrainSettings extends GbrainSettings {
+  team_id: string;
+  team_name: string | null;
+  inherits_global: boolean;
+}
+
+const teamGbrainPath = (teamId: string) => `/integrations/gbrain/teams/${encodeURIComponent(teamId)}`;
+
+export async function getTeamGbrainSettings(teamId: string): Promise<TeamGbrainSettings> {
+  return request<TeamGbrainSettings>(teamGbrainPath(teamId));
+}
+
+export async function saveTeamGbrainSettings(teamId: string, update: GbrainSettingsUpdate): Promise<TeamGbrainSettings> {
+  return request<TeamGbrainSettings>(teamGbrainPath(teamId), { method: "PUT", body: JSON.stringify(update) });
+}
+
+/** Delete the team's UI override: the deployment's team brain, else the default brain, applies again. */
+export async function deleteTeamGbrainSettings(teamId: string): Promise<void> {
+  return request<void>(teamGbrainPath(teamId), { method: "DELETE" });
+}
+
+// ─── Every brain the caller can reach ────────────────────────────────────────
+
+/** One configured brain: the default (global) one or a team's own. */
+export interface BrainEntry {
+  id: string;
+  scope: "global" | "team";
+  team_id: string | null;
+  team_name: string | null;
+  /** "Default" for the global brain, the team's name otherwise. */
+  name: string;
+  source: "env" | "ui" | null;
+  status: "ok" | "unavailable";
+  detail: string | null;
+  write_namespace: string;
+}
+
+/**
+ * The brains the caller can reach. `legacy`: an older backend without the
+ * brains route, described by its single `/health/brain` status instead.
+ * `unknown`: neither answered (backend unreachable, error, garbled body).
+ */
+export interface BrainsOverview {
+  brains: BrainEntry[];
+  can_configure: boolean;
+  legacy: boolean;
+  unknown: boolean;
+}
+
+function legacyOverview(health: BrainHealth): BrainsOverview {
+  if (health.status === "unknown") return { brains: [], can_configure: false, legacy: true, unknown: true };
+  if (health.status === "not_configured") return { brains: [], can_configure: false, legacy: true, unknown: false };
+  return {
+    brains: [{
+      id: "global", scope: "global", team_id: null, team_name: null, name: "Default", source: null,
+      status: health.status, detail: health.detail, write_namespace: "",
+    }],
+    can_configure: false,
+    legacy: true,
+    unknown: false,
+  };
+}
+
+/** `GET /integrations/gbrain/brains`, falling back to `/health/brain` on an older backend (404). */
+export async function listBrains(): Promise<BrainsOverview> {
+  let res: Response;
+  try {
+    const token = await getAccessToken();
+    res = await fetch(`${BASE}/integrations/gbrain/brains`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+    });
+  } catch {
+    return { brains: [], can_configure: false, legacy: false, unknown: true };
+  }
+  if (res.status === 404) return legacyOverview(await checkBrainHealth());
+  if (!res.ok) return { brains: [], can_configure: false, legacy: false, unknown: true };
+  try {
+    const body = (await res.json()) as { brains?: unknown; can_configure?: unknown };
+    if (!Array.isArray(body?.brains)) return { brains: [], can_configure: false, legacy: false, unknown: true };
+    const brains = (body.brains as Partial<BrainEntry>[])
+      .filter((b) => b && typeof b.id === "string")
+      .map((b) => ({
+        id: b.id as string,
+        scope: b.scope === "team" ? "team" as const : "global" as const,
+        team_id: b.team_id ?? null,
+        team_name: b.team_name ?? null,
+        name: typeof b.name === "string" && b.name ? b.name : (b.team_name ?? (b.id === "global" ? "Default" : b.id as string)),
+        source: b.source === "env" || b.source === "ui" ? b.source : null,
+        status: b.status === "ok" ? "ok" as const : "unavailable" as const,
+        detail: typeof b.detail === "string" && b.detail ? b.detail : null,
+        write_namespace: typeof b.write_namespace === "string" ? b.write_namespace : "",
+      }));
+    return { brains, can_configure: body.can_configure === true, legacy: false, unknown: false };
+  } catch {
+    return { brains: [], can_configure: false, legacy: false, unknown: true };
+  }
+}
+
+/** What the brain icon shows for a set of brains. */
+export type BrainsAggregate = "ok" | "mixed" | "down" | "none" | "unknown";
+
+/** All ok: ok. Some ok, some not: mixed. None ok: down. No brain: none. */
+export function aggregateBrains(overview: Pick<BrainsOverview, "brains" | "unknown">): BrainsAggregate {
+  if (overview.unknown) return "unknown";
+  const { brains } = overview;
+  if (brains.length === 0) return "none";
+  const ok = brains.filter((b) => b.status === "ok").length;
+  if (ok === brains.length) return "ok";
+  return ok > 0 ? "mixed" : "down";
+}

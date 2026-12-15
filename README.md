@@ -27,6 +27,7 @@ see `src/lib/config.ts`:
 | `BACKEND_URL` / `NEXT_PUBLIC_BACKEND_URL` | Backend base URL (default `http://localhost:8000`) |
 | `NEXT_PUBLIC_AUTH_ENABLED` | `false` disables OIDC login |
 | `NEXT_PUBLIC_ZITADEL_ISSUER`, `NEXT_PUBLIC_ZITADEL_CLIENT_ID` | OIDC issuer and client (any OIDC provider with PKCE) |
+| `NEXT_PUBLIC_OIDC_SCOPE` | Scopes requested at sign-in (default `openid profile email`); add e.g. `groups` when the provider puts group memberships behind a scope |
 | `NEXT_PUBLIC_GOOGLE_PICKER_CLIENT_ID`, `NEXT_PUBLIC_GOOGLE_PICKER_API_KEY` | Optional Google Drive picker |
 | `NEXT_PUBLIC_SHEETS_COMPUTE_WRITES_ENABLED` | Offer generated-code sheet write bindings |
 | `NEXT_PUBLIC_SHOW_RAW_JSON` | Show the raw JSON inspector in run details |

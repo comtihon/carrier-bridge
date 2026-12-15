@@ -11,7 +11,10 @@
 import React, { useEffect, useState } from "react";
 import { Brain } from "lucide-react";
 import { clsx } from "clsx";
-import { checkBrainHealth, type BrainAccess, type BrainHealth } from "@/lib/api";
+import {
+  aggregateBrains, checkBrainHealth, listBrains,
+  type BrainAccess, type BrainEntry, type BrainHealth, type BrainsAggregate, type BrainsOverview,
+} from "@/lib/api";
 
 export const BRAIN_ACCESS_OPTIONS: Array<{ value: BrainAccess; label: string }> = [
   { value: "none",  label: "None" },
@@ -58,48 +61,97 @@ export function useBrainHealth(refreshMs?: number): BrainHealth | null {
   return health;
 }
 
-function present(health: BrainHealth): { label: string; title: string; color: string } {
-  switch (health.status) {
-    case "ok":
-      return { label: "Brain connected", title: "Brain: connected", color: "text-emerald-400" };
-    case "unavailable":
-      return {
-        label: "Brain unavailable",
-        title: health.detail ? `Brain: unavailable — ${health.detail}` : "Brain: unavailable",
-        color: "text-red-400",
-      };
-    case "not_configured":
-      return { label: "Brain not configured", title: "Brain: not configured", color: "text-slate-500" };
-    default:
-      return { label: "Brain unknown", title: "Brain: status unknown", color: "text-slate-500" };
-  }
+/**
+ * Every brain the caller can reach (the default one and teams' own), fetched
+ * like `useBrainHealth`: on mount, on the interval and on `refreshBrainHealth`.
+ */
+export function useBrainsOverview(refreshMs?: number): BrainsOverview | null {
+  const [overview, setOverview] = useState<BrainsOverview | null>(null);
+  useEffect(() => {
+    let live = true;
+    const check = () => listBrains().then((o) => { if (live) setOverview(o); });
+    brainCheckers.add(check);
+    void check();
+    const timer = refreshMs ? setInterval(() => void check(), refreshMs) : undefined;
+    return () => {
+      live = false;
+      brainCheckers.delete(check);
+      if (timer) clearInterval(timer);
+    };
+  }, [refreshMs]);
+  return overview;
 }
 
-/** `onClick` (super admins): opens the gbrain settings. */
+/** One line per brain, e.g. "SupplyCommander: unavailable — timeout". */
+export function brainLine(b: BrainEntry): string {
+  const state = b.status === "ok" ? "connected" : `unavailable${b.detail ? ` — ${b.detail}` : ""}`;
+  return `${b.name}: ${state}`;
+}
+
+const AGGREGATE: Record<BrainsAggregate, { label: string; summary: string; color: string }> = {
+  ok:      { label: "Brain connected",           summary: "connected",               color: "text-emerald-400" },
+  mixed:   { label: "Some brains unavailable",   summary: "some brains unavailable", color: "text-amber-400" },
+  down:    { label: "Brain unavailable",         summary: "unavailable",             color: "text-red-400" },
+  none:    { label: "Brain not configured",      summary: "not configured",          color: "text-slate-500" },
+  unknown: { label: "Brain unknown",             summary: "status unknown",          color: "text-slate-500" },
+};
+
+/** The icon's title: the summary, then each brain on its own line (several brains only). */
+export function brainsTitle(overview: BrainsOverview): string {
+  const agg = aggregateBrains(overview);
+  const { brains } = overview;
+  if (brains.length === 1) {
+    const b = brains[0];
+    return b.scope === "global" ? `Brain: ${b.status === "ok" ? "connected" : `unavailable${b.detail ? ` — ${b.detail}` : ""}`}` : `Brain ${brainLine(b)}`;
+  }
+  const head = `Brains: ${AGGREGATE[agg].summary}`;
+  return brains.length ? [head, ...brains.map(brainLine)].join("\n") : head.replace("Brains", "Brain");
+}
+
+/** The brain glyph: one colour, or split green (left) / red (right) when some brains are down. */
+function BrainGlyph({ aggregate }: { aggregate: BrainsAggregate }) {
+  if (aggregate !== "mixed") {
+    return <Brain data-aggregate={aggregate} className={clsx("w-3.5 h-3.5", AGGREGATE[aggregate].color)} />;
+  }
+  return (
+    <span data-aggregate="mixed" className="relative inline-block w-3.5 h-3.5">
+      <Brain aria-hidden className="absolute inset-0 w-3.5 h-3.5 text-emerald-400" style={{ clipPath: "inset(0 50% 0 0)" }} />
+      <Brain aria-hidden className="absolute inset-0 w-3.5 h-3.5 text-red-400" style={{ clipPath: "inset(0 0 0 50%)" }} />
+    </span>
+  );
+}
+
+/**
+ * The status of every brain the caller can reach, as one icon: green when all
+ * are connected, half green / half red when some are down, red when all are.
+ * `onClick` opens the brain status (and, for super admins, configuration) page.
+ */
 export function BrainHealthIndicator({ compact = false, onClick }: { compact?: boolean; onClick?: () => void }) {
-  const health = useBrainHealth(BRAIN_REFRESH_MS);
-  if (health === null) return null;
-  const { label, title, color } = present(health);
+  const overview = useBrainsOverview(BRAIN_REFRESH_MS);
+  if (overview === null) return null;
+  const aggregate = aggregateBrains(overview);
+  const title = brainsTitle(overview);
+  const { label, color } = AGGREGATE[aggregate];
   if (compact) {
     if (onClick) {
       return (
-        <button type="button" onClick={onClick} title={`${title} — open the gbrain settings`}
-          data-testid="brain-health" data-status={health.status}
+        <button type="button" onClick={onClick} title={`${title}\n— open the brain status`}
+          aria-label={label} data-testid="brain-health" data-status={aggregate}
           className="flex items-center justify-center w-9 h-9 rounded-lg hover:bg-slate-800">
-          <Brain className={clsx("w-3.5 h-3.5", color)} />
+          <BrainGlyph aggregate={aggregate} />
         </button>
       );
     }
     return (
-      <span title={title} data-testid="brain-health" data-status={health.status}
+      <span title={title} aria-label={label} data-testid="brain-health" data-status={aggregate}
         className="flex items-center justify-center w-9 h-9">
-        <Brain className={clsx("w-3.5 h-3.5", color)} />
+        <BrainGlyph aggregate={aggregate} />
       </span>
     );
   }
   return (
-    <div title={title} data-testid="brain-health" data-status={health.status} className="flex items-center gap-1.5">
-      <Brain className={clsx("w-3.5 h-3.5", color)} />
+    <div title={title} data-testid="brain-health" data-status={aggregate} className="flex items-center gap-1.5">
+      <BrainGlyph aggregate={aggregate} />
       <span className={clsx("text-[10px]", color)}>{label}</span>
     </div>
   );
