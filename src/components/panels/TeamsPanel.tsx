@@ -1,13 +1,14 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Check, KeyRound, Loader2, Pencil, Plus, Shield, ShieldOff, Trash2, UserCog, UserMinus, Users, X } from "lucide-react";
+import { Brain, Check, KeyRound, Loader2, Pencil, Plus, Shield, ShieldOff, Trash2, UserCog, UserMinus, Users, X } from "lucide-react";
 import { clsx } from "clsx";
 import {
   createTeam, deleteTeam, isSuperAdmin, listTeams, listUsers, removeTeamMember, renameTeam, setTeamMember,
   type CurrentUser, type Team, type TeamMember, type UserInfo,
 } from "@/lib/api";
 import { PanelShell } from "./dock";
+import { SentryIcon } from "../SentryIntegration";
 import type { AdminTab } from "../admin/AdminView";
 
 /**
@@ -86,6 +87,14 @@ export function TeamsPanel({ me, onClose, onOpenAdmin }: {
             <button onClick={() => onOpenAdmin("login-script")}
               className="flex-1 flex items-center justify-center gap-1 px-2 py-1 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-300 text-[11px] font-semibold">
               <KeyRound className="w-3 h-3" />Login script
+            </button>
+            <button onClick={() => onOpenAdmin("integrations")} title="Sentry integration"
+              className="flex items-center justify-center gap-1 px-2 py-1 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-300 text-[11px] font-semibold">
+              <SentryIcon className="w-3 h-3" />Sentry
+            </button>
+            <button onClick={() => onOpenAdmin("gbrain")} title="gbrain (shared memory) integration"
+              className="flex items-center justify-center gap-1 px-2 py-1 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-300 text-[11px] font-semibold">
+              <Brain className="w-3 h-3" />gbrain
             </button>
           </div>
         )}

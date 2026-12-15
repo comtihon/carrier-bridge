@@ -11,6 +11,9 @@ export const TYPE_COLORS: Record<string, { border: string; bg: string; text: str
   cron:             { border: "#fb923c", bg: "bg-orange-900/50",  text: "text-orange-200"  },
   http:             { border: "#4ade80", bg: "bg-green-900/50",   text: "text-green-200"   },
   pubsub:           { border: "#818cf8", bg: "bg-indigo-900/50",  text: "text-indigo-200"  },
+  // Sentry's own purple, so both Sentry nodes read as one integration.
+  sentry_trigger:   { border: "#a78bfa", bg: "bg-[#362d59]/70",   text: "text-violet-100"  },
+  sentry:           { border: "#a78bfa", bg: "bg-[#362d59]/70",   text: "text-violet-100"  },
   http_call:        { border: "#2dd4bf", bg: "bg-teal-900/50",    text: "text-teal-200"    },
   python:           { border: "#facc15", bg: "bg-yellow-900/50",  text: "text-yellow-200"  },
   "langgraph-agent":{ border: "#a78bfa", bg: "bg-violet-900/50",  text: "text-violet-200"  },

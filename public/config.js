@@ -5,5 +5,6 @@ window.runtimeConfig = {
   NEXT_PUBLIC_AUTH_ENABLED: false,
   NEXT_PUBLIC_ZITADEL_ISSUER: "",
   NEXT_PUBLIC_ZITADEL_CLIENT_ID: "",
+  NEXT_PUBLIC_OIDC_SCOPE: "openid profile email",
   NEXT_PUBLIC_SHOW_RAW_JSON: false,
 };

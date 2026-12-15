@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  formatSpan, normalizeApprovalCode, queueWaitOf, queueWaitText, quotaWaitOf, quotaWaitText, runnerWaitOf,
+  autoUpdateOf, proxyUpdateText, formatSpan, normalizeApprovalCode, queueWaitOf, queueWaitText, quotaWaitOf, quotaWaitText, runnerWaitOf,
   runtimeKeyLabel,
 } from "./runners";
 
@@ -71,5 +71,32 @@ describe("runtimeKeyLabel", () => {
     expect(runtimeKeyLabel(runner, "mbp")).toBe("Claude on mbp");
     expect(runtimeKeyLabel(runner)).toBe("Claude on r1");
     expect(runtimeKeyLabel({ key: "agent:pi", kind: "agent", runner_id: null, acp_agent: null, agent_id: "pi" })).toBe("agent pi");
+  });
+});
+
+describe("acp-web-proxy updates", () => {
+  const proxy = (over: Record<string, unknown> = {}) => ({
+    target: { ref: "v0.6.0" }, up_to_date: false, update_status: null, ...over,
+  }) as Parameters<typeof proxyUpdateText>[0];
+
+  it("is on unless turned off", () => {
+    expect(autoUpdateOf({})).toBe(true);
+    expect(autoUpdateOf({ proxy_auto_update: false })).toBe(false);
+  });
+
+  it("says what is going on", () => {
+    expect(proxyUpdateText(undefined)).toBeNull();
+    expect(proxyUpdateText(proxy({ target: null, up_to_date: null }))).toBeNull();
+    expect(proxyUpdateText(proxy({ up_to_date: true }))).toMatchObject({ text: "up to date", tone: "ok" });
+    expect(proxyUpdateText(proxy())).toMatchObject({ text: "v0.6.0 available", canRetry: true });
+    expect(proxyUpdateText(proxy({ update_status: { state: "installing", ref: "v0.6.0", error: null } })))
+      .toMatchObject({ text: "updating to v0.6.0 (installing)", tone: "busy", canRetry: false });
+    expect(proxyUpdateText(proxy({ update_status: { state: "failed", ref: "v0.6.0", error: "rolled back" } })))
+      .toMatchObject({ text: "update to v0.6.0 failed: rolled back", tone: "warn", canRetry: true });
+  });
+
+  it("ignores the state of an update to another release", () => {
+    expect(proxyUpdateText(proxy({ update_status: { state: "failed", ref: "v0.5.0", error: "x" } })))
+      .toMatchObject({ text: "v0.6.0 available" });
   });
 });

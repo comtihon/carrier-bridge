@@ -6,6 +6,7 @@ declare global {
       NEXT_PUBLIC_SHOW_RAW_JSON?: boolean | string;
       NEXT_PUBLIC_ZITADEL_ISSUER?: string;
       NEXT_PUBLIC_ZITADEL_CLIENT_ID?: string;
+      NEXT_PUBLIC_OIDC_SCOPE?: string;
       NEXT_PUBLIC_GOOGLE_PICKER_CLIENT_ID?: string;
       NEXT_PUBLIC_GOOGLE_PICKER_API_KEY?: string;
       NEXT_PUBLIC_SHEETS_COMPUTE_WRITES_ENABLED?: string | boolean;
@@ -30,6 +31,15 @@ export const AUTH_ENABLED =
 export const ZITADEL_ISSUER = runtimeOrEnv("NEXT_PUBLIC_ZITADEL_ISSUER", process.env.NEXT_PUBLIC_ZITADEL_ISSUER, "");
 
 export const ZITADEL_CLIENT_ID = runtimeOrEnv("NEXT_PUBLIC_ZITADEL_CLIENT_ID", process.env.NEXT_PUBLIC_ZITADEL_CLIENT_ID, "");
+
+/**
+ * Scopes requested at sign-in. Add e.g. `groups` when the identity provider
+ * puts group memberships (which carrier's login script can map to roles)
+ * behind a scope of their own.
+ */
+export const OIDC_SCOPE =
+  runtimeOrEnv("NEXT_PUBLIC_OIDC_SCOPE", process.env.NEXT_PUBLIC_OIDC_SCOPE, "openid profile email").trim()
+  || "openid profile email";
 
 /**
  * OAuth client id for the Google Picker, and its (optional) developer key.
