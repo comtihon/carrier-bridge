@@ -34,6 +34,8 @@ import { agentDisplayName, autoUpdateOf, proxyUpdateText } from "@/lib/runners";
 import { fetchWorkflows, listRunners, updateRunner, listRuntimePools, type RuntimePool, type AgentRuntime, type Runner, listAgents, getAgent, createAgent, updateAgent, updateAgentAddons, deleteAgent, listMcpIntegrations, listAgentTools, type AgentToolInfo, type AgentDefinition, type McpIntegration, listDatasources, createDatasource, updateDatasource, deleteDatasource, probeDatasource, tryDatasourceOperation, fetchDatasourceSchema, uploadDatasourceSchema, listConfigKeys, listServiceIdentities, getGoogleSheetsTemplate, DATASOURCE_SECRET_REDACTED, type GoogleSheetsTemplate, type DataSourceDefinition, type DataSourceKind, type DataSourceAuth, type DataSourceAuthWrite, type ServiceIdentitiesResponse, type DataSourceOperation, type DataSourceParamSpec, type DiscoveredSchema, type SchemaImportResult, type TryOperationDestructivePlan, listEvents, createEvent, updateEvent, deleteEvent, EventNameConflictError, type EventDefinition } from "@/lib/api";
 import { BACKEND_URL } from "@/lib/config";
 import { PythonStepFields } from "./PythonStepFields";
+import { SentryActionFields, SentryTriggerFields } from "./SentryStepFields";
+import { isSentryStep, SentryIcon, sentryConnected, useSentryHealth } from "./SentryIntegration";
 import { DataStepFields, dataStepProblem } from "./DataStepFields";
 import { CombinedDatasourceFields } from "./CombinedDatasourceFields";
 import { combinedPartsProblem } from "@/lib/combinedDatasource";
@@ -83,6 +85,8 @@ export const TYPE_LABELS: Record<string, string> = {
   cron:             "Cron Trigger",
   http:             "HTTP Trigger",
   pubsub:           "Pub/Sub Trigger",
+  sentry_trigger:   "Sentry Issue",
+  sentry:           "Sentry Action",
   http_call:        "HTTP Call",
   python:           "Python",
   "langgraph-agent":"Agent",
@@ -130,6 +134,15 @@ const PALETTE_GROUPS: Array<{ label: string; items: Array<{ type: ApiStepType; l
     ],
   },
 ];
+
+// Offered only while the backend has a Sentry integration (see NodePalette).
+const SENTRY_PALETTE_GROUP: { label: string; items: Array<{ type: ApiStepType; label: string }> } = {
+  label: "Sentry",
+  items: [
+    { type: "sentry_trigger", label: "Sentry Issue"  },
+    { type: "sentry",         label: "Sentry Action" },
+  ],
+};
 
 const PALETTE_ITEMS: Array<{ type: ApiStepType; label: string }> =
   PALETTE_GROUPS.flatMap((group) => group.items);
@@ -230,6 +243,25 @@ export function configToApiStep(config: EditableNodeConfig): Record<string, unkn
         }
       }
       break;
+    case "sentry_trigger":
+      if (config.sentry_actions?.length) step.actions = config.sentry_actions;
+      if (config.sentry_projects?.length) step.projects = config.sentry_projects;
+      if (config.sentry_levels?.length) step.levels = config.sentry_levels;
+      if (config.dedup_window_seconds !== undefined) step.dedup_window_seconds = config.dedup_window_seconds;
+      if (config.output_key) step.output_key = config.output_key;
+      break;
+    case "sentry": {
+      const op = config.operation || "link_pr";
+      step.operation = op;
+      if (config.issue_id) step.issue_id = config.issue_id;
+      if ((op === "update_status" || op === "link_pr") && config.sentry_status) step.status = config.sentry_status;
+      if (op === "assign" && config.assignee !== undefined) step.assignee = config.assignee;
+      if ((op === "comment" || op === "link_pr") && config.text) step.text = config.text;
+      if (op === "link_pr" && config.pr_url) step.pr_url = config.pr_url;
+      if (config.ignore_errors) step.ignore_errors = true;
+      if (config.output_key) step.output_key = config.output_key;
+      break;
+    }
     case "http":
       if (config.auth_mode)      step.auth_mode      = config.auth_mode;
       if (config.webhook_secret) step.webhook_secret = config.webhook_secret;
@@ -358,6 +390,13 @@ export function configToApiStep(config: EditableNodeConfig): Record<string, unkn
   return step;
 }
 
+/** A string list from the API: an array, or a comma-separated string (hand-written YAML). */
+function listOf(v: unknown): string[] | undefined {
+  const items = Array.isArray(v) ? v.map(String) : typeof v === "string" ? v.split(",") : [];
+  const out = items.map((s) => s.trim()).filter(Boolean);
+  return out.length ? out : undefined;
+}
+
 /** Convert a raw API step dict → EditableNodeConfig. */
 export function apiStepToConfig(step: Record<string, unknown>): EditableNodeConfig {
   return {
@@ -445,6 +484,14 @@ export function apiStepToConfig(step: Record<string, unknown>): EditableNodeConf
     items:                step.items as string | undefined,
     skip_if_replied:      step.skip_if_replied as boolean | undefined,
     ignore_errors:        step.ignore_errors as boolean | undefined,
+    sentry_actions:       step.type === "sentry_trigger" ? listOf(step.actions) : undefined,
+    sentry_projects:      step.type === "sentry_trigger" ? listOf(step.projects) : undefined,
+    sentry_levels:        step.type === "sentry_trigger" ? listOf(step.levels) : undefined,
+    dedup_window_seconds: typeof step.dedup_window_seconds === "number" ? step.dedup_window_seconds : undefined,
+    issue_id:             step.issue_id as string | undefined,
+    sentry_status:        step.type === "sentry" ? step.status as string | undefined : undefined,
+    assignee:             step.assignee as string | undefined,
+    pr_url:               step.pr_url as string | undefined,
     dynamic:              step.type === "dynamic" ? pickDynamicConfig(step) : undefined,
   };
 }
@@ -2420,6 +2467,14 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
             onEventsChanged={reloadEvents}
             onChange={(patch) => onChange(node.id, patch)}
           />
+        )}
+
+        {/* ── Sentry ───────────────────────────────────────────────────── */}
+        {config.type === "sentry_trigger" && (
+          <SentryTriggerFields config={config} readonly={!!readonly} onChange={(patch) => onChange(node.id, patch)} />
+        )}
+        {config.type === "sentry" && (
+          <SentryActionFields config={config} readonly={!!readonly} onChange={(patch) => onChange(node.id, patch)} />
         )}
 
         {/* ── HTTP Trigger ────────────────────────────────────────────── */}
@@ -5534,6 +5589,8 @@ export function DatasourceEditor(props: Omit<DatasourceModalProps, "surface">) {
 
 function NodePalette({ onAdd, onAddAgent, onAddDatasource, onAddEvent, onAddAddon }: { onAdd: (type: ApiStepType) => void; onAddAgent: (agent: AgentDefinition) => void; onAddDatasource?: (ds: DataSourceDefinition) => void; onAddEvent?: (ev: EventDefinition) => void; onAddAddon?: (kind: "slack" | "pvc" | "mcp" | "tools" | "s3" | "datasource") => void }) {
   const [tab, setTab] = useState<"nodes" | "operators" | "agents">("nodes");
+  // The Sentry nodes appear once the backend has a Sentry integration.
+  const sentryHealth = useSentryHealth();
   // What the workflow being edited may use — the rest stays listed (to edit)
   // but cannot be added.
   const scope = useUsageScope();
@@ -5677,7 +5734,7 @@ function NodePalette({ onAdd, onAddAgent, onAddDatasource, onAddEvent, onAddAddo
         {tab === "nodes" && (
           <div className="flex-1 overflow-y-auto">
             <div className="p-2 space-y-3">
-              {PALETTE_GROUPS.map((group, groupIdx) => (
+              {(sentryConnected(sentryHealth) ? [...PALETTE_GROUPS, SENTRY_PALETTE_GROUP] : PALETTE_GROUPS).map((group, groupIdx) => (
                 <div key={group.label} className={clsx("space-y-1", groupIdx > 0 && "pt-2 border-t border-slate-800")}>
                   <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider px-0.5">
                     {group.label}
@@ -5692,7 +5749,9 @@ function NodePalette({ onAdd, onAddAgent, onAddDatasource, onAddEvent, onAddAddo
                           colors.bg, colors.text,
                         )}
                         style={{ borderColor: colors.border }}>
-                        <span className="text-sm leading-none shrink-0">{TYPE_ICONS[type]}</span>
+                        <span className="text-sm leading-none shrink-0">
+                          {isSentryStep(type) ? <SentryIcon className="w-3.5 h-3.5" /> : TYPE_ICONS[type]}
+                        </span>
                         <span className="flex-1 text-left">{label}</span>
                         <Plus className="w-3 h-3 opacity-40 shrink-0" />
                       </button>
@@ -6299,6 +6358,8 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
         // Python steps are sandboxed unless the author opts out.
         ...(type === "python" ? { sandbox: true, sandbox_runtime: "local" as const } : {}),
         ...(type === "combined_datasource" ? { parts: [] } : {}),
+        ...(type === "sentry_trigger" ? { sentry_actions: ["created"], output_key: "sentry_issue" } : {}),
+        ...(type === "sentry" ? { operation: "link_pr" } : {}),
       };
       setNodes((nds) => [...nds, configToRFNode(config, viewportCenter(), readonly ? undefined : deleteNodeCb)]);
       setSelectedNodeId(id);

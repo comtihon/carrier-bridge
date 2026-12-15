@@ -2436,3 +2436,130 @@ export async function leaveRuntimePool(id: string, agentId: string): Promise<Run
     method: "DELETE",
   });
 }
+
+// ─── Sentry integration ───────────────────────────────────────────────────────
+
+export type SentryStatus = "not_configured" | "unavailable" | "ok";
+
+/** Same contract as the brain: `unknown` = no usable answer from the backend. */
+export interface SentryHealth {
+  status: SentryStatus | "unknown";
+  detail: string | null;
+}
+
+export async function checkSentryHealth(): Promise<SentryHealth> {
+  try {
+    const res = await fetch(`${BACKEND_URL}/health/sentry`);
+    // An older backend without the route has no Sentry integration.
+    if (res.status === 404) return { status: "not_configured", detail: null };
+    if (!res.ok) return { status: "unknown", detail: null };
+    const body = (await res.json()) as { status?: unknown; detail?: unknown };
+    const status = body?.status;
+    if (status !== "not_configured" && status !== "unavailable" && status !== "ok") {
+      return { status: "unknown", detail: null };
+    }
+    return { status, detail: typeof body.detail === "string" && body.detail ? body.detail : null };
+  } catch {
+    return { status: "unknown", detail: null };
+  }
+}
+
+/** How a Sentry secret is held. The value itself never leaves the backend. */
+export type SentrySecretKind = "deployment" | "encrypted" | "secret_ref" | null;
+
+export interface SentrySettings {
+  configured: boolean;
+  /** In effect: "ui" (an override stored by carrier) or "env" (the deployment's); null = off. */
+  source: "env" | "ui" | null;
+  /** The deployment configures Sentry too: reverting the override goes back to it. */
+  env_configured: boolean;
+  editable: boolean;
+  url: string;
+  org: string;
+  auth_token: SentrySecretKind;
+  client_secret: SentrySecretKind;
+  auth_token_ref: string | null;
+  client_secret_ref: string | null;
+  /** Whether the backend can KMS-encrypt a typed-in secret. */
+  kms_available: boolean;
+  /** Paste into the Sentry internal integration's webhook URL. */
+  webhook_url: string;
+  updated_by: string | null;
+  updated_at: string | null;
+  status: SentryStatus;
+  detail: string | null;
+}
+
+/** A secret change: a typed value (encrypted by the backend), a Secret Manager reference, or `{value: ""}` to clear it. */
+export type SentrySecretInput = { value: string } | { secret_ref: string };
+
+export interface SentrySettingsUpdate {
+  url?: string;
+  org?: string;
+  /** Omitted: keep the stored secret. */
+  auth_token?: SentrySecretInput;
+  client_secret?: SentrySecretInput;
+}
+
+export async function getSentrySettings(): Promise<SentrySettings> {
+  return request<SentrySettings>("/integrations/sentry");
+}
+
+export async function saveSentrySettings(update: SentrySettingsUpdate): Promise<SentrySettings> {
+  return request<SentrySettings>("/integrations/sentry", { method: "PUT", body: JSON.stringify(update) });
+}
+
+/** Delete the UI override: the deployment's configuration (if any) applies again. */
+export async function deleteSentrySettings(): Promise<void> {
+  return request<void>("/integrations/sentry", { method: "DELETE" });
+}
+
+// ─── gbrain (shared memory) settings ─────────────────────────────────────────
+
+export interface GbrainSettings {
+  configured: boolean;
+  /** In effect: "ui" (an override stored by carrier) or "env" (the deployment's); null = off. */
+  source: "env" | "ui" | null;
+  /** The deployment configures gbrain too: reverting the override goes back to it. */
+  env_configured: boolean;
+  editable: boolean;
+  url: string;
+  tool_prefix: string;
+  write_namespace: string;
+  timeout_seconds: number;
+  /** How the API key is held; its value never leaves the backend. */
+  api_key: SentrySecretKind;
+  api_key_ref: string | null;
+  kms_available: boolean;
+  /** Hosts an http:// URL may use (EGRESS_ALLOWED_INTERNAL_HOSTS); any other needs https. */
+  allowed_internal_hosts: string[];
+  /** Deployment-only, for context. */
+  write_prefixes_allowed: string[];
+  grant_signing_key_set: boolean;
+  updated_by: string | null;
+  updated_at: string | null;
+  status: BrainStatus;
+  detail: string | null;
+}
+
+export interface GbrainSettingsUpdate {
+  url?: string;
+  tool_prefix?: string;
+  write_namespace?: string;
+  timeout_seconds?: number;
+  /** Omitted: keep the stored key. `{value: ""}`: no key. */
+  api_key?: SentrySecretInput;
+}
+
+export async function getGbrainSettings(): Promise<GbrainSettings> {
+  return request<GbrainSettings>("/integrations/gbrain");
+}
+
+export async function saveGbrainSettings(update: GbrainSettingsUpdate): Promise<GbrainSettings> {
+  return request<GbrainSettings>("/integrations/gbrain", { method: "PUT", body: JSON.stringify(update) });
+}
+
+/** Delete the UI override: the deployment's configuration (if any) applies again. */
+export async function deleteGbrainSettings(): Promise<void> {
+  return request<void>("/integrations/gbrain", { method: "DELETE" });
+}

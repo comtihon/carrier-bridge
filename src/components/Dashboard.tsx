@@ -57,6 +57,7 @@ import { DatasourcesPanel } from "./panels/DatasourcesPanel";
 import { EventsPanel } from "./panels/EventsPanel";
 import { LibraryPanel } from "./panels/LibraryPanel";
 import { BrainHealthIndicator } from "./BrainAccess";
+import { SentryHealthIndicator } from "./SentryIntegration";
 import { WorkflowEditor, AgentEditor, DatasourceEditor, apiStepToConfig, editableToApiPayload } from "./WorkflowEditor";
 import { deriveEdges } from "@/lib/graphEdges";
 import { clsx } from "clsx";
@@ -1064,7 +1065,8 @@ export function Dashboard() {
           <div className="flex flex-col items-center gap-2">
             <TeamTag me={me} />
             <BackendHealthIndicator compact />
-            <BrainHealthIndicator compact />
+            <BrainHealthIndicator compact onClick={isSuperAdmin(me) ? () => openAdmin("gbrain") : undefined} />
+            <SentryHealthIndicator onClick={isSuperAdmin(me) ? () => openAdmin("integrations") : undefined} />
           </div>
         }
       />

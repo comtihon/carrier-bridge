@@ -26,21 +26,32 @@ export function brainAccessOf(v: unknown): BrainAccess {
 
 export const BRAIN_REFRESH_MS = 60_000;
 
+/** Every mounted `useBrainHealth`'s re-check, for `refreshBrainHealth`. */
+const brainCheckers = new Set<() => Promise<void>>();
+
+/**
+ * Re-check the brain status everywhere it is shown now, e.g. right after the
+ * gbrain settings changed, instead of waiting for the next interval.
+ */
+export async function refreshBrainHealth(): Promise<void> {
+  await Promise.all(Array.from(brainCheckers, (check) => check()));
+}
+
 /**
  * The brain status, fetched on mount and — with `refreshMs` — re-checked on an
- * interval. `null` until the first answer arrives.
+ * interval (and on `refreshBrainHealth`). `null` until the first answer arrives.
  */
 export function useBrainHealth(refreshMs?: number): BrainHealth | null {
   const [health, setHealth] = useState<BrainHealth | null>(null);
   useEffect(() => {
     let live = true;
-    const check = () => {
-      checkBrainHealth().then((h) => { if (live) setHealth(h); });
-    };
-    check();
-    const timer = refreshMs ? setInterval(check, refreshMs) : undefined;
+    const check = () => checkBrainHealth().then((h) => { if (live) setHealth(h); });
+    brainCheckers.add(check);
+    void check();
+    const timer = refreshMs ? setInterval(() => void check(), refreshMs) : undefined;
     return () => {
       live = false;
+      brainCheckers.delete(check);
       if (timer) clearInterval(timer);
     };
   }, [refreshMs]);
@@ -64,11 +75,21 @@ function present(health: BrainHealth): { label: string; title: string; color: st
   }
 }
 
-export function BrainHealthIndicator({ compact = false }: { compact?: boolean }) {
+/** `onClick` (super admins): opens the gbrain settings. */
+export function BrainHealthIndicator({ compact = false, onClick }: { compact?: boolean; onClick?: () => void }) {
   const health = useBrainHealth(BRAIN_REFRESH_MS);
   if (health === null) return null;
   const { label, title, color } = present(health);
   if (compact) {
+    if (onClick) {
+      return (
+        <button type="button" onClick={onClick} title={`${title} — open the gbrain settings`}
+          data-testid="brain-health" data-status={health.status}
+          className="flex items-center justify-center w-9 h-9 rounded-lg hover:bg-slate-800">
+          <Brain className={clsx("w-3.5 h-3.5", color)} />
+        </button>
+      );
+    }
     return (
       <span title={title} data-testid="brain-health" data-status={health.status}
         className="flex items-center justify-center w-9 h-9">

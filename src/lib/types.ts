@@ -589,6 +589,8 @@ export type ApiStepType =
   | "cron"
   | "http"
   | "pubsub"
+  | "sentry_trigger"
+  | "sentry"
   | "http_call"
   | "python"
   | "parallel"
@@ -781,6 +783,22 @@ export interface EditableNodeConfig {
   skip_if_replied?: boolean;
   /** Capture provider errors under output_key instead of failing the run. */
   ignore_errors?: boolean;
+  // ── sentry_trigger (Sentry webhook trigger; needs the Sentry integration) ──
+  /** Issue actions that start a run: created, unresolved (regression), resolved, assigned, ignored, triggered (alert rule). */
+  sentry_actions?: string[];
+  /** Project slugs (or numeric ids); empty = every project. */
+  sentry_projects?: string[];
+  /** Issue levels; empty = every level. */
+  sentry_levels?: string[];
+  /** One run per issue within this window; unset = backend default, 0 = no dedup. */
+  dedup_window_seconds?: number;
+  // ── sentry (one operation on one Sentry issue) ────────────────────────────
+  // `operation` and `text` are shared with data_source / slack above.
+  issue_id?: string;
+  /** API `status` (resolved | resolvedInNextRelease | unresolved | ignored). */
+  sentry_status?: string;
+  assignee?: string;
+  pr_url?: string;
   // ── proceed_or ───────────────────────────────────────────────────────────
   // Intentionally configuration-free: first branch in wins, later ones are cut
   // off by the backend router. There is nothing to tune.
