@@ -131,6 +131,8 @@ const STEP_TYPE_LABELS: Record<string, string> = {
   action: "Action",
   http: "HTTP Trigger",
   cron: "Cron Trigger",
+  sentry_trigger: "Sentry Issue",
+  sentry: "Sentry Action",
   result: "Result",
 };
 

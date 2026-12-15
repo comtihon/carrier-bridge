@@ -6,6 +6,7 @@ import { X } from "lucide-react";
 import { clsx } from "clsx";
 import { TYPE_COLORS, STATE_STYLES } from "../constants";
 import { TYPE_ICONS } from "../utils/typeIcons";
+import { isSentryStep, SentryIcon } from "../../SentryIntegration";
 import { formatTokensK } from "@/lib/formatTokens";
 import { NodeDatasourceRiskBadge } from "@/components/DatasourceRiskBadge";
 import type { CombinedPart, RunPartStatus } from "@/lib/types";
@@ -118,7 +119,9 @@ export function WorkflowStepNode({ id, data, selected }: NodeProps) {
           style={{ borderColor }}
         >
           <div className="flex items-center gap-2">
-          <span className="text-base leading-none shrink-0">{TYPE_ICONS[nodeData.stepType] ?? "•"}</span>
+          <span className="text-base leading-none shrink-0">
+            {isSentryStep(nodeData.stepType) ? <SentryIcon className="w-4 h-4" /> : (TYPE_ICONS[nodeData.stepType] ?? "•")}
+          </span>
           <div className="flex flex-col min-w-0 flex-1">
             <span className="truncate">{nodeData.label}</span>
             {nodeData.tokenTotal != null && (
@@ -182,7 +185,7 @@ export function WorkflowStepNode({ id, data, selected }: NodeProps) {
       >
         <div className="flex items-center gap-2">
           <span className="text-base leading-none shrink-0">
-            {TYPE_ICONS[nodeData.stepType] ?? "•"}
+            {isSentryStep(nodeData.stepType) ? <SentryIcon className="w-4 h-4" /> : (TYPE_ICONS[nodeData.stepType] ?? "•")}
           </span>
           {/* min-w-0 flex-1: the label yields to the badge instead of shoving it
               out of the node's fixed width. */}

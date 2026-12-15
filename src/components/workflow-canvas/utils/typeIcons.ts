@@ -14,6 +14,9 @@ export const TYPE_ICONS: Record<string, string> = {
   cron:              "⏰",
   http:              "🌐",
   pubsub:            "📨",
+  // Text fallback; the canvas and palette draw the Sentry glyph instead.
+  sentry_trigger:    "🐞",
+  sentry:            "🐞",
   http_call:         "🔁",
   python:            "🐍",
   "langgraph-agent": "🤖",

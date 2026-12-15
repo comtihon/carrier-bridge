@@ -1,21 +1,27 @@
 "use client";
 
 import { clsx } from "clsx";
-import { KeyRound, ShieldCheck, UserCog, X } from "lucide-react";
+import { Brain, KeyRound, ShieldCheck, UserCog, X } from "lucide-react";
 import { isSuperAdmin, type CurrentUser } from "@/lib/api";
 import { UsersAdmin } from "./UsersAdmin";
 import { LoginScriptAdmin } from "./LoginScriptAdmin";
+import { SentryAdmin } from "./SentryAdmin";
+import { GbrainAdmin } from "./GbrainAdmin";
+import { SentryIcon } from "../SentryIntegration";
 
-export type AdminTab = "users" | "login-script";
+/** "integrations" is the Sentry tab (its id predates the gbrain one). */
+export type AdminTab = "users" | "login-script" | "integrations" | "gbrain";
 
 const TABS: { id: AdminTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: "users", label: "Users", icon: UserCog },
   { id: "login-script", label: "Login script", icon: KeyRound },
+  { id: "integrations", label: "Sentry", icon: SentryIcon },
+  { id: "gbrain", label: "gbrain", icon: Brain },
 ];
 
 /**
- * Centre-pane administration for super admins: every user, and the login
- * script. Teams themselves stay in the dock's Teams panel. Anyone else gets
+ * Centre-pane administration for super admins: every user, the login
+ * script and the integrations (Sentry, gbrain). Teams themselves stay in the dock's Teams panel. Anyone else gets
  * nothing — the backend refuses these routes for them anyway.
  */
 export function AdminView({ me, tab, onTabChange, onClose }: {
@@ -47,7 +53,10 @@ export function AdminView({ me, tab, onTabChange, onClose }: {
           <X className="w-4 h-4" />
         </button>
       </div>
-      {tab === "users" ? <UsersAdmin me={me} /> : <LoginScriptAdmin />}
+      {tab === "users" ? <UsersAdmin me={me} />
+        : tab === "integrations" ? <SentryAdmin />
+        : tab === "gbrain" ? <GbrainAdmin />
+        : <LoginScriptAdmin />}
     </div>
   );
 }
