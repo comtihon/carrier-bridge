@@ -1,0 +1,175 @@
+/**
+ * GitHub integration screen: settings (secrets go one way), Install on
+ * GitHub, the installations list, the setup deep link and the rules editor.
+ */
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { SWRConfig } from "swr";
+
+vi.mock("@/lib/oidc", () => ({ getAccessToken: vi.fn(async () => undefined) }));
+vi.mock("@/lib/api", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
+  return {
+    ...actual,
+    getGitHubSettings: vi.fn(),
+    saveGitHubSettings: vi.fn(),
+    deleteGitHubSettings: vi.fn(),
+    testGitHubConnection: vi.fn(),
+    getGitHubInstallUrl: vi.fn(),
+    listGitHubInstallations: vi.fn(),
+    refreshGitHubInstallation: vi.fn(),
+    removeGitHubInstallation: vi.fn(),
+    getGitHubPolicy: vi.fn(),
+    saveGitHubPolicy: vi.fn(),
+  };
+});
+
+import * as api from "@/lib/api";
+import type { GitHubInstallation, GitHubPolicyView, GitHubSettings } from "@/lib/types";
+import { GitHubAdmin, useGitHubSetupDeepLink } from "./GitHubAdmin";
+import { navigation } from "./GitHubInstallations";
+
+const SETTINGS: GitHubSettings = {
+  configured: true, source: "ui", env_configured: false, editable: true,
+  app_id: "1234", app_slug: "acme-carrier", client_id: "", api_url: "https://api.github.com", web_url: "https://github.com",
+  kms_key_version: "projects/p/locations/l/keyRings/r/cryptoKeys/k/cryptoKeyVersions/1",
+  private_key: null, webhook_secret: "encrypted", client_secret: null,
+  private_key_ref: null, webhook_secret_ref: null, client_secret_ref: null,
+  kms_available: true,
+  webhook_url: "https://carrier.example.com/api/v1/integrations/github/events",
+  setup_url: "https://carrier.example.com/api/v1/integrations/github/setup",
+  can_install: true, updated_by: "admin@example.com", updated_at: null, status: "ok", detail: "App 'acme-carrier'; 1 installation(s) on GitHub",
+};
+
+const INSTALLATION: GitHubInstallation = {
+  installation_id: 42, account: "acme", account_type: "Organization", repository_selection: "selected",
+  repositories: ["acme/api", "acme/web"], suspended: false, html_url: "https://github.com/organizations/acme/settings/installations/42",
+  created_by: "admin@example.com", created_at: null, updated_at: null,
+};
+
+const POLICY: GitHubPolicyView = {
+  rules: [{
+    name: "merge green deps", enabled: true, events: ["check_run"], actions: [], repos: [], branches: ["staging"],
+    conclusions: ["success"], authors: ["dependabot[bot]"], update_types: ["patch", "minor"], pull_request: null,
+    action: "auto_merge", workflow_id: "", dedup_window_seconds: null,
+  }],
+  auto_merge: { base_branches: ["staging"], authors: ["dependabot[bot]"], update_types: ["patch", "minor"], merge_method: "squash" },
+  dependabot_groups: { "minor-and-patch": "minor" },
+  editable: true, updated_by: null, updated_at: null,
+};
+
+function renderAdmin(setupStatus: Parameters<typeof GitHubAdmin>[0]["setupStatus"] = null) {
+  return render(
+    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>
+      <GitHubAdmin setupStatus={setupStatus} />
+    </SWRConfig>,
+  );
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.mocked(api.getGitHubSettings).mockResolvedValue(SETTINGS);
+  vi.mocked(api.listGitHubInstallations).mockResolvedValue([INSTALLATION]);
+  vi.mocked(api.getGitHubPolicy).mockResolvedValue(POLICY);
+});
+
+describe("GitHub settings", () => {
+  it("shows the settings in effect and the URLs to paste, never a secret", async () => {
+    renderAdmin();
+    expect(await screen.findByLabelText("App ID")).toHaveValue("1234");
+    expect(screen.getByTestId("github-status")).toHaveTextContent("Connected");
+    expect(screen.getByLabelText("Webhook URL")).toHaveValue(SETTINGS.webhook_url);
+    expect(screen.getByLabelText("Setup URL")).toHaveValue(SETTINGS.setup_url);
+    expect(screen.getByTestId("github-webhook_secret-kind")).toHaveTextContent("stored KMS-encrypted");
+    expect(screen.getByLabelText("Webhook secret")).toHaveValue("");
+  });
+
+  it("sends a typed secret once and keeps blank ones", async () => {
+    vi.mocked(api.saveGitHubSettings).mockResolvedValue(SETTINGS);
+    renderAdmin();
+    fireEvent.change(await screen.findByLabelText("Webhook secret"), { target: { value: "new-webhook-secret" } });
+    fireEvent.click(screen.getByRole("button", { name: /^save$/i }));
+    await waitFor(() => expect(api.saveGitHubSettings).toHaveBeenCalled());
+    const update = vi.mocked(api.saveGitHubSettings).mock.calls[0][0];
+    expect(update.webhook_secret).toEqual({ value: "new-webhook-secret" });
+    expect(update.client_secret).toBeUndefined();
+    expect(update.app_id).toBe("1234");
+  });
+
+  it("runs the connection test", async () => {
+    vi.mocked(api.testGitHubConnection).mockResolvedValue({ status: "unavailable", detail: "GitHub rejected the App JWT" });
+    renderAdmin();
+    fireEvent.click(await screen.findByRole("button", { name: /test connection/i }));
+    await waitFor(() => expect(screen.getByTestId("github-status")).toHaveTextContent("GitHub rejected the App JWT"));
+  });
+});
+
+describe("installations", () => {
+  it("opens GitHub's install page from Install on GitHub", async () => {
+    const assign = vi.spyOn(navigation, "assign").mockImplementation(() => {});
+    vi.mocked(api.getGitHubInstallUrl).mockResolvedValue("https://github.com/apps/acme-carrier/installations/new?state=s");
+    renderAdmin();
+    fireEvent.click(await screen.findByRole("button", { name: /install on github/i }));
+    await waitFor(() => expect(assign).toHaveBeenCalledWith("https://github.com/apps/acme-carrier/installations/new?state=s"));
+  });
+
+  it("disables Install on GitHub until slug and webhook secret are saved", async () => {
+    vi.mocked(api.getGitHubSettings).mockResolvedValue({ ...SETTINGS, can_install: false });
+    renderAdmin();
+    expect(await screen.findByRole("button", { name: /install on github/i })).toBeDisabled();
+  });
+
+  it("lists installations and removes one after confirmation", async () => {
+    vi.mocked(api.removeGitHubInstallation).mockResolvedValue(undefined);
+    renderAdmin();
+    const row = await screen.findByTestId("github-installation-42");
+    expect(row).toHaveTextContent("acme/api, acme/web");
+    fireEvent.click(within(row).getByRole("button", { name: "Remove acme" }));
+    expect(api.removeGitHubInstallation).not.toHaveBeenCalled();
+    fireEvent.click(within(row).getByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(api.removeGitHubInstallation).toHaveBeenCalledWith(42));
+  });
+
+  it("shows where the setup redirect left off", async () => {
+    renderAdmin("error");
+    expect(await screen.findByTestId("github-setup-result")).toHaveTextContent("could not connect");
+  });
+});
+
+describe("setup deep link", () => {
+  function Probe({ onOpen }: { onOpen: (s: string) => void }) {
+    useGitHubSetupDeepLink(onOpen);
+    return null;
+  }
+
+  it("opens on #github-setup-<status> and clears the hash", () => {
+    window.history.replaceState(null, "", "/#github-setup-installed");
+    const onOpen = vi.fn();
+    render(<Probe onOpen={onOpen} />);
+    expect(onOpen).toHaveBeenCalledWith("installed");
+    expect(window.location.hash).toBe("");
+  });
+});
+
+describe("rules editor", () => {
+  it("edits and saves the policy as lists", async () => {
+    vi.mocked(api.saveGitHubPolicy).mockImplementation(async (p) => ({ ...POLICY, ...p }));
+    renderAdmin();
+    fireEvent.click(await screen.findByRole("button", { name: /add rule/i }));
+    const rule = screen.getByTestId("github-rule-1");
+    fireEvent.change(within(rule).getByLabelText("rule 2 Conclusions"), { target: { value: "failure, timed_out" } });
+    fireEvent.change(within(rule).getByLabelText("rule 2 workflow"), { target: { value: "fix-pr" } });
+    fireEvent.click(screen.getByRole("button", { name: /save rules/i }));
+    await waitFor(() => expect(api.saveGitHubPolicy).toHaveBeenCalled());
+    const saved = vi.mocked(api.saveGitHubPolicy).mock.calls[0][0];
+    expect(saved.rules[1]).toMatchObject({ conclusions: ["failure", "timed_out"], action: "workflow", workflow_id: "fix-pr" });
+    expect(saved.dependabot_groups).toEqual({ "minor-and-patch": "minor" });
+  });
+
+  it("refuses auto-merge into main before saving", async () => {
+    renderAdmin();
+    fireEvent.change(await screen.findByLabelText("Allowed base branches"), { target: { value: "staging, main" } });
+    expect(screen.getByRole("status")).toHaveTextContent(/never allowed/);
+    expect(screen.getByRole("button", { name: /save rules/i })).toBeDisabled();
+  });
+});

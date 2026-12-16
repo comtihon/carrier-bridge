@@ -18,6 +18,12 @@ import type {
   Ownership,
   Visibility,
   BrainAccess,
+  GitHubConnectionResult,
+  GitHubInstallation,
+  GitHubPolicy,
+  GitHubPolicyView,
+  GitHubSettings,
+  GitHubSettingsUpdate,
 } from "./types";
 
 export type { BrainAccess, GrantAccess, GranteeType, Ownership, ResourceGrant, Sharing, Visibility } from "./types";
@@ -2525,6 +2531,54 @@ export async function saveSentrySettings(update: SentrySettingsUpdate): Promise<
 /** Delete the UI override: the deployment's configuration (if any) applies again. */
 export async function deleteSentrySettings(): Promise<void> {
   return request<void>("/integrations/sentry", { method: "DELETE" });
+}
+
+// ─── GitHub integration ───────────────────────────────────────────────────────
+
+const GITHUB = "/integrations/github";
+
+export async function getGitHubSettings(): Promise<GitHubSettings> {
+  return request<GitHubSettings>(GITHUB);
+}
+
+export async function saveGitHubSettings(update: GitHubSettingsUpdate): Promise<GitHubSettings> {
+  return request<GitHubSettings>(GITHUB, { method: "PUT", body: JSON.stringify(update) });
+}
+
+/** Delete the UI override: the deployment's configuration (if any) applies again. */
+export async function deleteGitHubSettings(): Promise<void> {
+  return request<void>(GITHUB, { method: "DELETE" });
+}
+
+/** GET /app with the App JWT, then the App's installations, uncached. */
+export async function testGitHubConnection(): Promise<GitHubConnectionResult> {
+  return request<GitHubConnectionResult>(`${GITHUB}/test`, { method: "POST" });
+}
+
+/** GitHub's install page for the App, with a signed single-use state (valid one hour). */
+export async function getGitHubInstallUrl(): Promise<string> {
+  return (await request<{ url: string }>(`${GITHUB}/install-url`)).url;
+}
+
+export async function listGitHubInstallations(): Promise<GitHubInstallation[]> {
+  return (await request<{ installations: GitHubInstallation[] }>(`${GITHUB}/installations`)).installations;
+}
+
+export async function refreshGitHubInstallation(id: number): Promise<GitHubInstallation> {
+  return request<GitHubInstallation>(`${GITHUB}/installations/${id}/refresh`, { method: "POST" });
+}
+
+/** Stop carrier acting on an installation; the App stays installed on GitHub. */
+export async function removeGitHubInstallation(id: number): Promise<void> {
+  return request<void>(`${GITHUB}/installations/${id}`, { method: "DELETE" });
+}
+
+export async function getGitHubPolicy(): Promise<GitHubPolicyView> {
+  return request<GitHubPolicyView>(`${GITHUB}/policy`);
+}
+
+export async function saveGitHubPolicy(policy: GitHubPolicy): Promise<GitHubPolicyView> {
+  return request<GitHubPolicyView>(`${GITHUB}/policy`, { method: "PUT", body: JSON.stringify(policy) });
 }
 
 // ─── gbrain (shared memory) settings ─────────────────────────────────────────

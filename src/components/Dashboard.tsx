@@ -44,6 +44,8 @@ import { AccessSection, TeamTag, UsageScopeProvider, VisibilityBadge, useCurrent
 import { ResourceGrants } from "./ResourceGrants";
 import { TeamsPanel } from "./panels/TeamsPanel";
 import { AdminView, type AdminTab } from "./admin/AdminView";
+import { useGitHubSetupDeepLink } from "./admin/GitHubAdmin";
+import type { GitHubSetupStatus } from "@/lib/githubIntegration";
 import { BrainsView } from "./admin/BrainsView";
 import { EventEditor, emptyEventDraft, eventToDraft, type EventDraft } from "./EventEditor";
 import { DockRail, PanelShell, PANEL_ORDER, type PanelId } from "./panels/dock";
@@ -343,6 +345,12 @@ export function Dashboard() {
   // Users and the login script: super admins only, in the centre pane.
   const [adminTab, setAdminTab] = useState<AdminTab>("users");
   const openAdmin = useCallback((tab: AdminTab) => { setAdminTab(tab); setCenter("admin"); }, []);
+  // GitHub sends the browser back to `#github-setup-<status>` after an install.
+  const [githubSetup, setGitHubSetup] = useState<GitHubSetupStatus | null>(null);
+  useGitHubSetupDeepLink(useCallback((status: GitHubSetupStatus) => {
+    setGitHubSetup(status);
+    openAdmin("github");
+  }, [openAdmin]));
 
   // ── Script library state ──────────────────────────────────────────────────
   const [scriptDraft, setScriptDraft] = useState<ScriptDraft | null>(null);
@@ -930,7 +938,7 @@ export function Dashboard() {
       );
     }
     if (center === "admin" && isSuperAdmin(me)) {
-      return <AdminView me={me} tab={adminTab} onTabChange={setAdminTab} onClose={() => setCenter(null)} />;
+      return <AdminView me={me} tab={adminTab} onTabChange={setAdminTab} onClose={() => setCenter(null)} githubSetup={githubSetup} />;
     }
     if (center === "brains") {
       return <BrainsView onClose={() => setCenter(null)} />;
