@@ -4,13 +4,26 @@
 # (backend URL, OIDC issuer/client) go into config.js at deploy time.
 #
 # Called by ci.yml only:
-#   - `release`           push to main, after `full-suite` passed on that
-#                         commit; publish: true.
+#   - `release`           push to main, or a CI workflow_dispatch on main
+#                         with release=true (how a Dependabot merge, made with
+#                         GITHUB_TOKEN and so without a push run, gets
+#                         released), after `full-suite` passed on that
+#                         commit; publish: true. One release at a time
+#                         (concurrency group in ci.yml).
 #   - `release (dry run)` PR labelled `full-ci` or a CI workflow_dispatch;
 #                         publish: false: builds the tarball and uploads it as
 #                         a workflow artifact; no tag, no release, no bump.
 # No trigger of its own on purpose: publishing must go through the full tier.
 # Jobs declare no permissions; they inherit the caller job's.
+#
+# Which commit is released: the tested commit, or main's tip when everything
+# after the tested commit is release-bot bump commits (version files only).
+# That happens when two merges land close together: the first release bumps
+# VERSION on top of the second merge, and the second release then tags that
+# bump commit, so the tag still matches VERSION. If main has moved past the
+# tested commit with anything else, this run steps aside: the newer commit's
+# own run (queued behind this one) releases it. A version is never released
+# twice: an existing tag fails the release.
 name: Release
 
 on:
@@ -55,23 +68,50 @@ jobs:
           ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
           persist-credentials: true
 
+      - name: Pick the commit to release
+        id: pick
+        if: inputs.publish
+        run: |
+          git fetch --no-tags origin main
+          tip=$(git rev-parse origin/main)
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" "$tip"; then
+            echo "::error::$GITHUB_SHA is not on main"; exit 1
+          fi
+          others=$(git log --format='%H %s' "$GITHUB_SHA..$tip" \
+            | grep -vE '^[0-9a-f]{40} chore: bump version to [0-9]+\.[0-9]+\.[0-9]+ \[skip ci\]$' || true)
+          files=$(git diff --name-only "$GITHUB_SHA" "$tip" \
+            | grep -vxE 'VERSION|package\.json|package-lock\.json' || true)
+          if [ -n "$others" ] || [ -n "$files" ]; then
+            echo "::notice::main moved past $GITHUB_SHA with other changes; the newer commit's run releases them"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git checkout -q --detach "$tip"
+          echo "Releasing $tip (tested: $GITHUB_SHA)" >> "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/setup-node@v4
+        if: steps.pick.outputs.skip != 'true'
         with:
           node-version: "20"
           cache: npm
 
       - name: Read version
         id: version
+        if: steps.pick.outputs.skip != 'true'
         run: |
           VERSION=$(tr -d '[:space:]' < VERSION)
           if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
             echo "::error::VERSION '$VERSION' is not X.Y.Z"; exit 1
           fi
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          {
+            echo "version=$VERSION"
+            echo "tag=v$VERSION"
+            echo "commit=$(git rev-parse HEAD)"
+          } >> "$GITHUB_OUTPUT"
           echo "Release ${VERSION} (publish=${{ inputs.publish }})" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build static export and tarball
+        if: steps.pick.outputs.skip != 'true'
         env:
           TAG: ${{ steps.version.outputs.tag }}
         run: |
@@ -89,22 +129,25 @@ jobs:
           retention-days: 3
 
       - name: Tag and publish release
-        if: inputs.publish
+        if: inputs.publish && steps.pick.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.version.outputs.tag }}
+          COMMIT: ${{ steps.version.outputs.commit }}
         run: |
-          if git rev-parse "$TAG" >/dev/null 2>&1; then
-            echo "Tag $TAG already exists, skipping"
-            exit 0
+          # Never re-publish a version under a tag that names other code.
+          if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
+            echo "::error::$TAG already exists at $(git rev-list -n1 "$TAG"); tags are never moved. Set VERSION to the next version."
+            exit 1
           fi
-          git tag "$TAG"
-          git push origin "$TAG"
+          git tag "$TAG" "$COMMIT"
+          git push origin "refs/tags/$TAG"
           gh release create "$TAG" "carrier-bridge-$TAG.tar.gz" \
             --title "$TAG" --generate-notes
 
       - name: Bump patch version
         id: bump
+        if: steps.pick.outputs.skip != 'true'
         env:
           VERSION: ${{ steps.version.outputs.version }}
         run: |
@@ -118,7 +161,7 @@ jobs:
           git diff --stat
 
       - name: Commit bumped version
-        if: inputs.publish
+        if: inputs.publish && steps.pick.outputs.skip != 'true'
         env:
           NEW_VERSION: ${{ steps.bump.outputs.new_version }}
         run: |
@@ -126,4 +169,13 @@ jobs:
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add VERSION package.json package-lock.json
           git commit -m "chore: bump version to $NEW_VERSION [skip ci]"
-          git push origin HEAD:main
+          # A merge can land while this job runs: rebase the bump (version
+          # files only) onto the new main and retry rather than fail.
+          for attempt in 1 2 3 4 5; do
+            if git push origin HEAD:main; then exit 0; fi
+            echo "push refused (attempt $attempt): rebasing onto main"
+            sleep $((attempt * 3))
+            git fetch --no-tags origin main
+            git rebase origin/main
+          done
+          echo "::error::could not push the version bump to main"; exit 1
