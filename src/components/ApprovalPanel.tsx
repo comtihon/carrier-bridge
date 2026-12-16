@@ -309,7 +309,14 @@ export function ApprovalPanel({ run, onUpdate }: Props) {
   if (run.interrupt_payload?.type === "waiting_agent") {
     return null;
   }
+  return <CorrectionApprovalPanel run={run} onUpdate={onUpdate} />;
+}
 
+// The generic approve/reject card. Its own component so its hooks are not
+// called conditionally: the run's interrupt type can change while ApprovalPanel
+// stays mounted (e.g. waiting_agent -> approval), and a changing hook count
+// throws in React.
+function CorrectionApprovalPanel({ run, onUpdate }: Props) {
   const [loading, setLoading] = useState<"approve" | "reject" | null>(null);
   // Optimistic flag: once a click goes out, hide the action card immediately
   // (well before the polled run.status leaves waiting_approval) so users can't

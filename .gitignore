@@ -23,3 +23,6 @@ graphify-out/
 
 # TypeScript incremental build cache
 *.tsbuildinfo
+
+# vitest coverage output
+coverage/
