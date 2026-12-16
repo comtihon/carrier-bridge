@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "@copilotkit/react-core": "^1.8.14",
-    "@copilotkit/react-ui": "^1.8.14",
+    "@copilotkit/react-ui": "^1.93.0",
     "@types/js-yaml": "^4.0.9",
     "@types/prismjs": "^1.26.6",
     "@xyflow/react": "^12.3.6",
