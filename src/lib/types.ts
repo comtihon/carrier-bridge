@@ -1028,6 +1028,11 @@ export interface GitHubSettings {
   setup_url: string;
   /** App slug and webhook secret are set: "Install on GitHub" works. */
   can_install: boolean;
+  /**
+   * "Create GitHub App" (GitHub's manifest flow) works: a settings store and a
+   * KMS key for the private key GitHub hands over. Absent on older backends.
+   */
+  can_create_app?: boolean;
   updated_by: string | null;
   updated_at: string | null;
   status: GitHubStatus;
@@ -1048,6 +1053,24 @@ export interface GitHubSettingsUpdate {
   private_key?: GitHubSecretInput;
   webhook_secret?: GitHubSecretInput;
   client_secret?: GitHubSecretInput;
+}
+
+/** POST /integrations/github/manifest: "Create GitHub App". */
+export interface GitHubManifestRequest {
+  /** Organization login to create the App in; blank: the admin's personal account. */
+  org?: string;
+  /** Blank: "carrier (<host>)". */
+  name?: string;
+  /** true: any account may install the App; false: only its owner. */
+  public: boolean;
+  /** Required while an App is configured already. */
+  replace: boolean;
+}
+
+/** The manifest and GitHub's "New GitHub App" page to POST it to (with a single-use state). */
+export interface GitHubManifestStart {
+  post_url: string;
+  manifest: Record<string, unknown>;
 }
 
 export interface GitHubConnectionResult {

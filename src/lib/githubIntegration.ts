@@ -1,20 +1,34 @@
 /**
  * Pure helpers of the GitHub integration screen: the rules editor's text
- * fields, client-side checks the backend repeats, and the deep link GitHub's
- * setup redirect lands on (`<UI>/#github-setup-<status>`).
+ * fields, client-side checks the backend repeats, and the deep links GitHub's
+ * redirects land on: `<UI>/#github-setup-<status>` after an install,
+ * `<UI>/#github-app-<status>` after "Create GitHub App".
  */
 import type { GitHubPolicy, GitHubRule } from "./types";
 
 export const PROTECTED_BRANCHES = ["main", "master"];
 
-export type GitHubSetupStatus = "installed" | "updated" | "requested" | "error";
+export type GitHubSetupStatus = "installed" | "updated" | "requested" | "error" | "app_created" | "app_error";
 
-const SETUP_HASH = /^#github-setup-(installed|updated|requested|error)$/;
+const SETUP_HASH = /^#github-(?:setup-(installed|updated|requested|error)|app-(created|error))$/;
 
-/** The status of a `#github-setup-<status>` fragment, or null for any other. */
+/** The status of a `#github-setup-<status>` or `#github-app-<status>` fragment, or null for any other. */
 export function parseGitHubSetupHash(hash: string): GitHubSetupStatus | null {
   const match = SETUP_HASH.exec(hash);
-  return match ? (match[1] as GitHubSetupStatus) : null;
+  if (!match) return null;
+  return (match[1] ?? `app_${match[2]}`) as GitHubSetupStatus;
+}
+
+/** The App name the backend uses when none is given: `carrier (<host>)`, at most 34 characters. */
+export function defaultAppName(url: string): string {
+  let host = "self-hosted";
+  try {
+    host = new URL(url).hostname || host;
+  } catch {
+    // keep the fallback
+  }
+  const name = `carrier (${host})`;
+  return name.length <= 34 ? name : `carrier (${host.slice(0, 34 - "carrier ()".length)})`;
 }
 
 export function setupMessage(status: GitHubSetupStatus): { text: string; ok: boolean } {
@@ -23,6 +37,10 @@ export function setupMessage(status: GitHubSetupStatus): { text: string; ok: boo
       return { text: "GitHub App installed: the installation is connected below.", ok: true };
     case "updated":
       return { text: "Installation updated from GitHub.", ok: true };
+    case "app_created":
+      return { text: "GitHub App created and its credentials stored (private key and secrets KMS-encrypted). Next step: Install on GitHub, below.", ok: true };
+    case "app_error":
+      return { text: "GitHub sent you back, but carrier could not store the new App (the link expired, was used twice, or an App was configured meanwhile). If GitHub created the App, delete it there and start again with Create GitHub App.", ok: false };
     case "requested":
       return { text: "Installation requested: an owner of the GitHub organization has to approve it. Run Install on GitHub again afterwards.", ok: true };
     default:

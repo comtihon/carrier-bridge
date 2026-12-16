@@ -16,6 +16,7 @@ vi.mock("@/lib/api", async () => {
     deleteGitHubSettings: vi.fn(),
     testGitHubConnection: vi.fn(),
     getGitHubInstallUrl: vi.fn(),
+    startGitHubManifest: vi.fn(),
     listGitHubInstallations: vi.fn(),
     refreshGitHubInstallation: vi.fn(),
     removeGitHubInstallation: vi.fn(),
@@ -28,6 +29,7 @@ import * as api from "@/lib/api";
 import type { GitHubInstallation, GitHubPolicyView, GitHubSettings } from "@/lib/types";
 import { GitHubAdmin, useGitHubSetupDeepLink } from "./GitHubAdmin";
 import { navigation } from "./GitHubInstallations";
+import { manifestForm } from "./GitHubCreateApp";
 
 const SETTINGS: GitHubSettings = {
   configured: true, source: "ui", env_configured: false, editable: true,
@@ -38,7 +40,7 @@ const SETTINGS: GitHubSettings = {
   kms_available: true,
   webhook_url: "https://carrier.example.com/api/v1/integrations/github/events",
   setup_url: "https://carrier.example.com/api/v1/integrations/github/setup",
-  can_install: true, updated_by: "admin@example.com", updated_at: null, status: "ok", detail: "App 'acme-carrier'; 1 installation(s) on GitHub",
+  can_install: true, can_create_app: true, updated_by: "admin@example.com", updated_at: null, status: "ok", detail: "App 'acme-carrier'; 1 installation(s) on GitHub",
 };
 
 const INSTALLATION: GitHubInstallation = {
@@ -104,6 +106,102 @@ describe("GitHub settings", () => {
   });
 });
 
+const UNCONFIGURED: GitHubSettings = {
+  ...SETTINGS, configured: false, source: null, app_id: "", app_slug: "", kms_key_version: "", webhook_secret: null,
+  can_install: false, updated_by: null, status: "not_configured", detail: null,
+};
+const STARTED = {
+  post_url: "https://github.com/organizations/acme/settings/apps/new?state=sealed",
+  manifest: { name: "carrier (carrier.example.com)", public: true },
+};
+
+describe("Create GitHub App", () => {
+  it("posts the manifest to GitHub with the org, name and public toggle", async () => {
+    vi.mocked(api.getGitHubSettings).mockResolvedValue(UNCONFIGURED);
+    vi.mocked(api.startGitHubManifest).mockResolvedValue(STARTED);
+    const submit = vi.spyOn(manifestForm, "submit").mockImplementation(() => {});
+    renderAdmin();
+    const button = await screen.findByRole("button", { name: "Create GitHub App" });
+    expect(screen.getByLabelText("App name")).toHaveAttribute("placeholder", "carrier (carrier.example.com)");
+    fireEvent.change(screen.getByLabelText("Organization"), { target: { value: " acme " } });
+    fireEvent.change(screen.getByLabelText("App name"), { target: { value: "acme carrier" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: /installable on any account/i }));
+    fireEvent.click(button);
+    await waitFor(() => expect(submit).toHaveBeenCalledWith(STARTED.post_url, STARTED.manifest));
+    expect(api.startGitHubManifest).toHaveBeenCalledWith({ org: "acme", name: "acme carrier", public: true, replace: false });
+    // The manual path stays: the settings form is still there.
+    expect(screen.getByLabelText("App ID")).toBeInTheDocument();
+  });
+
+  it("defaults to the personal account, the default name and owner-only installs", async () => {
+    vi.mocked(api.getGitHubSettings).mockResolvedValue(UNCONFIGURED);
+    vi.mocked(api.startGitHubManifest).mockResolvedValue(STARTED);
+    vi.spyOn(manifestForm, "submit").mockImplementation(() => {});
+    renderAdmin();
+    fireEvent.click(await screen.findByRole("button", { name: "Create GitHub App" }));
+    await waitFor(() => expect(api.startGitHubManifest).toHaveBeenCalledWith(
+      { org: undefined, name: undefined, public: false, replace: false },
+    ));
+  });
+
+  it("shows the backend's refusal and does not leave carrier", async () => {
+    vi.mocked(api.getGitHubSettings).mockResolvedValue(UNCONFIGURED);
+    vi.mocked(api.startGitHubManifest).mockRejectedValue(new Error("not a GitHub organization name: 'a b'"));
+    const submit = vi.spyOn(manifestForm, "submit").mockImplementation(() => {});
+    renderAdmin();
+    fireEvent.click(await screen.findByRole("button", { name: "Create GitHub App" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("not a GitHub organization name");
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it("is disabled without a KMS key on the backend", async () => {
+    vi.mocked(api.getGitHubSettings).mockResolvedValue({ ...UNCONFIGURED, can_create_app: false });
+    renderAdmin();
+    expect(await screen.findByRole("button", { name: "Create GitHub App" })).toBeDisabled();
+    expect(screen.getByTestId("github-create-app-unavailable")).toHaveTextContent("KMS key");
+  });
+
+  it("is hidden on an older backend that cannot create Apps", async () => {
+    const { can_create_app: _unused, ...older } = UNCONFIGURED;
+    vi.mocked(api.getGitHubSettings).mockResolvedValue(older);
+    renderAdmin();
+    expect(await screen.findByLabelText("App ID")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Create GitHub App" })).toBeNull();
+  });
+
+  it("replaces a configured App only after explicit confirmation", async () => {
+    vi.mocked(api.startGitHubManifest).mockResolvedValue(STARTED);
+    vi.spyOn(manifestForm, "submit").mockImplementation(() => {});
+    renderAdmin();
+    await screen.findByLabelText("App ID");
+    expect(screen.queryByRole("button", { name: "Create GitHub App" })).toBeNull();
+    const create = screen.getByRole("button", { name: "Create a new GitHub App" });
+    expect(create).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: /replace the configured app/i }));
+    fireEvent.click(create);
+    await waitFor(() => expect(api.startGitHubManifest).toHaveBeenCalledWith(
+      { org: undefined, name: undefined, public: false, replace: true },
+    ));
+  });
+
+  it("says what is next after GitHub created the App", async () => {
+    renderAdmin("app_created");
+    expect(await screen.findByTestId("github-setup-result")).toHaveTextContent("Install on GitHub");
+  });
+
+  it("builds a form that POSTs the manifest as JSON", () => {
+    vi.restoreAllMocks(); // the real manifestForm.submit, not an earlier test's spy
+    const submit = vi.spyOn(HTMLFormElement.prototype, "submit").mockImplementation(() => {});
+    manifestForm.submit(STARTED.post_url, STARTED.manifest);
+    const form = submit.mock.contexts[0] as HTMLFormElement;
+    expect(form.method).toBe("post");
+    expect(form.action).toBe(STARTED.post_url);
+    const field = form.querySelector<HTMLInputElement>("input[name=manifest]");
+    expect(JSON.parse(field?.value ?? "{}")).toEqual(STARTED.manifest);
+    form.remove();
+  });
+});
+
 describe("installations", () => {
   it("opens GitHub's install page from Install on GitHub", async () => {
     const assign = vi.spyOn(navigation, "assign").mockImplementation(() => {});
@@ -147,6 +245,14 @@ describe("setup deep link", () => {
     const onOpen = vi.fn();
     render(<Probe onOpen={onOpen} />);
     expect(onOpen).toHaveBeenCalledWith("installed");
+    expect(window.location.hash).toBe("");
+  });
+
+  it("opens on #github-app-<status> after Create GitHub App", () => {
+    window.history.replaceState(null, "", "/#github-app-created");
+    const onOpen = vi.fn();
+    render(<Probe onOpen={onOpen} />);
+    expect(onOpen).toHaveBeenCalledWith("app_created");
     expect(window.location.hash).toBe("");
   });
 });
