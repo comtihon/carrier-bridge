@@ -1,0 +1,105 @@
+# Release: build the static export once, tag vX.Y.Z from VERSION, publish a
+# GitHub release with carrier-bridge-vX.Y.Z.tar.gz, bump the patch version.
+# One generic build for every deployment: environment-specific settings
+# (backend URL, OIDC issuer/client) go into config.js at deploy time.
+#
+# Called by ci.yml only:
+#   - `release`           push to main, after `full-suite` passed on that
+#                         commit; publish: true.
+#   - `release (dry run)` PR labelled `full-ci` or a CI workflow_dispatch;
+#                         publish: false: builds the tarball and uploads it as
+#                         a workflow artifact; no tag, no release, no bump.
+# No trigger of its own on purpose: publishing must go through the full tier.
+# Jobs declare no permissions; they inherit the caller job's.
+name: Release
+
+on:
+  workflow_call:
+    inputs:
+      publish:
+        description: Tag, create the GitHub release and bump. false = dry run.
+        type: boolean
+        required: true
+
+jobs:
+  release:
+    name: tag, release, bump
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Read version
+        id: version
+        run: |
+          VERSION=$(tr -d '[:space:]' < VERSION)
+          if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::VERSION '$VERSION' is not X.Y.Z"; exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Release ${VERSION} (publish=${{ inputs.publish }})" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build static export and tarball
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          npm ci
+          npm run build
+          tar -czf "carrier-bridge-$TAG.tar.gz" -C out .
+          tar -tzf "carrier-bridge-$TAG.tar.gz" | grep -qx './index.html'
+
+      - name: Upload tarball (dry run)
+        if: ${{ !inputs.publish }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: carrier-bridge-${{ steps.version.outputs.tag }}-dry-run
+          path: carrier-bridge-${{ steps.version.outputs.tag }}.tar.gz
+          retention-days: 3
+
+      - name: Tag and publish release
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if git rev-parse "$TAG" >/dev/null 2>&1; then
+            echo "Tag $TAG already exists, skipping"
+            exit 0
+          fi
+          git tag "$TAG"
+          git push origin "$TAG"
+          gh release create "$TAG" "carrier-bridge-$TAG.tar.gz" \
+            --title "$TAG" --generate-notes
+
+      - name: Bump patch version
+        id: bump
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          MAJOR=$(echo "$VERSION" | cut -d. -f1)
+          MINOR=$(echo "$VERSION" | cut -d. -f2)
+          PATCH=$(echo "$VERSION" | cut -d. -f3)
+          NEW_VERSION="$MAJOR.$MINOR.$((PATCH + 1))"
+          echo "$NEW_VERSION" > VERSION
+          npm version "$NEW_VERSION" --no-git-tag-version --allow-same-version
+          echo "new_version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
+          git diff --stat
+
+      - name: Commit bumped version
+        if: inputs.publish
+        env:
+          NEW_VERSION: ${{ steps.bump.outputs.new_version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add VERSION package.json package-lock.json
+          git commit -m "chore: bump version to $NEW_VERSION [skip ci]"
+          git push origin HEAD:main
