@@ -92,7 +92,7 @@ jobs:
 
   pr-gate:
     name: pr-gate
-    if: always() && github.event_name != 'schedule'
+    if: ${{ !cancelled() && github.event_name != 'schedule' }}
     needs: [actionlint, check, security]
     runs-on: ubuntu-latest
     timeout-minutes: 2
@@ -162,7 +162,7 @@ jobs:
 
   full-suite:
     name: full-suite
-    if: always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'full-ci'))
+    if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'full-ci')) }}
     needs: [pr-gate, build, coverage]
     runs-on: ubuntu-latest
     timeout-minutes: 2
