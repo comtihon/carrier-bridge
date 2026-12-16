@@ -994,3 +994,121 @@ export const KNOWN_WORKFLOWS: WorkflowDefinition[] = [
     ],
   },
 ];
+
+// ─── GitHub integration (backend: app/infrastructure/github) ──────────────────
+
+/** How a GitHub secret is held. The value itself never leaves the backend. */
+export type GitHubSecretKind = "deployment" | "encrypted" | "secret_ref" | null;
+export type GitHubStatus = "not_configured" | "unavailable" | "ok";
+
+/** GET /integrations/github: the App settings in effect, never a secret value. */
+export interface GitHubSettings {
+  configured: boolean;
+  /** In effect: "ui" (an override stored by carrier) or "env" (the deployment's); null = off. */
+  source: "env" | "ui" | null;
+  env_configured: boolean;
+  editable: boolean;
+  app_id: string;
+  app_slug: string;
+  client_id: string;
+  api_url: string;
+  web_url: string;
+  /** Cloud KMS key version holding the App's private key (alternative to `private_key`). */
+  kms_key_version: string;
+  private_key: GitHubSecretKind;
+  webhook_secret: GitHubSecretKind;
+  client_secret: GitHubSecretKind;
+  private_key_ref: string | null;
+  webhook_secret_ref: string | null;
+  client_secret_ref: string | null;
+  kms_available: boolean;
+  /** Paste into the GitHub App's Webhook URL. */
+  webhook_url: string;
+  /** Paste into the GitHub App's Setup URL. */
+  setup_url: string;
+  /** App slug and webhook secret are set: "Install on GitHub" works. */
+  can_install: boolean;
+  updated_by: string | null;
+  updated_at: string | null;
+  status: GitHubStatus;
+  detail: string | null;
+}
+
+/** A secret change: a typed value (encrypted by the backend), a Secret Manager reference, or `{value: ""}` to clear it. */
+export type GitHubSecretInput = { value: string } | { secret_ref: string };
+
+export interface GitHubSettingsUpdate {
+  app_id?: string;
+  app_slug?: string;
+  client_id?: string;
+  api_url?: string;
+  web_url?: string;
+  kms_key_version?: string;
+  /** Omitted: keep the stored secret. */
+  private_key?: GitHubSecretInput;
+  webhook_secret?: GitHubSecretInput;
+  client_secret?: GitHubSecretInput;
+}
+
+export interface GitHubConnectionResult {
+  status: GitHubStatus;
+  detail: string | null;
+}
+
+/** An installation of the App that carrier acts on. */
+export interface GitHubInstallation {
+  installation_id: number;
+  account: string;
+  account_type: string;
+  repository_selection: "all" | "selected" | string;
+  repositories: string[];
+  suspended: boolean;
+  /** The installation's settings page on GitHub (change repositories, uninstall). */
+  html_url: string;
+  created_by: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export const GITHUB_RULE_EVENTS = ["check_run", "check_suite", "pull_request", "push", "dependabot_alert"] as const;
+export const GITHUB_UPDATE_TYPES = ["patch", "minor", "major"] as const;
+
+/** One routing rule; every list filter is optional (empty = any). The first enabled match wins. */
+export interface GitHubRule {
+  name: string;
+  enabled: boolean;
+  events: string[];
+  actions: string[];
+  repos: string[];
+  /** A pull request's base branch, otherwise the event's branch. */
+  branches: string[];
+  conclusions: string[];
+  authors: string[];
+  update_types: string[];
+  /** true: pull request events only; false: none; null: either. */
+  pull_request: boolean | null;
+  action: "workflow" | "auto_merge";
+  workflow_id: string;
+  dedup_window_seconds: number | null;
+}
+
+/** Guards of the built-in auto-merge; all must hold. main/master are always refused. */
+export interface GitHubAutoMergePolicy {
+  base_branches: string[];
+  authors: string[];
+  update_types: string[];
+  merge_method: "merge" | "squash" | "rebase";
+}
+
+export interface GitHubPolicy {
+  rules: GitHubRule[];
+  auto_merge: GitHubAutoMergePolicy;
+  /** Dependabot group name → the largest update type the group allows. */
+  dependabot_groups: Record<string, string>;
+}
+
+export interface GitHubPolicyView extends GitHubPolicy {
+  editable: boolean;
+  updated_by: string | null;
+  updated_at: string | null;
+}
