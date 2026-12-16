@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
-  groupsText, newRule, parseGitHubSetupHash, parseGroups, parseList, policyProblem, ruleSummary,
+  defaultAppName, groupsText, newRule, parseGitHubSetupHash, parseGroups, parseList, policyProblem, ruleSummary,
 } from "./githubIntegration";
 import type { GitHubPolicy } from "./types";
 
@@ -17,6 +17,19 @@ describe("github setup deep link", () => {
     expect(parseGitHubSetupHash("#github-setup-error")).toBe("error");
     expect(parseGitHubSetupHash("#github-setup-evil")).toBeNull();
     expect(parseGitHubSetupHash("#approve-runner")).toBeNull();
+    expect(parseGitHubSetupHash("#github-app-created")).toBe("app_created");
+    expect(parseGitHubSetupHash("#github-app-error")).toBe("app_error");
+    expect(parseGitHubSetupHash("#github-app-installed")).toBeNull();
+  });
+});
+
+describe("default App name", () => {
+  it("matches the backend's carrier (<host>), cut to 34 characters", () => {
+    expect(defaultAppName("https://carrier.example.com/api/v1/integrations/github/events")).toBe("carrier (carrier.example.com)");
+    const long = defaultAppName("https://a-very-long-carrier-hostname.example.com/x");
+    expect(long.length).toBeLessThanOrEqual(34);
+    expect(long.startsWith("carrier (a-very-long")).toBe(true);
+    expect(defaultAppName("not a url")).toBe("carrier (self-hosted)");
   });
 });
 

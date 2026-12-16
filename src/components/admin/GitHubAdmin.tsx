@@ -12,6 +12,7 @@ import {
   OverrideActions, SecretFieldEditor, secretDraftDirty, secretInputOf, SourceNote, StatusPill,
   type SecretDraft,
 } from "./IntegrationSettingsParts";
+import { GitHubCreateApp } from "./GitHubCreateApp";
 import { GitHubInstallations } from "./GitHubInstallations";
 import { GitHubRulesEditor } from "./GitHubRulesEditor";
 
@@ -211,11 +212,20 @@ function GitHubSettingsView({ settings, setupStatus, onSaved, reload }: {
         Connects carrier to a <span className="text-slate-200">GitHub App</span>. Once it is installed, carrier receives
         signed GitHub events (checks, pull requests, pushes, Dependabot alerts) and acts on the repositories with
         short-lived installation tokens: the routing rules below start workflows or auto-merge pull requests.
-        Permissions: contents and pull requests read &amp; write; checks, metadata and Dependabot alerts read.
+        Permissions: contents and pull requests read &amp; write; checks, commit statuses, metadata and Dependabot
+        alerts read. Every carrier has its own App: <span className="text-slate-200">Create GitHub App</span> makes
+        it on GitHub in one click; an App created by hand is entered in the settings below.
       </p>
 
       <SourceNote name="GitHub" source={settings.source} envConfigured={settings.env_configured}
         envVars="Helm values / GITHUB_APP_*" testId="github-source" />
+
+      {!settings.configured && settings.editable && settings.can_create_app !== undefined && (
+        <>
+          <GitHubCreateApp settings={settings} />
+          <p className="text-[11px] text-slate-500">Or, with an App created by hand on GitHub:</p>
+        </>
+      )}
 
       <section className="space-y-3">
         {(["app_id", "app_slug", "kms_key_version"] as const).map((f) => (
@@ -271,6 +281,13 @@ function GitHubSettingsView({ settings, setupStatus, onSaved, reload }: {
         />
       )}
       <ErrorLine error={error} />
+
+      {settings.configured && settings.editable && settings.can_create_app !== undefined && (
+        <details className="text-xs text-slate-300">
+          <summary className="cursor-pointer text-[11px] text-slate-400">Replace with a new GitHub App</summary>
+          <div className="mt-2"><GitHubCreateApp settings={settings} replace /></div>
+        </details>
+      )}
 
       {settings.configured && <GitHubInstallations canInstall={settings.can_install} />}
       <GitHubRulesEditor />

@@ -20,6 +20,8 @@ import type {
   BrainAccess,
   GitHubConnectionResult,
   GitHubInstallation,
+  GitHubManifestRequest,
+  GitHubManifestStart,
   GitHubPolicy,
   GitHubPolicyView,
   GitHubSettings,
@@ -2558,6 +2560,11 @@ export async function testGitHubConnection(): Promise<GitHubConnectionResult> {
 /** GitHub's install page for the App, with a signed single-use state (valid one hour). */
 export async function getGitHubInstallUrl(): Promise<string> {
   return (await request<{ url: string }>(`${GITHUB}/install-url`)).url;
+}
+
+/** "Create GitHub App": the App manifest built from carrier's BASE_URL and the GitHub page to POST it to. */
+export async function startGitHubManifest(body: GitHubManifestRequest): Promise<GitHubManifestStart> {
+  return request<GitHubManifestStart>(`${GITHUB}/manifest`, { method: "POST", body: JSON.stringify(body) });
 }
 
 export async function listGitHubInstallations(): Promise<GitHubInstallation[]> {
