@@ -1,4 +1,9 @@
+@AGENTS.md
 
+## Claude Code notes
+
+`AGENTS.md` is the single source of rules for every coding agent; change rules
+there, not here. This file keeps Claude-only notes.
 
 ## graphify
 
