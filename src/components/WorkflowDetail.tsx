@@ -507,9 +507,9 @@ function StepDetail({
 
 function AgentQuestionCard({ run, onUpdate }: { run: WorkflowRun; onUpdate: (r: WorkflowRun) => void }) {
   const q = run.pending_question;
-  if (!q) return null;
   const [answer, setAnswer] = useState("");
   const [loading, setLoading] = useState(false);
+  if (!q) return null;
 
   async function submit(value: string) {
     setLoading(true);
