@@ -22,7 +22,9 @@ vi.mock("@/lib/api", async () => {
 
 import * as api from "@/lib/api";
 import type { CurrentUser, LoginScript, Team, UserInfo } from "@/lib/api";
+import { useState } from "react";
 import { AdminView } from "./admin/AdminView";
+import { AdminDockButton } from "./admin/AdminDockButton";
 import { UsersAdmin, formatLastSeen } from "./admin/UsersAdmin";
 import { LoginScriptAdmin } from "./admin/LoginScriptAdmin";
 import { TeamsPanel } from "./panels/TeamsPanel";
@@ -266,6 +268,44 @@ describe("the login script editor", () => {
 });
 
 describe("administration access", () => {
+  /** The dock button and the centre view, wired the way Dashboard wires them. */
+  function DockAndAdmin({ me }: { me: CurrentUser }) {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <AdminDockButton me={me} active={open} onOpen={() => setOpen(true)} />
+        {open && <AdminView me={me} tab="users" onTabChange={vi.fn()} onClose={() => setOpen(false)} />}
+      </>
+    );
+  }
+
+  it("shows the Administration shield in the dock to a super admin and opens Administration", async () => {
+    render(<DockAndAdmin me={SUPER} />);
+    const button = screen.getByRole("button", { name: "Administration" });
+    expect(button).toHaveAttribute("title", "Administration");
+    expect(button).toHaveAttribute("aria-pressed", "false");
+    expect(screen.queryByRole("tablist", { name: "Administration" })).not.toBeInTheDocument();
+    fireEvent.click(button);
+    expect(screen.getByRole("tablist", { name: "Administration" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Administration" })).toHaveAttribute("aria-pressed", "true");
+    expect(await screen.findByTestId("user-u-bob")).toBeInTheDocument();
+  });
+
+  it("shows the shield to a super admin flagged only by the legacy is_admin field", () => {
+    render(<AdminDockButton me={{ sub: "u-old", name: "Old", is_admin: true, auth_enabled: true }} onOpen={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Administration" })).toBeInTheDocument();
+  });
+
+  it("hides the shield from team admins, members and unknown users", () => {
+    const MEMBER: CurrentUser = { ...TEAM_ADMIN, team: { id: "t-alpha", name: "Alpha", role: "member" } };
+    for (const me of [TEAM_ADMIN, MEMBER, null]) {
+      const { container, unmount } = render(<AdminDockButton me={me} onOpen={vi.fn()} />);
+      expect(container).toBeEmptyDOMElement();
+      unmount();
+    }
+    expect(screen.queryByRole("button", { name: "Administration" })).not.toBeInTheDocument();
+  });
+
   it("shows Users and Login script tabs to a super admin", async () => {
     const onTabChange = vi.fn();
     render(<AdminView me={SUPER} tab="users" onTabChange={onTabChange} onClose={vi.fn()} />);
