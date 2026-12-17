@@ -528,7 +528,50 @@ export interface Sharing {
   granted_to_workflow?: GrantAccess | null;
 }
 
-export interface WorkflowDefinition extends Ownership, Sharing {
+/**
+ * Integration-managed workflows (gbrain today; Sentry and GitHub later).
+ * All four are absent on older backends and null on ordinary workflows.
+ */
+export interface IntegrationWorkflowFields {
+  /** The integration a workflow belongs to: set on its default workflows and on their copies. */
+  integration?: string | null;
+  /** `integration:<name>` on a default workflow the integration may reset; a copy has none. */
+  managed_by?: string | null;
+  /** Which default of the integration's pack this is. */
+  default_key?: string | null;
+  pack_version?: string | null;
+}
+
+/** Whether a default workflow still matches its pack: untouched, edited, or deleted. */
+export type DefaultWorkflowState = "default" | "modified" | "missing";
+
+/** One row of `GET /integrations/{integration}/default-workflows`. */
+export interface DefaultWorkflowEntry {
+  default_key: string;
+  /** Null when the default was deleted (`missing`). */
+  workflow_id: string | null;
+  state: DefaultWorkflowState;
+  enabled: boolean;
+  /** Not in the v1 contract; shown when a backend sends it. */
+  name?: string | null;
+}
+
+/** `POST /integrations/{integration}/default-workflows/recreate`. */
+export interface RecreateDefaultWorkflowsResult {
+  recreated: string[];
+  created: string[];
+}
+
+/** One entry of the step-type catalogue (`GET /step-types`). */
+export interface StepTypeInfo {
+  type: string;
+  label?: string;
+  /** The integration the node needs (e.g. "gbrain"); null for built-in nodes. */
+  integration?: string | null;
+  trigger?: boolean;
+}
+
+export interface WorkflowDefinition extends Ownership, Sharing, IntegrationWorkflowFields {
   id: string;
   name: string;
   description: string;
@@ -632,7 +675,33 @@ export type ApiStepType =
   | "combined_datasource"
   | "data"
   | "dynamic"
-  | "dynamic_gate";
+  | "dynamic_gate"
+  | "gbrain_maintenance"
+  | "gbrain_call"
+  | "gbrain_events";
+
+/**
+ * Config of the three gbrain nodes as the editor holds it. Only the fields of
+ * the node's own type are saved (see `gbrainConfigToApi`).
+ */
+export interface GbrainStepConfig {
+  /** Team-brain ref; unset = the brain of the workflow's team. */
+  brain?: string;
+  // gbrain_maintenance
+  phase?: string;
+  source_id?: string;
+  max_items?: number;
+  max_usd_per_batch?: number;
+  max_batches?: number;
+  until_done?: boolean;
+  // gbrain_call
+  operation?: string;
+  /** The `arguments` object as typed (JSON text), parsed on save. */
+  arguments_text?: string;
+  // gbrain_events (trigger)
+  types?: string[];
+  poll_interval_s?: number;
+}
 
 export type DataSelectionFormat = "jsonl" | "json" | "csv";
 
@@ -827,6 +896,9 @@ export interface EditableNodeConfig {
   sentry_status?: string;
   assignee?: string;
   pr_url?: string;
+  // ── gbrain_maintenance / gbrain_call / gbrain_events (gbrain integration) ──
+  /** Kept in one bag so it cannot collide with the shared `operation`/`limit` fields above. */
+  gbrain?: GbrainStepConfig;
   // ── proceed_or ───────────────────────────────────────────────────────────
   // Intentionally configuration-free: first branch in wins, later ones are cut
   // off by the backend router. There is nothing to tune.
@@ -902,7 +974,7 @@ export interface EditableWorkflowDefinition {
 }
 
 /** Full workflow definition as returned by GET /workflows/{id}. */
-export interface ApiWorkflowDefinition extends Ownership, Sharing {
+export interface ApiWorkflowDefinition extends Ownership, Sharing, IntegrationWorkflowFields {
   id: string;
   name: string;
   description: string;
