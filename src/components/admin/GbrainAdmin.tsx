@@ -15,6 +15,7 @@ import {
   type SecretDraft,
 } from "./IntegrationSettingsParts";
 import { IntegrationDefaultWorkflows } from "./IntegrationDefaultWorkflows";
+import { authDraftDirty, authDraftOf, authProblem, authUpdateOf, GbrainAuthEditor, type GbrainAuthDraft } from "./GbrainAuthEditor";
 
 interface Draft {
   url: string;
@@ -223,6 +224,8 @@ export function GbrainConfigEditor({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>({ url: "", toolPrefix: "", writeNamespace: "carrier", timeout: "15" });
   const [apiKey, setApiKey] = useState<SecretDraft>({ mode: "value", text: "" });
+  const [auth, setAuth] = useState<GbrainAuthDraft | null>(null);
+  const [wake, setWake] = useState<SecretDraft>({ mode: "value", text: "" });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -231,6 +234,8 @@ export function GbrainConfigEditor({
     setSettings(s);
     setDraft(draftOf(s));
     setApiKey(emptySecretDraft(s.api_key, s.kms_available));
+    setAuth(authDraftOf(s));
+    setWake(emptySecretDraft(s.wake_secret ?? null, s.kms_available));
   }, []);
 
   useEffect(() => {
@@ -250,13 +255,17 @@ export function GbrainConfigEditor({
   const base = draftOf(settings);
   const dirty = draft.url !== base.url || draft.toolPrefix !== base.toolPrefix
     || draft.writeNamespace !== base.writeNamespace || draft.timeout !== base.timeout
-    || secretDraftDirty(apiKey);
+    || secretDraftDirty(apiKey)
+    || (auth !== null && authDraftDirty(settings, auth)) || secretDraftDirty(wake);
   const urlProblem = gbrainUrlProblem(draft.url, settings.allowed_internal_hosts);
   const hostChanged = settings.source === "ui" && hostOf(draft.url) !== hostOf(settings.url);
-  const keyMissing = needsReentry(settings.source, settings.api_key, apiKey);
+  const usesClient = auth?.type === "client_credentials";
+  // With client credentials the static key is optional (kept for brains not switched over).
+  const keyMissing = !usesClient && needsReentry(settings.source, settings.api_key, apiKey);
+  const authBlocked = auth !== null && authDraftDirty(settings, auth) ? authProblem(settings, auth) : null;
   const timeout = Number(draft.timeout);
   const timeoutOk = Number.isFinite(timeout) && timeout >= 1 && timeout <= 120;
-  const canSave = !!draft.url.trim() && !urlProblem && !keyMissing && timeoutOk;
+  const canSave = !!draft.url.trim() && !urlProblem && !keyMissing && timeoutOk && !authBlocked;
   const inherits = isTeamSettings(settings) && settings.inherits_global;
 
   async function save() {
@@ -272,6 +281,10 @@ export function GbrainConfigEditor({
       };
       const key = secretInputOf(apiKey);
       if (key) update.api_key = key;
+      const authUpdate = auth && settings ? authUpdateOf(settings, auth) : undefined;
+      if (authUpdate) update.auth = authUpdate;
+      const wakeSecret = secretInputOf(wake);
+      if (wakeSecret) update.wake_secret = wakeSecret;
       adopt(await saveSettings(update));
       await refreshBrainHealth();
       setNotice("Saved — in effect now.");
@@ -382,6 +395,11 @@ export function GbrainConfigEditor({
           </Field>
         </div>
       </section>
+
+      {auth && (
+        <GbrainAuthEditor settings={settings} draft={auth} onChange={setAuth} wake={wake} onWakeChange={setWake}
+          testPrefix={testPrefix} />
+      )}
 
       {!hideDeploymentOnly && (
         <section className="text-[10px] text-slate-500 space-y-0.5" data-testid="gbrain-deployment-only">

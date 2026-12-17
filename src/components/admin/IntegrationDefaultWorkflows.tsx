@@ -82,13 +82,15 @@ export function IntegrationDefaultWorkflows({ integration, onOpenWorkflow, teamI
 
   const forbidden = isApiStatus(error, 403);
   const notFound = isApiStatus(error, 404);
+  // 409: the integration is not configured for this scope yet — nothing to list.
+  const notConfigured = isApiStatus(error, 409);
 
   return (
     <section className="space-y-3" aria-label="Default workflows" data-testid={`${integration}-default-workflows`}>
       <div className="flex items-center gap-2">
         <Workflow className="w-4 h-4 text-slate-200" />
         <h2 className="text-xs font-bold uppercase tracking-wide text-slate-400 flex-1">Default workflows</h2>
-        {!forbidden && !notFound && (
+        {!forbidden && !notFound && !notConfigured && (
           <button type="button" onClick={() => setConfirming(true)} disabled={busy || isLoading}
             className="flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-300 text-xs font-semibold disabled:opacity-40">
             {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
@@ -109,7 +111,12 @@ export function IntegrationDefaultWorkflows({ integration, onOpenWorkflow, teamI
         </p>
       ) : notFound ? (
         <p role="note" className="text-[11px] text-slate-500">
-          This backend does not manage {label} workflows yet.
+          This backend has no default workflows for {label}.
+        </p>
+      ) : notConfigured ? (
+        <p role="note" data-testid="default-workflows-not-configured"
+          className="text-[11px] text-slate-400 bg-slate-800/60 border border-slate-700 rounded px-2 py-1.5">
+          Connect {label} first: its default workflows are created, switched off, once the integration is configured.
         </p>
       ) : error ? (
         <ErrorLine error={errorText(error, "Could not load the default workflows")} />
@@ -122,14 +129,27 @@ export function IntegrationDefaultWorkflows({ integration, onOpenWorkflow, teamI
           {entries.map((e) => {
             const st = STATE_TEXT[e.state] ?? STATE_TEXT.default;
             const id = e.workflow_id;
+            const outdated = !!e.pack_version && !!e.installed_version && e.pack_version !== e.installed_version;
             return (
               <li key={e.default_key} data-testid={`default-workflow-${e.default_key}`} data-state={e.state}
                 className="flex items-center gap-2 px-3 py-2">
-                <span className="text-xs font-semibold text-slate-200 truncate">{e.name || e.default_key}</span>
-                {e.name && <span className="text-[10px] font-mono text-slate-500 truncate">{e.default_key}</span>}
-                <span title={st.hint} className={clsx("px-1.5 py-px rounded border text-[9px] font-semibold shrink-0", st.cls)}>
-                  {st.label}
-                </span>
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="text-xs font-semibold text-slate-200 truncate">{e.name || e.default_key}</span>
+                    {e.name && <span className="text-[10px] font-mono text-slate-500 truncate">{e.default_key}</span>}
+                    <span title={st.hint} className={clsx("px-1.5 py-px rounded border text-[9px] font-semibold shrink-0", st.cls)}>
+                      {st.label}
+                    </span>
+                    {outdated && (
+                      <span data-testid={`default-workflow-${e.default_key}-update`}
+                        title={`Installed ${e.installed_version}, the integration now ships ${e.pack_version}`}
+                        className="px-1.5 py-px rounded border border-sky-800 text-sky-300 text-[9px] font-semibold shrink-0">
+                        Update available — recreate
+                      </span>
+                    )}
+                  </div>
+                  {e.description && <p className="text-[10px] text-slate-500 line-clamp-2">{e.description}</p>}
+                </div>
                 <span className="flex-1" />
                 {id && (
                   <>
