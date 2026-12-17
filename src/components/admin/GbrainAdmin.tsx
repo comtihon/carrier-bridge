@@ -14,6 +14,7 @@ import {
   OverrideActions, SecretFieldEditor, secretDraftDirty, secretInputOf, SourceNote, StatusPill,
   type SecretDraft,
 } from "./IntegrationSettingsParts";
+import { IntegrationDefaultWorkflows } from "./IntegrationDefaultWorkflows";
 
 interface Draft {
   url: string;
@@ -64,7 +65,11 @@ export function gbrainUrlProblem(url: string, allowedInternal: string[]): string
  * brain they can reach; super admins (`canConfigure`) also configure the
  * default brain and each team's own.
  */
-export function GbrainAdmin({ canConfigure = true }: { canConfigure?: boolean }) {
+export function GbrainAdmin({ canConfigure = true, onOpenWorkflow }: {
+  canConfigure?: boolean;
+  /** Open one of the default workflows in the editor. */
+  onOpenWorkflow?: (id: string) => void;
+}) {
   const overview = useBrainsOverview();
   const configure = canConfigure || overview?.can_configure === true;
   return (
@@ -85,6 +90,10 @@ export function GbrainAdmin({ canConfigure = true }: { canConfigure?: boolean })
             />
           </section>
           {!overview?.legacy && <TeamBrains />}
+          {/* Seeded once a brain is connected; only integration admins get here. */}
+          {overview && overview.brains.length > 0 && (
+            <IntegrationDefaultWorkflows integration="gbrain" onOpenWorkflow={onOpenWorkflow} />
+          )}
         </>
       )}
     </div>
