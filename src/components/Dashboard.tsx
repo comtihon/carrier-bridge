@@ -44,6 +44,7 @@ import { AccessSection, TeamTag, UsageScopeProvider, VisibilityBadge, useCurrent
 import { ResourceGrants } from "./ResourceGrants";
 import { TeamsPanel } from "./panels/TeamsPanel";
 import { AdminView, type AdminTab } from "./admin/AdminView";
+import { AdminDockButton } from "./admin/AdminDockButton";
 import { useGitHubSetupDeepLink } from "./admin/GitHubAdmin";
 import type { GitHubSetupStatus } from "@/lib/githubIntegration";
 import { BrainsView } from "./admin/BrainsView";
@@ -1083,6 +1084,7 @@ export function Dashboard() {
             <BackendHealthIndicator compact />
             <BrainHealthIndicator compact onClick={isSuperAdmin(me) ? () => openAdmin("gbrain") : () => setCenter("brains")} />
             <SentryHealthIndicator onClick={isSuperAdmin(me) ? () => openAdmin("integrations") : undefined} />
+            <AdminDockButton me={me} active={center === "admin"} onOpen={() => openAdmin(adminTab)} />
           </div>
         }
       />
