@@ -61,6 +61,13 @@ export type WorkflowStatus =
   | "failed"
   | "cancelled";
 
+export type RunOutcome =
+  | "succeeded"
+  | "completed_with_errors"
+  | "failed"
+  | "cancelled"
+  | "rejected";
+
 export type ApprovalStatus =
   | "not_required"
   | "pending"
@@ -269,6 +276,14 @@ export interface WorkflowRun {
   session_id?: string;
   user_id?: string;
   status: WorkflowStatus;
+  /**
+   * How a finished run went, beyond its status (absent on older backends):
+   * a run can be `completed` with outcome `completed_with_errors` when a step
+   * failed under `ignore_errors` and the run carried on. Null while running.
+   */
+  outcome?: RunOutcome | null;
+  /** Ids of the steps whose status is `failed` (absent on older backends). */
+  failed_steps?: string[];
   current_step?: string;
   steps: WorkflowStepDefinition[];
   approval_status: ApprovalStatus;
@@ -534,6 +549,9 @@ export interface WorkflowStepDefinition {
   status?: StepStatus;
   output?: Record<string, unknown>;
   error?: string | null;
+  /** Why the step ended as it did: the error of a failed step, or e.g.
+   *  "skipped: when 'x' was falsy". Null for a clean finish; absent on older backends. */
+  status_reason?: string | null;
   /** combined_datasource only: per-part execution summary (absent on older backends). */
   parts?: RunPartStatus[];
   /** combined_datasource only: id of the part whose output became the step output. */

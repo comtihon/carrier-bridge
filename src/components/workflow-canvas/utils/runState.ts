@@ -101,7 +101,10 @@ export function shouldAnimateEdge(
   isForward: boolean,
 ): boolean {
   if (!VISITED_STATES.has(tgtState ?? "")) return false;
-  // A source that is still active or failed has not handed control on yet.
-  if (srcState !== "completed" && srcState !== "skipped") return false;
+  // A failed source whose successor ran was carried past (`ignore_errors`):
+  // control went through it, so the edge reads as traversed. A failed step
+  // that stopped the run has no visited successor and stays dark above.
+  // A source that is still active has not handed control on yet.
+  if (srcState !== "completed" && srcState !== "skipped" && srcState !== "failed") return false;
   return isForward || tgtState === "active";
 }

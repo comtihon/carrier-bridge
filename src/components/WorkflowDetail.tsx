@@ -27,7 +27,8 @@ import { DynamicDecisionPanel } from "./dynamic/DynamicDecisionPanel";
 import { isDynamicWorkflow } from "./dynamic/dynamicWorkflow";
 import type { EditableNodeConfig, EditableWorkflowDefinition } from "@/lib/types";
 import { ApprovalPanel } from "./ApprovalPanel";
-import { StatusBadge } from "./StatusBadge";
+import { RunStatusBadge } from "./StatusBadge";
+import { StepStatusReason } from "./StepStatusReason";
 import { TracePanel } from "./TracePanel";
 import { RunDataPanel } from "./RunDataPanel";
 import { StoredOutputRef } from "./StoredOutputRef";
@@ -384,6 +385,10 @@ function StepDetail({
             </div>
           );
         })()}
+        <StepStatusReason
+          step={step}
+          alreadyShown={[stepError, metaLLMRejection, metaLLMResult && !metaLLMResult.passed ? metaLLMResult.reason : undefined]}
+        />
         {stepError && (
           <div className="rounded-lg border border-red-800/60 bg-red-950/40 px-3 py-2.5">
             <p className="text-[10px] text-red-400 uppercase font-semibold tracking-wide mb-1">Error</p>
@@ -795,7 +800,7 @@ export function WorkflowDetail({ run, onUpdate, onRefresh }: Props) {
             <span className="text-sm font-semibold text-slate-200 truncate">{run.workflow_name ?? run.workflow_id}</span>
             <span className="text-[10px] font-mono text-slate-500 truncate flex-shrink-0">ID: {run.id}</span>
           </span>
-          <StatusBadge status={effectiveStatus(run)} />
+          <RunStatusBadge run={run} />
           {(() => {
             const judgeUsage = (run.intermediate_outputs as Record<string, unknown> | undefined)
               ?._judge_token_usage as { total_tokens?: number } | undefined;
