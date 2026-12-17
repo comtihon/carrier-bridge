@@ -46,6 +46,7 @@ import * as api from "@/lib/api";
 import { ApiError } from "@/lib/api";
 import type { DefaultWorkflowEntry, EditableNodeConfig, EditableWorkflowDefinition, WorkflowDefinition } from "@/lib/types";
 import { IntegrationDefaultWorkflows } from "./admin/IntegrationDefaultWorkflows";
+import { GbrainDefaultWorkflows } from "./admin/GbrainAdmin";
 import { DuplicateWorkflowDialog } from "./IntegrationWorkflows";
 import { WorkflowDefinitionCard } from "./Dashboard";
 import { WorkflowEditor, apiStepToConfig, configToApiStep } from "./WorkflowEditor";
@@ -82,7 +83,7 @@ describe("IntegrationDefaultWorkflows", () => {
 
     fireEvent.click(within(dream).getByRole("button", { name: "Open dream" }));
     expect(onOpen).toHaveBeenCalledWith("gbrain-dream");
-    expect(api.listDefaultWorkflows).toHaveBeenCalledWith("gbrain");
+    expect(api.listDefaultWorkflows).toHaveBeenCalledWith("gbrain", undefined);
   });
 
   it("switches a default on", async () => {
@@ -145,6 +146,49 @@ describe("IntegrationDefaultWorkflows", () => {
     fresh(<IntegrationDefaultWorkflows integration="gbrain" />);
     expect(await screen.findByTestId("default-workflows-forbidden")).toHaveTextContent(/Only admins/);
     expect(screen.queryByRole("button", { name: /Recreate/ })).toBeNull();
+  });
+});
+
+describe("GbrainDefaultWorkflows (one set per brain)", () => {
+  const brain = (over: Partial<import("@/lib/api").BrainEntry>) => ({
+    id: "global", scope: "global" as const, team_id: null, team_name: null, name: "Default", source: null,
+    status: "ok" as const, detail: null, write_namespace: "carrier", ...over,
+  });
+
+  it("lists each team brain's defaults with team_id, and a 409 on one does not hide another", async () => {
+    vi.mocked(api.listDefaultWorkflows).mockImplementation(async (_i, teamId) => {
+      if (teamId === "t-broken") throw new ApiError(409, "gbrain is not configured for team t-broken");
+      return [{ default_key: `sync-${teamId}`, workflow_id: `gbrain-sync-${teamId}`, state: "default", enabled: false }];
+    });
+    vi.mocked(api.recreateDefaultWorkflows).mockResolvedValue({ recreated: ["gbrain-sync-t-sc"], created: [] });
+    fresh(<GbrainDefaultWorkflows overview={{
+      brains: [
+        brain({ id: "team:t-sc", scope: "team", team_id: "t-sc", team_name: "SupplyCommander", name: "SupplyCommander" }),
+        brain({ id: "team:t-broken", scope: "team", team_id: "t-broken", team_name: "Broken", name: "Broken" }),
+      ],
+      can_configure: true, legacy: false, unknown: false,
+    }} />);
+
+    // No global brain: no global section, and no call without team_id.
+    expect(await screen.findByTestId("default-workflow-sync-t-sc")).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Global brain" })).toBeNull();
+    expect(api.listDefaultWorkflows).toHaveBeenCalledWith("gbrain", "t-sc");
+    expect(api.listDefaultWorkflows).toHaveBeenCalledWith("gbrain", "t-broken");
+    expect(api.listDefaultWorkflows).not.toHaveBeenCalledWith("gbrain", undefined);
+    const broken = screen.getByTestId("gbrain-default-workflows-t-broken");
+    expect(await within(broken).findByTestId("default-workflows-not-configured")).toBeInTheDocument();
+
+    const sc = screen.getByTestId("gbrain-default-workflows-t-sc");
+    fireEvent.click(within(sc).getByRole("button", { name: "Recreate default workflows (Team brain: SupplyCommander)" }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Recreate" }));
+    await waitFor(() => expect(api.recreateDefaultWorkflows).toHaveBeenCalledWith("gbrain", "t-sc"));
+  });
+
+  it("shows the global brain's defaults without team_id when it is configured", async () => {
+    vi.mocked(api.listDefaultWorkflows).mockResolvedValue(entries);
+    fresh(<GbrainDefaultWorkflows overview={{ brains: [brain({})], can_configure: true, legacy: false, unknown: false }} />);
+    expect(await screen.findByTestId("default-workflow-dream")).toBeInTheDocument();
+    expect(api.listDefaultWorkflows).toHaveBeenCalledWith("gbrain", undefined);
   });
 });
 

@@ -30,15 +30,17 @@ function errorText(err: unknown, fallback: string): string {
   return err instanceof Error ? err.message : fallback;
 }
 
-export function IntegrationDefaultWorkflows({ integration, onOpenWorkflow, teamId }: {
+export function IntegrationDefaultWorkflows({ integration, onOpenWorkflow, teamId, title }: {
   /** Integration name as the API spells it, e.g. "gbrain". */
   integration: string;
   /** Open a workflow in the editor. Without it, rows show no link. */
   onOpenWorkflow?: (id: string) => void;
-  /** Team whose defaults to recreate; omitted = the backend's default. */
+  /** The team brain whose defaults these are; omitted = the global brain. */
   teamId?: string | null;
+  /** Heading; defaults to "Default workflows". */
+  title?: string;
 }) {
-  const { entries, error, isLoading, reload } = useDefaultWorkflows(integration);
+  const { entries, error, isLoading, reload } = useDefaultWorkflows(integration, teamId);
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [toggling, setToggling] = useState<string | null>(null);
@@ -86,23 +88,25 @@ export function IntegrationDefaultWorkflows({ integration, onOpenWorkflow, teamI
   const notConfigured = isApiStatus(error, 409);
 
   return (
-    <section className="space-y-3" aria-label="Default workflows" data-testid={`${integration}-default-workflows`}>
+    <section className="space-y-3" aria-label={title ?? "Default workflows"}
+      data-testid={`${integration}-default-workflows${teamId ? `-${teamId}` : ""}`}>
       <div className="flex items-center gap-2">
         <Workflow className="w-4 h-4 text-slate-200" />
-        <h2 className="text-xs font-bold uppercase tracking-wide text-slate-400 flex-1">Default workflows</h2>
+        <h2 className="text-xs font-bold uppercase tracking-wide text-slate-400 flex-1">{title ?? "Default workflows"}</h2>
         {!forbidden && !notFound && !notConfigured && (
           <button type="button" onClick={() => setConfirming(true)} disabled={busy || isLoading}
+            aria-label={`Recreate default workflows${title ? ` (${title})` : ""}`}
             className="flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-300 text-xs font-semibold disabled:opacity-40">
             {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
             Recreate default workflows
           </button>
         )}
       </div>
-      <p className="text-[11px] text-slate-400 leading-relaxed">
+      {!teamId && !title && <p className="text-[11px] text-slate-400 leading-relaxed">
         carrier runs {label}&apos;s scheduled and triggered work as these workflows. They were created switched off
         when {label} was first connected; switch on the ones you want. Edit them freely, or duplicate one to keep a
         version that &quot;Recreate&quot; never resets.
-      </p>
+      </p>}
 
       {forbidden ? (
         <p role="note" data-testid="default-workflows-forbidden"
@@ -184,6 +188,7 @@ export function IntegrationDefaultWorkflows({ integration, onOpenWorkflow, teamI
       {confirming && (
         <ModalShell title="Recreate default workflows?" onClose={() => { if (!busy) setConfirming(false); }}>
           <div className="space-y-2 text-[11px] text-slate-300 leading-relaxed">
+            {title && <p className="font-semibold text-slate-200">{title}</p>}
             <p>
               Every default {label} workflow is reset to the integration&apos;s version: edits made to them are lost.
               Deleted defaults are created again (switched off).

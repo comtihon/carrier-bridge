@@ -390,9 +390,13 @@ export async function listStepTypes(): Promise<StepTypeInfo[] | null> {
 
 // ─── Integration default workflows ────────────────────────────────────────────
 
-/** `GET /integrations/{integration}/default-workflows`. A 403 comes back as an `ApiError`. */
-export async function listDefaultWorkflows(integration: string): Promise<DefaultWorkflowEntry[]> {
-  return request<DefaultWorkflowEntry[]>(`/integrations/${encodeURIComponent(integration)}/default-workflows`);
+/**
+ * `GET /integrations/{integration}/default-workflows[?team_id=]`: the global
+ * brain's defaults, or *teamId*'s. 403/404/409 come back as an `ApiError`.
+ */
+export async function listDefaultWorkflows(integration: string, teamId?: string | null): Promise<DefaultWorkflowEntry[]> {
+  const query = teamId ? `?team_id=${encodeURIComponent(teamId)}` : "";
+  return request<DefaultWorkflowEntry[]>(`/integrations/${encodeURIComponent(integration)}/default-workflows${query}`);
 }
 
 /**

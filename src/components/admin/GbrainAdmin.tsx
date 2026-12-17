@@ -93,11 +93,43 @@ export function GbrainAdmin({ canConfigure = true, onOpenWorkflow }: {
           {!overview?.legacy && <TeamBrains />}
           {/* Seeded once a brain is connected; only integration admins get here. */}
           {overview && overview.brains.length > 0 && (
-            <IntegrationDefaultWorkflows integration="gbrain" onOpenWorkflow={onOpenWorkflow} />
+            <GbrainDefaultWorkflows overview={overview} onOpenWorkflow={onOpenWorkflow} />
           )}
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * The default workflows of every brain the admin can see: the global brain's
+ * (if configured) and each team brain's. Each brain loads on its own, so one
+ * that answers 409 (not configured) does not hide the others.
+ */
+export function GbrainDefaultWorkflows({ overview, onOpenWorkflow }: {
+  overview: BrainsOverview;
+  onOpenWorkflow?: (id: string) => void;
+}) {
+  const global = overview.brains.some((b) => b.scope === "global");
+  const teams = overview.brains.filter((b) => b.scope === "team" && b.team_id);
+  return (
+    <section className="space-y-4" aria-label="gbrain default workflows" data-testid="gbrain-default-workflows-all">
+      <div className="space-y-1">
+        <h2 className="text-xs font-bold uppercase tracking-wide text-slate-400">Default workflows</h2>
+        <p className="text-[11px] text-slate-400 leading-relaxed">
+          carrier runs gbrain&apos;s scheduled and triggered work as these workflows, one set per brain. They were
+          created switched off when the brain was first connected; switch on the ones you want. Edit them freely, or
+          duplicate one to keep a version that &quot;Recreate&quot; never resets.
+        </p>
+      </div>
+      {global && (
+        <IntegrationDefaultWorkflows integration="gbrain" onOpenWorkflow={onOpenWorkflow} title="Global brain" />
+      )}
+      {teams.map((b) => (
+        <IntegrationDefaultWorkflows key={b.id} integration="gbrain" teamId={b.team_id}
+          onOpenWorkflow={onOpenWorkflow} title={`Team brain: ${b.team_name ?? b.name}`} />
+      ))}
+    </section>
   );
 }
 
