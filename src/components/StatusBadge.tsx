@@ -1,44 +1,51 @@
 "use client";
 
 import { clsx } from "clsx";
-import type { WorkflowStatus, ApprovalStatus } from "@/lib/types";
+import type { ApprovalStatus, WorkflowRun } from "@/lib/types";
+import { runBadgeStatus, runBadgeTitle, type RunBadgeStatus } from "@/lib/runOutcome";
 
-const STATUS_STYLES: Record<WorkflowStatus, string> = {
+const STATUS_STYLES: Record<RunBadgeStatus, string> = {
   pending: "bg-slate-700 text-slate-300",
   running: "bg-sky-900/60 text-sky-300 animate-pulse",
   waiting_approval: "bg-amber-900/60 text-amber-300",
   waiting_agent: "bg-sky-900/60 text-sky-300 animate-pulse",
   asking_context: "bg-fuchsia-900/60 text-fuchsia-300",
   completed: "bg-emerald-900/60 text-emerald-300",
+  completed_with_errors: "bg-amber-900/60 text-amber-300",
   failed: "bg-red-900/60 text-red-300",
   cancelled: "bg-slate-800 text-slate-400",
 };
 
-const STATUS_DOTS: Record<WorkflowStatus, string> = {
+const STATUS_DOTS: Record<RunBadgeStatus, string> = {
   pending: "bg-slate-400",
   running: "bg-sky-400 animate-ping",
   waiting_approval: "bg-amber-400",
   waiting_agent: "bg-sky-400 animate-pulse",
   asking_context: "bg-fuchsia-400 animate-pulse",
   completed: "bg-emerald-400",
+  completed_with_errors: "bg-amber-400",
   failed: "bg-red-400",
   cancelled: "bg-slate-500",
 };
 
-const STATUS_LABELS: Partial<Record<WorkflowStatus, string>> = {
+const STATUS_LABELS: Partial<Record<RunBadgeStatus, string>> = {
   asking_context: "context needed",
   waiting_approval: "waiting approval",
+  completed_with_errors: "completed with errors",
 };
 
 export function StatusBadge({
   status,
   size = "sm",
+  title,
 }: {
-  status: WorkflowStatus;
+  status: RunBadgeStatus;
   size?: "xs" | "sm" | "md";
+  title?: string;
 }) {
   return (
     <span
+      title={title}
       className={clsx(
         "inline-flex items-center gap-1.5 rounded-full font-medium",
         STATUS_STYLES[status],
@@ -59,6 +66,20 @@ export function StatusBadge({
       {STATUS_LABELS[status] ?? status.replace(/_/g, " ")}
     </span>
   );
+}
+
+/**
+ * A run's status badge. Reads `outcome` when the backend sends it, so a
+ * completed run whose steps failed is not shown as a plain green success.
+ */
+export function RunStatusBadge({
+  run,
+  size = "sm",
+}: {
+  run: Pick<WorkflowRun, "status" | "interrupt_payload" | "outcome" | "failed_steps" | "steps">;
+  size?: "xs" | "sm" | "md";
+}) {
+  return <StatusBadge status={runBadgeStatus(run)} size={size} title={runBadgeTitle(run)} />;
 }
 
 const APPROVAL_STYLES: Record<ApprovalStatus, string> = {

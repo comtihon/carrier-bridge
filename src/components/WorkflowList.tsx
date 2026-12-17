@@ -3,8 +3,8 @@
 import { useState, useMemo } from "react";
 import { clsx } from "clsx";
 import { Clock, Trash2, Search, X } from "lucide-react";
-import { StatusBadge } from "./StatusBadge";
-import { effectiveStatus } from "@/lib/types";
+import { RunStatusBadge } from "./StatusBadge";
+import { matchesStatusFilter } from "@/lib/runOutcome";
 import type { WorkflowRun, WorkflowStatus } from "@/lib/types";
 
 type StatusFilter = WorkflowStatus | null;
@@ -46,7 +46,7 @@ export function WorkflowList({ runIds, runs, selectedRunId, onSelect, onRemove, 
     return runIds.filter((id) => {
       const run = runs[id];
       if (!run) return statusFilter === null && !search;
-      if (statusFilter !== null && effectiveStatus(run) !== statusFilter) return false;
+      if (statusFilter !== null && !matchesStatusFilter(run, statusFilter)) return false;
       if (search) {
         const q = search.toLowerCase();
         return (
@@ -167,7 +167,7 @@ export function WorkflowList({ runIds, runs, selectedRunId, onSelect, onRemove, 
                       {run.user_request}
                     </p>
                     <div className="flex items-center justify-between mt-2">
-                      <StatusBadge status={effectiveStatus(run)} size="xs" />
+                      <RunStatusBadge run={run} size="xs" />
                       <span className="text-[10px] text-slate-600 flex items-center gap-1">
                         <Clock className="w-3 h-3" />
                         <RelativeTime iso={run.created_at} />

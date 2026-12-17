@@ -117,3 +117,18 @@ describe("run edge animation", () => {
     expect(edgeAnimates("done", "compute")).toBe(false);
   });
 });
+
+describe("run edge animation past a failed step", () => {
+  it("reads an edge out of a failed step whose successor ran as traversed (ignore_errors)", () => {
+    expect(shouldAnimateEdge("failed", "completed", true)).toBe(true);
+    expect(shouldAnimateEdge("failed", "active", true)).toBe(true);
+  });
+
+  it("keeps an edge out of a failed step that stopped the run dark", () => {
+    expect(shouldAnimateEdge("failed", "pending", true)).toBe(false);
+  });
+
+  it("does not animate out of a step that is still running", () => {
+    expect(shouldAnimateEdge("active", "completed", true)).toBe(false);
+  });
+});
