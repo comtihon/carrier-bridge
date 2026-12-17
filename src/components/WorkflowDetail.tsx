@@ -134,6 +134,9 @@ const STEP_TYPE_LABELS: Record<string, string> = {
   cron: "Cron Trigger",
   sentry_trigger: "Sentry Issue",
   sentry: "Sentry Action",
+  gbrain_events: "gbrain Events",
+  gbrain_maintenance: "gbrain Maintenance",
+  gbrain_call: "gbrain Call",
   result: "Result",
 };
 

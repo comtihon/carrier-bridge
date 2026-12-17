@@ -10,7 +10,7 @@ import type {
 /** The step id a dynamic workflow's orchestrator step is saved under. */
 export const DYNAMIC_STEP_ID = "orchestrator";
 
-const TRIGGER_TYPES = new Set(["http", "cron", "pubsub", "sentry_trigger"]);
+const TRIGGER_TYPES = new Set(["http", "cron", "pubsub", "sentry_trigger", "gbrain_events"]);
 
 export const DEFAULT_SLOTS: Record<JobCategory, JobSlot> = {
   planning: { min: 0, max: 3 },

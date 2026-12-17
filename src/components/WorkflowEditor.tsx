@@ -39,6 +39,9 @@ import { BACKEND_URL } from "@/lib/config";
 import { PythonStepFields } from "./PythonStepFields";
 import { SentryActionFields, SentryTriggerFields } from "./SentryStepFields";
 import { isSentryStep, SentryIcon, sentryConnected, useSentryHealth } from "./SentryIntegration";
+import { GbrainCallFields, GbrainEventsFields, GbrainMaintenanceFields } from "./GbrainStepFields";
+import { GBRAIN_STEP_LABELS, defaultGbrainConfig, gbrainConfigFromApi, gbrainConfigToApi, isGbrainStep } from "@/lib/gbrainSteps";
+import { useStepTypes } from "@/hooks/useStepTypes";
 import { DataStepFields, dataStepProblem } from "./DataStepFields";
 import { CombinedDatasourceFields } from "./CombinedDatasourceFields";
 import { combinedPartsProblem } from "@/lib/combinedDatasource";
@@ -100,6 +103,7 @@ export const TYPE_LABELS: Record<string, string> = {
   proceed_or:       "Proceed (Or)",
   storage:          "Storage",
   slack:            "Slack",
+  ...GBRAIN_STEP_LABELS,
 };
 
 const TYPE_COLORS = SHARED_TYPE_COLORS;
@@ -146,6 +150,24 @@ const SENTRY_PALETTE_GROUP: { label: string; items: Array<{ type: ApiStepType; l
     { type: "sentry",         label: "Sentry Action" },
   ],
 };
+
+// Offered only while the backend's step-type catalogue lists them, i.e. while
+// the gbrain integration is active for the caller's team (see NodePalette).
+const GBRAIN_PALETTE_GROUP: { label: string; items: Array<{ type: ApiStepType; label: string }> } = {
+  label: "gbrain",
+  items: [
+    { type: "gbrain_events",      label: GBRAIN_STEP_LABELS.gbrain_events      },
+    { type: "gbrain_maintenance", label: GBRAIN_STEP_LABELS.gbrain_maintenance },
+    { type: "gbrain_call",        label: GBRAIN_STEP_LABELS.gbrain_call        },
+  ],
+};
+
+/** The gbrain group with only the nodes the catalogue offers, or null. */
+export function gbrainPaletteGroup(available: ReadonlySet<string> | null) {
+  if (!available) return null;
+  const items = GBRAIN_PALETTE_GROUP.items.filter((i) => available.has(i.type));
+  return items.length ? { ...GBRAIN_PALETTE_GROUP, items } : null;
+}
 
 const PALETTE_ITEMS: Array<{ type: ApiStepType; label: string }> =
   PALETTE_GROUPS.flatMap((group) => group.items);
@@ -387,6 +409,16 @@ export function configToApiStep(config: EditableNodeConfig): Record<string, unkn
       // The whole orchestration config travels on the step as-is.
       Object.assign(step, config.dynamic ?? {});
       break;
+    case "gbrain_maintenance":
+    case "gbrain_call":
+    case "gbrain_events":
+      try {
+        Object.assign(step, gbrainConfigToApi(config.type, config.gbrain));
+      } catch (err) {
+        throw new Error(`Step "${config.id}": ${err instanceof Error ? err.message : String(err)}`);
+      }
+      if (config.output_key && config.type !== "gbrain_events") step.output_key = config.output_key;
+      break;
   }
   if (config.max_loops !== undefined) step.max_loops = config.max_loops;
   if (config.success_criteria) step.success_criteria = config.success_criteria;
@@ -502,6 +534,7 @@ export function apiStepToConfig(step: Record<string, unknown>): EditableNodeConf
     assignee:             step.assignee as string | undefined,
     pr_url:               step.pr_url as string | undefined,
     dynamic:              step.type === "dynamic" ? pickDynamicConfig(step) : undefined,
+    gbrain:               gbrainConfigFromApi(step),
   };
 }
 
@@ -2484,6 +2517,17 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
         )}
         {config.type === "sentry" && (
           <SentryActionFields config={config} readonly={!!readonly} onChange={(patch) => onChange(node.id, patch)} />
+        )}
+
+        {/* ── gbrain ───────────────────────────────────────────────────── */}
+        {config.type === "gbrain_maintenance" && (
+          <GbrainMaintenanceFields config={config} readonly={!!readonly} onChange={(patch) => onChange(node.id, patch)} />
+        )}
+        {config.type === "gbrain_call" && (
+          <GbrainCallFields config={config} readonly={!!readonly} onChange={(patch) => onChange(node.id, patch)} />
+        )}
+        {config.type === "gbrain_events" && (
+          <GbrainEventsFields config={config} readonly={!!readonly} onChange={(patch) => onChange(node.id, patch)} />
         )}
 
         {/* ── HTTP Trigger ────────────────────────────────────────────── */}
@@ -5617,6 +5661,14 @@ function NodePalette({ onAdd, onAddAgent, onAddDatasource, onAddEvent, onAddAddo
   const [tab, setTab] = useState<"nodes" | "operators" | "agents">("nodes");
   // The Sentry nodes appear once the backend has a Sentry integration.
   const sentryHealth = useSentryHealth();
+  // gbrain nodes appear only when the backend's step-type catalogue offers them.
+  const { available: catalogue } = useStepTypes();
+  const gbrainGroup = gbrainPaletteGroup(catalogue);
+  const paletteGroups = [
+    ...PALETTE_GROUPS,
+    ...(sentryConnected(sentryHealth) ? [SENTRY_PALETTE_GROUP] : []),
+    ...(gbrainGroup ? [gbrainGroup] : []),
+  ];
   // What the workflow being edited may use — the rest stays listed (to edit)
   // but cannot be added.
   const scope = useUsageScope();
@@ -5761,7 +5813,7 @@ function NodePalette({ onAdd, onAddAgent, onAddDatasource, onAddEvent, onAddAddo
         {tab === "nodes" && (
           <div className="flex-1 overflow-y-auto">
             <div className="p-2 space-y-3">
-              {(sentryConnected(sentryHealth) ? [...PALETTE_GROUPS, SENTRY_PALETTE_GROUP] : PALETTE_GROUPS).map((group, groupIdx) => (
+              {paletteGroups.map((group, groupIdx) => (
                 <div key={group.label} className={clsx("space-y-1", groupIdx > 0 && "pt-2 border-t border-slate-800")}>
                   <div className="text-[10px] font-bold text-slate-500 uppercase tracking-wider px-0.5">
                     {group.label}
@@ -6387,6 +6439,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
         ...(type === "combined_datasource" ? { parts: [] } : {}),
         ...(type === "sentry_trigger" ? { sentry_actions: ["created"], output_key: "sentry_issue" } : {}),
         ...(type === "sentry" ? { operation: "link_pr" } : {}),
+        ...(isGbrainStep(type) ? { gbrain: defaultGbrainConfig(type) } : {}),
       };
       setNodes((nds) => [...nds, configToRFNode(config, viewportCenter(), readonly ? undefined : deleteNodeCb)]);
       setSelectedNodeId(id);
