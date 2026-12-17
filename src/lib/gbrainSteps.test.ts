@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  gbrainBrainOptions, parseWritePrefixes, writePrefixesText,
   defaultGbrainConfig, gbrainConfigFromApi, gbrainConfigToApi, gbrainStepProblem, isGbrainStep, parseGbrainArguments,
 } from "./gbrainSteps";
 
@@ -61,5 +62,30 @@ describe("gbrain step serialisation", () => {
     expect(gbrainStepProblem("gbrain_call", defaultGbrainConfig("gbrain_call"))).toMatch(/operation/);
     expect(gbrainStepProblem("gbrain_events", { poll_interval_s: 0 })).toMatch(/poll_interval_s/);
     expect(gbrainStepProblem("gbrain_events", defaultGbrainConfig("gbrain_events"))).toBeNull();
+  });
+
+  it("writes the newer maintenance, events and next-item fields", () => {
+    expect(gbrainConfigToApi("gbrain_maintenance", { phase: "embed", max_usd: 2, dry_run: true }))
+      .toEqual({ phase: "embed", max_usd: 2, until_done: true, dry_run: true });
+    expect(gbrainConfigToApi("gbrain_events", { types: [], start_from: "earliest" }))
+      .toEqual({ types: [], poll_interval_s: 60, start_from: "earliest" });
+    expect(gbrainConfigToApi("gbrain_next_item", { items: " {plan.result.items} ", max_usd: 1.5 }))
+      .toEqual({ items: "{plan.result.items}", max_usd: 1.5 });
+    expect(gbrainConfigFromApi({ type: "gbrain_next_item", items: "{p.items}", max_usd: 3 }))
+      .toEqual({ items: "{p.items}", max_usd: 3 });
+    expect(gbrainConfigFromApi({ type: "gbrain_events", start_from: "earliest" })?.start_from).toBe("earliest");
+    expect(gbrainStepProblem("gbrain_next_item", { items: "" })).toMatch(/planned items/);
+  });
+
+  it("offers only the team, global or the workflow's own team as brain", () => {
+    expect(gbrainBrainOptions(null).map((o) => o.value)).toEqual(["", "global"]);
+    expect(gbrainBrainOptions("team-42").map((o) => o.value)).toEqual(["", "global", "team-42"]);
+  });
+
+  it("reads an agent's brain write prefixes as a list or one placeholder", () => {
+    expect(parseWritePrefixes("{item.slug_prefixes}")).toBe("{item.slug_prefixes}");
+    expect(parseWritePrefixes("kb/a/, kb/b/")).toEqual(["kb/a/", "kb/b/"]);
+    expect(parseWritePrefixes("  ")).toBeUndefined();
+    expect(writePrefixesText(["kb/a/", "kb/b/"])).toBe("kb/a/, kb/b/");
   });
 });

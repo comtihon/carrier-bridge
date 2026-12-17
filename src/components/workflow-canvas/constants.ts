@@ -35,6 +35,7 @@ export const TYPE_COLORS: Record<string, { border: string; bg: string; text: str
   gbrain_events:      { border: "#f9a8d4", bg: "bg-rose-950/60", text: "text-rose-100" },
   gbrain_maintenance: { border: "#f9a8d4", bg: "bg-rose-950/60", text: "text-rose-100" },
   gbrain_call:        { border: "#f9a8d4", bg: "bg-rose-950/60", text: "text-rose-100" },
+  gbrain_next_item:   { border: "#f9a8d4", bg: "bg-rose-950/60", text: "text-rose-100" },
 };
 
 export const STATE_BORDER_COLOR: Record<string, string> = {

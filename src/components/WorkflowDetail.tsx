@@ -137,6 +137,7 @@ const STEP_TYPE_LABELS: Record<string, string> = {
   gbrain_events: "gbrain Events",
   gbrain_maintenance: "gbrain Maintenance",
   gbrain_call: "gbrain Call",
+  gbrain_next_item: "gbrain Next Item",
   result: "Result",
 };
 

@@ -27,6 +27,7 @@ export const TYPE_ICONS: Record<string, string> = {
   gbrain_events:     "🧠",
   gbrain_maintenance:"🧠",
   gbrain_call:       "🧠",
+  gbrain_next_item:  "🧠",
   // Run-canvas extra keys
   fetch:             "📡",
   approval:          "✋",

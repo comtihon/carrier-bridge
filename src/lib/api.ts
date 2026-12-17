@@ -27,6 +27,7 @@ import type {
   GitHubSettings,
   GitHubSettingsUpdate,
   StepTypeInfo,
+  StepTypeField,
   DefaultWorkflowEntry,
   RecreateDefaultWorkflowsResult,
 } from "./types";
@@ -371,6 +372,12 @@ export async function listStepTypes(): Promise<StepTypeInfo[] | null> {
             label: typeof o.label === "string" ? o.label : undefined,
             integration: typeof o.integration === "string" ? o.integration : null,
             trigger: o.trigger === true,
+            scope: typeof o.scope === "string" ? o.scope : null,
+            description: typeof o.description === "string" ? o.description : undefined,
+            fields: Array.isArray(o.fields)
+              ? (o.fields as unknown[]).filter((f): f is StepTypeField =>
+                !!f && typeof f === "object" && typeof (f as { name?: unknown }).name === "string")
+              : undefined,
           };
         }
         return null;
@@ -2691,6 +2698,12 @@ export interface GbrainSettings {
   /** How the API key is held; its value never leaves the backend. */
   api_key: SentrySecretKind;
   api_key_ref: string | null;
+  /** How carrier authenticates to gbrain; older backends omit it (= api_key). */
+  auth?: GbrainAuthView;
+  client_secret_ref?: string | null;
+  /** Shared secret of gbrain's signed wake push, as a kind only. */
+  wake_secret?: SentrySecretKind;
+  wake_secret_ref?: string | null;
   kms_available: boolean;
   /** Hosts an http:// URL may use (EGRESS_ALLOWED_INTERNAL_HOSTS); any other needs https. */
   allowed_internal_hosts: string[];
@@ -2710,6 +2723,34 @@ export interface GbrainSettingsUpdate {
   timeout_seconds?: number;
   /** Omitted: keep the stored key. `{value: ""}`: no key. */
   api_key?: SentrySecretInput;
+  /** Omitted: keep the stored auth block. */
+  auth?: GbrainAuthUpdate;
+  /** Omitted: keep. `{value: ""}`: clear (every wake push is then refused). */
+  wake_secret?: SentrySecretInput;
+}
+
+export type GbrainAuthMethod = "client_secret_basic" | "client_secret_post";
+
+/** The auth block as the backend shows it: never the client secret itself. */
+export type GbrainAuthView =
+  | { type: "api_key" }
+  | {
+    type: "client_credentials";
+    token_url: string;
+    client_id: string;
+    scope: string;
+    auth_method: GbrainAuthMethod;
+    client_secret: SentrySecretKind;
+  };
+
+export interface GbrainAuthUpdate {
+  type: "api_key" | "client_credentials";
+  token_url?: string;
+  client_id?: string;
+  scope?: string;
+  auth_method?: GbrainAuthMethod;
+  /** Omitted: keep the stored secret (refused when the token host changed). */
+  client_secret?: SentrySecretInput;
 }
 
 export async function getGbrainSettings(): Promise<GbrainSettings> {

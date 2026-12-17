@@ -39,7 +39,7 @@ import { BACKEND_URL } from "@/lib/config";
 import { PythonStepFields } from "./PythonStepFields";
 import { SentryActionFields, SentryTriggerFields } from "./SentryStepFields";
 import { isSentryStep, SentryIcon, sentryConnected, useSentryHealth } from "./SentryIntegration";
-import { GbrainCallFields, GbrainEventsFields, GbrainMaintenanceFields } from "./GbrainStepFields";
+import { BrainWritePrefixesField, GbrainCallFields, GbrainEventsFields, GbrainMaintenanceFields, GbrainNextItemFields } from "./GbrainStepFields";
 import { GBRAIN_STEP_LABELS, defaultGbrainConfig, gbrainConfigFromApi, gbrainConfigToApi, isGbrainStep } from "@/lib/gbrainSteps";
 import { useStepTypes } from "@/hooks/useStepTypes";
 import { DataStepFields, dataStepProblem } from "./DataStepFields";
@@ -159,6 +159,7 @@ const GBRAIN_PALETTE_GROUP: { label: string; items: Array<{ type: ApiStepType; l
     { type: "gbrain_events",      label: GBRAIN_STEP_LABELS.gbrain_events      },
     { type: "gbrain_maintenance", label: GBRAIN_STEP_LABELS.gbrain_maintenance },
     { type: "gbrain_call",        label: GBRAIN_STEP_LABELS.gbrain_call        },
+    { type: "gbrain_next_item",   label: GBRAIN_STEP_LABELS.gbrain_next_item   },
   ],
 };
 
@@ -327,6 +328,7 @@ export function configToApiStep(config: EditableNodeConfig): Record<string, unkn
       if (config.env_vars && config.env_vars.length > 0) step.env_vars = config.env_vars;
       if (config.slack_input_key) step.slack_input_key = config.slack_input_key;
       if (config.input_mapping && Object.keys(config.input_mapping).length > 0) step.input_mapping = config.input_mapping;
+      if (config.brain_write_prefixes !== undefined) step.brain_write_prefixes = config.brain_write_prefixes;
       break;
     case "data_source":
       if (config.source)     step.source     = config.source;
@@ -412,12 +414,14 @@ export function configToApiStep(config: EditableNodeConfig): Record<string, unkn
     case "gbrain_maintenance":
     case "gbrain_call":
     case "gbrain_events":
+    case "gbrain_next_item":
       try {
         Object.assign(step, gbrainConfigToApi(config.type, config.gbrain));
       } catch (err) {
         throw new Error(`Step "${config.id}": ${err instanceof Error ? err.message : String(err)}`);
       }
-      if (config.output_key && config.type !== "gbrain_events") step.output_key = config.output_key;
+      if (config.output_key) step.output_key = config.output_key;
+      if (config.ignore_errors) step.ignore_errors = true;
       break;
   }
   if (config.max_loops !== undefined) step.max_loops = config.max_loops;
@@ -535,6 +539,8 @@ export function apiStepToConfig(step: Record<string, unknown>): EditableNodeConf
     pr_url:               step.pr_url as string | undefined,
     dynamic:              step.type === "dynamic" ? pickDynamicConfig(step) : undefined,
     gbrain:               gbrainConfigFromApi(step),
+    brain_write_prefixes: Array.isArray(step.brain_write_prefixes) || typeof step.brain_write_prefixes === "string"
+      ? step.brain_write_prefixes as string[] | string : undefined,
   };
 }
 
@@ -2529,6 +2535,9 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
         {config.type === "gbrain_events" && (
           <GbrainEventsFields config={config} readonly={!!readonly} onChange={(patch) => onChange(node.id, patch)} />
         )}
+        {config.type === "gbrain_next_item" && (
+          <GbrainNextItemFields config={config} readonly={!!readonly} onChange={(patch) => onChange(node.id, patch)} />
+        )}
 
         {/* ── HTTP Trigger ────────────────────────────────────────────── */}
         {config.type === "http" && (
@@ -2633,6 +2642,10 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
         {/* ── Agent ──────────────────────────────────────────────────── */}
         {config.type === "langgraph-agent" && (
           <>
+            {/* Narrows this visit's brain grant, e.g. to a planned item's prefixes. */}
+            {(brainAccess === "write" || config.brain_write_prefixes !== undefined) && (
+              <BrainWritePrefixesField config={config} readonly={!!readonly} onChange={(patch) => onChange(node.id, patch)} />
+            )}
             <PropField label="Agent ID">
               <input type="text" value={config.agent_id ?? ""}
                 onChange={(e) => onChange(node.id, { agent_id: e.target.value })}
@@ -5662,7 +5675,8 @@ function NodePalette({ onAdd, onAddAgent, onAddDatasource, onAddEvent, onAddAddo
   // The Sentry nodes appear once the backend has a Sentry integration.
   const sentryHealth = useSentryHealth();
   // gbrain nodes appear only when the backend's step-type catalogue offers them.
-  const { available: catalogue } = useStepTypes();
+  const { available: catalogue, stepTypes } = useStepTypes();
+  const catalogueDescription = (type: string) => stepTypes?.find((t) => t.type === type)?.description;
   const gbrainGroup = gbrainPaletteGroup(catalogue);
   const paletteGroups = [
     ...PALETTE_GROUPS,
@@ -5821,7 +5835,7 @@ function NodePalette({ onAdd, onAddAgent, onAddDatasource, onAddEvent, onAddAddo
                   {group.items.map(({ type, label }) => {
                     const colors = TYPE_COLORS[type];
                     return (
-                      <button key={type} onClick={() => onAdd(type)}
+                      <button key={type} onClick={() => onAdd(type)} title={catalogueDescription(type)}
                         className={clsx(
                           "w-full flex items-center gap-2 px-2.5 py-1.5 rounded-md border text-xs font-medium",
                           "transition-all hover:brightness-110 active:scale-95",

@@ -120,6 +120,26 @@ describe("IntegrationDefaultWorkflows", () => {
     expect(api.recreateDefaultWorkflows).not.toHaveBeenCalled();
   });
 
+  it("shows name, description and an available update", async () => {
+    vi.mocked(api.listDefaultWorkflows).mockResolvedValue([{
+      default_key: "embed-backfill", workflow_id: "gbrain-embed", state: "default", enabled: false,
+      name: "Embedding backfill", description: "Embeds chunks still missing a vector.",
+      pack_version: "3", installed_version: "2", scope: "global",
+    }]);
+    fresh(<IntegrationDefaultWorkflows integration="gbrain" />);
+    const row = await screen.findByTestId("default-workflow-embed-backfill");
+    expect(within(row).getByText("Embedding backfill")).toBeInTheDocument();
+    expect(within(row).getByText("Embeds chunks still missing a vector.")).toBeInTheDocument();
+    expect(within(row).getByTestId("default-workflow-embed-backfill-update")).toHaveTextContent("Update available — recreate");
+  });
+
+  it("says to connect the integration first on a 409", async () => {
+    vi.mocked(api.listDefaultWorkflows).mockRejectedValue(new ApiError(409, "gbrain is not configured for global"));
+    fresh(<IntegrationDefaultWorkflows integration="gbrain" />);
+    expect(await screen.findByTestId("default-workflows-not-configured")).toHaveTextContent(/Connect gbrain first/);
+    expect(screen.queryByRole("button", { name: /Recreate/ })).toBeNull();
+  });
+
   it("explains a 403 instead of failing, and offers no recreate", async () => {
     vi.mocked(api.listDefaultWorkflows).mockRejectedValue(new ApiError(403, "Forbidden"));
     fresh(<IntegrationDefaultWorkflows integration="gbrain" />);
@@ -181,10 +201,13 @@ describe("gbrain nodes in the workflow editor", () => {
   it("are offered when the step-type catalogue lists them", async () => {
     vi.mocked(api.listStepTypes).mockResolvedValue([
       { type: "llm" }, { type: "gbrain_maintenance", integration: "gbrain" }, { type: "gbrain_events", integration: "gbrain", trigger: true },
+      { type: "gbrain_next_item", integration: "gbrain", description: "Walks a maintenance plan's items one per visit." },
     ]);
     fresh(<WorkflowEditor workflow={wf} onSave={vi.fn()} />);
     const add = await screen.findByRole("button", { name: /gbrain Maintenance/ });
     expect(screen.getByRole("button", { name: /gbrain Events/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /gbrain Next Item/ }))
+      .toHaveAttribute("title", "Walks a maintenance plan's items one per visit.");
     // Not in the catalogue: not offered.
     expect(screen.queryByRole("button", { name: /gbrain Call/ })).toBeNull();
 
@@ -208,5 +231,14 @@ describe("gbrain nodes in the workflow editor", () => {
     expect(configToApiStep(apiStepToConfig(call))).toEqual(call);
     const bad = { ...apiStepToConfig(call), gbrain: { operation: "x", arguments_text: "{" } } as EditableNodeConfig;
     expect(() => configToApiStep(bad)).toThrow(/Step "c": arguments are not valid JSON/);
+    const next = { id: "n", type: "gbrain_next_item", name: "N", brain: "global", items: "{plan.result.items}", max_usd: 2, output_key: "item", ignore_errors: true };
+    expect(configToApiStep(apiStepToConfig(next))).toEqual(next);
+  });
+
+  it("keep an agent step's brain write prefixes", () => {
+    const agent = { id: "a", type: "langgraph-agent", name: "A", agent_id: "dreamer", brain_write_prefixes: "{item.slug_prefixes}" };
+    expect(configToApiStep(apiStepToConfig(agent))).toMatchObject({ brain_write_prefixes: "{item.slug_prefixes}" });
+    const listed = { ...agent, brain_write_prefixes: ["kb/a/"] };
+    expect(configToApiStep(apiStepToConfig(listed))).toMatchObject({ brain_write_prefixes: ["kb/a/"] });
   });
 });

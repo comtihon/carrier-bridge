@@ -552,8 +552,13 @@ export interface DefaultWorkflowEntry {
   workflow_id: string | null;
   state: DefaultWorkflowState;
   enabled: boolean;
-  /** Not in the v1 contract; shown when a backend sends it. */
   name?: string | null;
+  description?: string | null;
+  /** Version of the pack's definition, and of the one installed (null when missing). */
+  pack_version?: string | null;
+  installed_version?: string | null;
+  /** "global" or a team id: whose brain these defaults belong to. */
+  scope?: string | null;
 }
 
 /** `POST /integrations/{integration}/default-workflows/recreate`. */
@@ -569,6 +574,20 @@ export interface StepTypeInfo {
   /** The integration the node needs (e.g. "gbrain"); null for built-in nodes. */
   integration?: string | null;
   trigger?: boolean;
+  /** Integration nodes: the scope ("global" or team id) they are active for. */
+  scope?: string | null;
+  description?: string;
+  fields?: StepTypeField[];
+}
+
+/** One config field of a catalogue step type. */
+export interface StepTypeField {
+  name: string;
+  kind: string;
+  required?: boolean;
+  default?: unknown;
+  options?: string[];
+  description?: string;
 }
 
 export interface WorkflowDefinition extends Ownership, Sharing, IntegrationWorkflowFields {
@@ -678,14 +697,15 @@ export type ApiStepType =
   | "dynamic_gate"
   | "gbrain_maintenance"
   | "gbrain_call"
-  | "gbrain_events";
+  | "gbrain_events"
+  | "gbrain_next_item";
 
 /**
  * Config of the three gbrain nodes as the editor holds it. Only the fields of
  * the node's own type are saved (see `gbrainConfigToApi`).
  */
 export interface GbrainStepConfig {
-  /** Team-brain ref; unset = the brain of the workflow's team. */
+  /** "team", "global" or the workflow's own team id; unset = the team's brain, else the global one. */
   brain?: string;
   // gbrain_maintenance
   phase?: string;
@@ -694,6 +714,9 @@ export interface GbrainStepConfig {
   max_usd_per_batch?: number;
   max_batches?: number;
   until_done?: boolean;
+  /** gbrain_maintenance: total budget; gbrain_next_item: stop before an item that would exceed it. */
+  max_usd?: number;
+  dry_run?: boolean;
   // gbrain_call
   operation?: string;
   /** The `arguments` object as typed (JSON text), parsed on save. */
@@ -701,6 +724,11 @@ export interface GbrainStepConfig {
   // gbrain_events (trigger)
   types?: string[];
   poll_interval_s?: number;
+  /** Where a new trigger starts reading the outbox (backend default: latest). */
+  start_from?: "latest" | "earliest";
+  // gbrain_next_item
+  /** Placeholder naming the planned item list, e.g. "{plan.result.items}". */
+  items?: string;
 }
 
 export type DataSelectionFormat = "jsonl" | "json" | "csv";
@@ -889,6 +917,9 @@ export interface EditableNodeConfig {
   sentry_levels?: string[];
   /** One run per issue within this window; unset = backend default, 0 = no dedup. */
   dedup_window_seconds?: number;
+  // ── langgraph-agent + gbrain: the visit's brain write prefixes ─────────────
+  /** A prefix list, or one placeholder such as "{item.slug_prefixes}". */
+  brain_write_prefixes?: string[] | string;
   // ── sentry (one operation on one Sentry issue) ────────────────────────────
   // `operation` and `text` are shared with data_source / slack above.
   issue_id?: string;
