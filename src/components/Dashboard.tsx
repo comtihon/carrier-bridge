@@ -31,7 +31,7 @@ class WorkflowDetailErrorBoundary extends Component<{ children: ReactNode }, { h
 import {
   Plus, BotMessageSquare, Wifi, WifiOff, Pencil, Trash2,
   Workflow, ListOrdered, Loader2, Lock, ChevronLeft, ChevronRight,
-  Eye, EyeOff, Power, PowerOff,
+  Eye, EyeOff, Power, PowerOff, Copy,
 } from "lucide-react";
 import { useWorkflowRuns, useRunList } from "@/hooks/useWorkflowRuns";
 import { WorkflowList } from "./WorkflowList";
@@ -62,6 +62,8 @@ import { DatasourcesPanel } from "./panels/DatasourcesPanel";
 import { EventsPanel } from "./panels/EventsPanel";
 import { LibraryPanel } from "./panels/LibraryPanel";
 import { BrainHealthIndicator } from "./BrainAccess";
+import { DuplicateWorkflowDialog, IntegrationWorkflowBadge, WorkflowIntegrationBar } from "./IntegrationWorkflows";
+import { integrationOf, visibleWorkflows } from "@/lib/integrationWorkflows";
 import { SentryHealthIndicator } from "./SentryIntegration";
 import { WorkflowEditor, AgentEditor, DatasourceEditor, apiStepToConfig, editableToApiPayload } from "./WorkflowEditor";
 import { deriveEdges } from "@/lib/graphEdges";
@@ -89,7 +91,7 @@ import { effectiveStatus } from "@/lib/types";
 import { BACKEND_URL } from "@/lib/config";
 import type {
   ApprovalCaseSummary, WorkflowRun, EditableWorkflowDefinition, WorkflowDefinition,
-  EditableNodeConfig, Ownership, Sharing, Visibility, BrainAccess,
+  EditableNodeConfig, Ownership, Sharing, Visibility, BrainAccess, IntegrationWorkflowFields,
 } from "@/lib/types";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -97,6 +99,12 @@ import type {
 /** The ownership fields of a resource, and nothing else. */
 /** Panels hidden from everyone who can't manage a team. */
 const TEAMS_HIDDEN = new Set<PanelId>(["teams"]);
+
+/** The integration fields of a workflow, null for an ordinary one. */
+function integrationFieldsOf(w: IntegrationWorkflowFields): IntegrationWorkflowFields | null {
+  if (!integrationOf(w)) return null;
+  return { integration: w.integration, managed_by: w.managed_by, default_key: w.default_key, pack_version: w.pack_version };
+}
 
 function ownershipOf(r: Ownership & Sharing): Ownership & Sharing {
   return {
@@ -340,6 +348,11 @@ export function Dashboard() {
   // it: the editor owns the definition, and visibility is not part of the graph.
   const [wfOwnership, setWfOwnership] = useState<(Ownership & Sharing) | null>(null);
   const wfAccess = useVisibilityDraft(wfOwnership, !!editingWorkflow?.isNew);
+  // Which integration the open workflow belongs to (default or copy), if any.
+  const [wfIntegration, setWfIntegration] = useState<IntegrationWorkflowFields | null>(null);
+  // The workflow being duplicated (dialog open), and what the editor strip says afterwards.
+  const [duplicating, setDuplicating] = useState<({ id: string; name: string } & IntegrationWorkflowFields) | null>(null);
+  const [editorNotice, setEditorNotice] = useState<string | null>(null);
   // Teams are managed by super admins (all of them) and team admins (their own).
   const me = useCurrentUser();
   const canManageTeams = isSuperAdmin(me) || isTeamAdmin(me);
@@ -521,6 +534,7 @@ export function Dashboard() {
 
     setEditorLoading(true);
     setSaveError(null);
+    setEditorNotice(null);
 
     // The list endpoint (registry) has the authoritative readonly flag.
     const listItem = wfList.find((w) => w.id === id);
@@ -543,6 +557,7 @@ export function Dashboard() {
         brain_access: full.brain_access,
       }));
       setWfOwnership(ownershipOf(full));
+      setWfIntegration(integrationFieldsOf(full));
     } catch {
       if (listItem) {
         setEditingWorkflow(toEditable({
@@ -553,6 +568,7 @@ export function Dashboard() {
           steps: listItem.steps as unknown as Array<Record<string, unknown>>,
         }));
         setWfOwnership(ownershipOf(listItem));
+        setWfIntegration(integrationFieldsOf(listItem));
       }
     } finally {
       setEditorLoading(false);
@@ -565,6 +581,8 @@ export function Dashboard() {
     newIdsRef.current.add(id);
     setEditingWorkflow({ id, name: "New Workflow", description: "", nodes: [], edges: [], isNew: true });
     setWfOwnership(null);
+    setWfIntegration(null);
+    setEditorNotice(null);
     setSaveError(null);
     setCenter("workflow");
     openPanel("workflows");
@@ -576,6 +594,8 @@ export function Dashboard() {
     newIdsRef.current.add(id);
     setEditingWorkflow(newDynamicWorkflow(id));
     setWfOwnership(null);
+    setWfIntegration(null);
+    setEditorNotice(null);
     setSaveError(null);
     setCenter("workflow");
     openPanel("workflows");
@@ -668,6 +688,15 @@ export function Dashboard() {
       console.error("Delete failed:", err);
     }
   }, [editingWorkflow]);
+
+  // ── Duplicate workflow ────────────────────────────────────────────────────
+  // The copy opens at once, and the strip above the editor says it is off.
+  const handleDuplicated = useCallback(async (copy: { id: string; name: string }) => {
+    setDuplicating(null);
+    await loadWorkflowList();
+    await handleEditWorkflow(copy.id);
+    setEditorNotice(`Copy "${copy.name}" created. It starts disabled: enable it when it is ready.`);
+  }, [loadWorkflowList, handleEditWorkflow]);
 
   // ── Script library ────────────────────────────────────────────────────────
   const handleOpenScript = useCallback(async (id: string) => {
@@ -815,7 +844,7 @@ export function Dashboard() {
               </>
             }>
             <div className="flex-1 overflow-y-auto p-2 space-y-1">
-              {wfList.map((wf) => (
+              {visibleWorkflows(wfList, me).map((wf) => (
                 <WorkflowDefinitionCard
                   key={wf.id}
                   workflow={wf}
@@ -827,6 +856,7 @@ export function Dashboard() {
                   onDelete={() => handleDeleteWorkflow(wf.id)}
                   onToggleHidden={() => toggleHiddenWorkflow(wf.id)}
                   onToggleEnabled={() => handleToggleWorkflowEnabled(wf.id)}
+                  onDuplicate={() => setDuplicating(wf)}
                 />
               ))}
               {!wfListLoading && wfList.length === 0 && (
@@ -939,7 +969,8 @@ export function Dashboard() {
       );
     }
     if (center === "admin" && isSuperAdmin(me)) {
-      return <AdminView me={me} tab={adminTab} onTabChange={setAdminTab} onClose={() => setCenter(null)} githubSetup={githubSetup} />;
+      return <AdminView me={me} tab={adminTab} onTabChange={setAdminTab} onClose={() => setCenter(null)} githubSetup={githubSetup}
+        onOpenWorkflow={(wid) => { openPanel("workflows"); void handleEditWorkflow(wid); }} />;
     }
     if (center === "brains") {
       return <BrainsView onClose={() => setCenter(null)} />;
@@ -972,6 +1003,13 @@ export function Dashboard() {
       }
       return editingWorkflow ? (
         <div className="flex-1 flex flex-col overflow-hidden">
+          {!editingWorkflow.isNew && (
+            <WorkflowIntegrationBar
+              workflow={{ id: editingWorkflow.id, name: editingWorkflow.name, ...wfIntegration }}
+              notice={editorNotice}
+              onDuplicate={() => setDuplicating({ id: editingWorkflow.id, name: editingWorkflow.name, ...wfIntegration })}
+            />
+          )}
           {wfAccess.supported && (
             <div className="px-4 py-2 border-b border-slate-800 bg-slate-900/40 shrink-0">
               <AccessSection resource={wfOwnership} isNew={!!editingWorkflow.isNew} draft={wfAccess} kind="workflow" />
@@ -1096,6 +1134,13 @@ export function Dashboard() {
         {renderCenter()}
       </main>
 
+      {duplicating && (
+        <DuplicateWorkflowDialog
+          workflow={duplicating}
+          onClose={() => setDuplicating(null)}
+          onDuplicated={(copy) => void handleDuplicated(copy)}
+        />
+      )}
       {showModal && (
         <SubmitWorkflowModal
           onSubmit={(run) => { addRunId(run.id); setSelectedRunId(run.id); setCenter("run"); setShowModal(false); }}
@@ -1119,9 +1164,11 @@ export function Dashboard() {
 // ─── Workflow definition card ─────────────────────────────────────────────────
 
 // Exported for tests — rendered only from the workflows panel above.
-export function WorkflowDefinitionCard({ workflow, selected, loading, hidden, disabled, onEdit, onDelete, onToggleHidden, onToggleEnabled }: {
+export function WorkflowDefinitionCard({ workflow, selected, loading, hidden, disabled, onEdit, onDelete, onToggleHidden, onToggleEnabled, onDuplicate }: {
   workflow: WorkflowDefinition; selected: boolean; loading: boolean; hidden: boolean; disabled: boolean;
   onEdit: () => void; onDelete: () => void; onToggleHidden: () => void; onToggleEnabled: () => void;
+  /** Absent: no Duplicate action (e.g. older callers). */
+  onDuplicate?: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
   // Someone else's workflow behaves like a read-only one: no edit, no delete.
@@ -1149,7 +1196,7 @@ export function WorkflowDefinitionCard({ workflow, selected, loading, hidden, di
         )}
         onClick={onEdit}
       >
-        <div className={clsx("flex items-start gap-2", "pr-20")}>
+        <div className={clsx("flex items-start gap-2", "pr-24")}>
           {loading
             ? <Loader2 className="w-4 h-4 mt-0.5 shrink-0 text-violet-400 animate-spin" />
             : <span className="text-base leading-none mt-0.5 shrink-0">🔗</span>
@@ -1158,6 +1205,7 @@ export function WorkflowDefinitionCard({ workflow, selected, loading, hidden, di
             <div className="flex items-center gap-1.5 min-w-0">
               <p className="text-xs font-semibold text-slate-200 truncate">{workflow.name}</p>
               <VisibilityBadge resource={workflow} />
+              <IntegrationWorkflowBadge workflow={workflow} />
             </div>
             {workflow.description && (
               <p className="text-[10px] text-slate-500 line-clamp-2 mt-0.5 leading-relaxed">
@@ -1182,6 +1230,16 @@ export function WorkflowDefinitionCard({ workflow, selected, loading, hidden, di
               title={disabled ? "Enable workflow" : "Disable workflow (blocks all triggers)"}
             >
               {disabled ? <PowerOff className="w-3 h-3" /> : <Power className="w-3 h-3" />}
+            </button>
+          )}
+          {/* Duplicate — a copy is the safe way to change an integration default */}
+          {onDuplicate && (
+            <button
+              onClick={(e) => { e.stopPropagation(); onDuplicate(); }}
+              className="p-1 rounded hover:bg-slate-700 text-slate-500 hover:text-violet-400 transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100"
+              title="Duplicate" aria-label={`Duplicate ${workflow.name}`}
+            >
+              <Copy className="w-3 h-3" />
             </button>
           )}
           {/* Eye toggle — always visible */}

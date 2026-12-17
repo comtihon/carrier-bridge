@@ -24,6 +24,10 @@ export const TYPE_ICONS: Record<string, string> = {
   combined_datasource: "🗃️",
   data:              "📦",
   slack:             "💬",
+  gbrain_events:     "🧠",
+  gbrain_maintenance:"🧠",
+  gbrain_call:       "🧠",
+  gbrain_next_item:  "🧠",
   // Run-canvas extra keys
   fetch:             "📡",
   approval:          "✋",

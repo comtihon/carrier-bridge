@@ -27,13 +27,15 @@ const TABS: { id: AdminTab; label: string; icon: React.ComponentType<{ className
  * script and the integrations (Sentry, gbrain, GitHub). Teams themselves stay in the dock's Teams panel. Anyone else gets
  * nothing — the backend refuses these routes for them anyway.
  */
-export function AdminView({ me, tab, onTabChange, onClose, githubSetup }: {
+export function AdminView({ me, tab, onTabChange, onClose, githubSetup, onOpenWorkflow }: {
   me: CurrentUser | null;
   tab: AdminTab;
   /** Where GitHub's setup redirect left off (`#github-setup-<status>`), shown on the GitHub tab. */
   githubSetup?: GitHubSetupStatus | null;
   onTabChange: (tab: AdminTab) => void;
   onClose: () => void;
+  /** Open a workflow (an integration's default workflow) in the editor. */
+  onOpenWorkflow?: (id: string) => void;
 }) {
   if (!isSuperAdmin(me)) return null;
   return (
@@ -60,7 +62,7 @@ export function AdminView({ me, tab, onTabChange, onClose, githubSetup }: {
       </div>
       {tab === "users" ? <UsersAdmin me={me} />
         : tab === "integrations" ? <SentryAdmin />
-        : tab === "gbrain" ? <GbrainAdmin />
+        : tab === "gbrain" ? <GbrainAdmin onOpenWorkflow={onOpenWorkflow} />
         : tab === "github" ? <GitHubAdmin setupStatus={githubSetup} />
         : <LoginScriptAdmin />}
     </div>

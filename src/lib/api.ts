@@ -26,6 +26,10 @@ import type {
   GitHubPolicyView,
   GitHubSettings,
   GitHubSettingsUpdate,
+  StepTypeInfo,
+  StepTypeField,
+  DefaultWorkflowEntry,
+  RecreateDefaultWorkflowsResult,
 } from "./types";
 
 export type { BrainAccess, GrantAccess, GranteeType, Ownership, ResourceGrant, Sharing, Visibility } from "./types";
@@ -53,11 +57,27 @@ async function request<T>(
     // A backend `detail` is written for people (who owns this, what still
     // references it) — show it as is; anything else keeps the status prefix.
     const detail = detailText(body);
-    throw new Error(detail ?? `API ${res.status}: ${body || res.statusText}`);
+    throw new ApiError(res.status, detail ?? `API ${res.status}: ${body || res.statusText}`);
   }
   // 204 No Content
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
+}
+
+/**
+ * A failed backend call: an `Error` whose message is what `request()` always
+ * threw, plus the HTTP status, for callers that treat e.g. 403 differently.
+ */
+export class ApiError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+/** True for an `ApiError` carrying this status. */
+export function isApiStatus(err: unknown, status: number): boolean {
+  return err instanceof ApiError && err.status === status;
 }
 
 /** The backend's `detail` when the body is `{"detail": "..."}`, else null. */
@@ -314,6 +334,84 @@ export async function setWorkflowEnabled(
 
 export async function deleteWorkflowDefinition(id: string): Promise<void> {
   return request<void>(`/workflows/${id}`, { method: "DELETE" });
+}
+
+/**
+ * `POST /workflows/{id}/duplicate`: a copy under a new id. The copy starts
+ * disabled and is not managed by an integration (so "Recreate default
+ * workflows" never touches it), but keeps the integration it belongs to.
+ */
+export async function duplicateWorkflow(id: string, name?: string): Promise<ApiWorkflowDefinition> {
+  const body = name?.trim() ? { name: name.trim() } : {};
+  return request<ApiWorkflowDefinition>(`/workflows/${encodeURIComponent(id)}/duplicate`, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+}
+
+// ─── Step-type catalogue ──────────────────────────────────────────────────────
+
+/**
+ * `GET /step-types`: the step types this backend offers the caller. Integration
+ * nodes (gbrain_*) are only in it while that integration is active for the
+ * caller's team. `null` when the backend has no catalogue (older backends) or
+ * it cannot be read — then only the built-in palette is shown.
+ */
+export async function listStepTypes(): Promise<StepTypeInfo[] | null> {
+  try {
+    const body = await request<{ step_types?: unknown } | unknown[]>("/step-types");
+    const raw = Array.isArray(body) ? body : (body as { step_types?: unknown })?.step_types;
+    if (!Array.isArray(raw)) return null;
+    return raw
+      .map((t): StepTypeInfo | null => {
+        if (typeof t === "string") return { type: t };
+        if (t && typeof t === "object" && typeof (t as { type?: unknown }).type === "string") {
+          const o = t as Record<string, unknown>;
+          return {
+            type: o.type as string,
+            label: typeof o.label === "string" ? o.label : undefined,
+            integration: typeof o.integration === "string" ? o.integration : null,
+            trigger: o.trigger === true,
+            scope: typeof o.scope === "string" ? o.scope : null,
+            description: typeof o.description === "string" ? o.description : undefined,
+            fields: Array.isArray(o.fields)
+              ? (o.fields as unknown[]).filter((f): f is StepTypeField =>
+                !!f && typeof f === "object" && typeof (f as { name?: unknown }).name === "string")
+              : undefined,
+          };
+        }
+        return null;
+      })
+      .filter((t): t is StepTypeInfo => t !== null);
+  } catch {
+    return null;
+  }
+}
+
+// ─── Integration default workflows ────────────────────────────────────────────
+
+/**
+ * `GET /integrations/{integration}/default-workflows[?team_id=]`: the global
+ * brain's defaults, or *teamId*'s. 403/404/409 come back as an `ApiError`.
+ */
+export async function listDefaultWorkflows(integration: string, teamId?: string | null): Promise<DefaultWorkflowEntry[]> {
+  const query = teamId ? `?team_id=${encodeURIComponent(teamId)}` : "";
+  return request<DefaultWorkflowEntry[]>(`/integrations/${encodeURIComponent(integration)}/default-workflows${query}`);
+}
+
+/**
+ * `POST /integrations/{integration}/default-workflows/recreate`: reset every
+ * managed default to the pack version (enabled state kept) and create the
+ * missing ones. Copies are never touched.
+ */
+export async function recreateDefaultWorkflows(
+  integration: string,
+  teamId?: string | null,
+): Promise<RecreateDefaultWorkflowsResult> {
+  return request<RecreateDefaultWorkflowsResult>(
+    `/integrations/${encodeURIComponent(integration)}/default-workflows/recreate`,
+    { method: "POST", body: JSON.stringify(teamId ? { team_id: teamId } : {}) },
+  );
 }
 
 // ─── Current user ─────────────────────────────────────────────────────────────
@@ -2604,6 +2702,12 @@ export interface GbrainSettings {
   /** How the API key is held; its value never leaves the backend. */
   api_key: SentrySecretKind;
   api_key_ref: string | null;
+  /** How carrier authenticates to gbrain; older backends omit it (= api_key). */
+  auth?: GbrainAuthView;
+  client_secret_ref?: string | null;
+  /** Shared secret of gbrain's signed wake push, as a kind only. */
+  wake_secret?: SentrySecretKind;
+  wake_secret_ref?: string | null;
   kms_available: boolean;
   /** Hosts an http:// URL may use (EGRESS_ALLOWED_INTERNAL_HOSTS); any other needs https. */
   allowed_internal_hosts: string[];
@@ -2623,6 +2727,34 @@ export interface GbrainSettingsUpdate {
   timeout_seconds?: number;
   /** Omitted: keep the stored key. `{value: ""}`: no key. */
   api_key?: SentrySecretInput;
+  /** Omitted: keep the stored auth block. */
+  auth?: GbrainAuthUpdate;
+  /** Omitted: keep. `{value: ""}`: clear (every wake push is then refused). */
+  wake_secret?: SentrySecretInput;
+}
+
+export type GbrainAuthMethod = "client_secret_basic" | "client_secret_post";
+
+/** The auth block as the backend shows it: never the client secret itself. */
+export type GbrainAuthView =
+  | { type: "api_key" }
+  | {
+    type: "client_credentials";
+    token_url: string;
+    client_id: string;
+    scope: string;
+    auth_method: GbrainAuthMethod;
+    client_secret: SentrySecretKind;
+  };
+
+export interface GbrainAuthUpdate {
+  type: "api_key" | "client_credentials";
+  token_url?: string;
+  client_id?: string;
+  scope?: string;
+  auth_method?: GbrainAuthMethod;
+  /** Omitted: keep the stored secret (refused when the token host changed). */
+  client_secret?: SentrySecretInput;
 }
 
 export async function getGbrainSettings(): Promise<GbrainSettings> {

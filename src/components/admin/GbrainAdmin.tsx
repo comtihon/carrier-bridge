@@ -14,6 +14,8 @@ import {
   OverrideActions, SecretFieldEditor, secretDraftDirty, secretInputOf, SourceNote, StatusPill,
   type SecretDraft,
 } from "./IntegrationSettingsParts";
+import { IntegrationDefaultWorkflows } from "./IntegrationDefaultWorkflows";
+import { authDraftDirty, authDraftOf, authProblem, authUpdateOf, GbrainAuthEditor, type GbrainAuthDraft } from "./GbrainAuthEditor";
 
 interface Draft {
   url: string;
@@ -64,7 +66,11 @@ export function gbrainUrlProblem(url: string, allowedInternal: string[]): string
  * brain they can reach; super admins (`canConfigure`) also configure the
  * default brain and each team's own.
  */
-export function GbrainAdmin({ canConfigure = true }: { canConfigure?: boolean }) {
+export function GbrainAdmin({ canConfigure = true, onOpenWorkflow }: {
+  canConfigure?: boolean;
+  /** Open one of the default workflows in the editor. */
+  onOpenWorkflow?: (id: string) => void;
+}) {
   const overview = useBrainsOverview();
   const configure = canConfigure || overview?.can_configure === true;
   return (
@@ -85,9 +91,45 @@ export function GbrainAdmin({ canConfigure = true }: { canConfigure?: boolean })
             />
           </section>
           {!overview?.legacy && <TeamBrains />}
+          {/* Seeded once a brain is connected; only integration admins get here. */}
+          {overview && overview.brains.length > 0 && (
+            <GbrainDefaultWorkflows overview={overview} onOpenWorkflow={onOpenWorkflow} />
+          )}
         </>
       )}
     </div>
+  );
+}
+
+/**
+ * The default workflows of every brain the admin can see: the global brain's
+ * (if configured) and each team brain's. Each brain loads on its own, so one
+ * that answers 409 (not configured) does not hide the others.
+ */
+export function GbrainDefaultWorkflows({ overview, onOpenWorkflow }: {
+  overview: BrainsOverview;
+  onOpenWorkflow?: (id: string) => void;
+}) {
+  const global = overview.brains.some((b) => b.scope === "global");
+  const teams = overview.brains.filter((b) => b.scope === "team" && b.team_id);
+  return (
+    <section className="space-y-4" aria-label="gbrain default workflows" data-testid="gbrain-default-workflows-all">
+      <div className="space-y-1">
+        <h2 className="text-xs font-bold uppercase tracking-wide text-slate-400">Default workflows</h2>
+        <p className="text-[11px] text-slate-400 leading-relaxed">
+          carrier runs gbrain&apos;s scheduled and triggered work as these workflows, one set per brain. They were
+          created switched off when the brain was first connected; switch on the ones you want. Edit them freely, or
+          duplicate one to keep a version that &quot;Recreate&quot; never resets.
+        </p>
+      </div>
+      {global && (
+        <IntegrationDefaultWorkflows integration="gbrain" onOpenWorkflow={onOpenWorkflow} title="Global brain" />
+      )}
+      {teams.map((b) => (
+        <IntegrationDefaultWorkflows key={b.id} integration="gbrain" teamId={b.team_id}
+          onOpenWorkflow={onOpenWorkflow} title={`Team brain: ${b.team_name ?? b.name}`} />
+      ))}
+    </section>
   );
 }
 
@@ -214,6 +256,8 @@ export function GbrainConfigEditor({
   const [loadError, setLoadError] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>({ url: "", toolPrefix: "", writeNamespace: "carrier", timeout: "15" });
   const [apiKey, setApiKey] = useState<SecretDraft>({ mode: "value", text: "" });
+  const [auth, setAuth] = useState<GbrainAuthDraft | null>(null);
+  const [wake, setWake] = useState<SecretDraft>({ mode: "value", text: "" });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -222,6 +266,8 @@ export function GbrainConfigEditor({
     setSettings(s);
     setDraft(draftOf(s));
     setApiKey(emptySecretDraft(s.api_key, s.kms_available));
+    setAuth(authDraftOf(s));
+    setWake(emptySecretDraft(s.wake_secret ?? null, s.kms_available));
   }, []);
 
   useEffect(() => {
@@ -241,13 +287,17 @@ export function GbrainConfigEditor({
   const base = draftOf(settings);
   const dirty = draft.url !== base.url || draft.toolPrefix !== base.toolPrefix
     || draft.writeNamespace !== base.writeNamespace || draft.timeout !== base.timeout
-    || secretDraftDirty(apiKey);
+    || secretDraftDirty(apiKey)
+    || (auth !== null && authDraftDirty(settings, auth)) || secretDraftDirty(wake);
   const urlProblem = gbrainUrlProblem(draft.url, settings.allowed_internal_hosts);
   const hostChanged = settings.source === "ui" && hostOf(draft.url) !== hostOf(settings.url);
-  const keyMissing = needsReentry(settings.source, settings.api_key, apiKey);
+  const usesClient = auth?.type === "client_credentials";
+  // With client credentials the static key is optional (kept for brains not switched over).
+  const keyMissing = !usesClient && needsReentry(settings.source, settings.api_key, apiKey);
+  const authBlocked = auth !== null && authDraftDirty(settings, auth) ? authProblem(settings, auth) : null;
   const timeout = Number(draft.timeout);
   const timeoutOk = Number.isFinite(timeout) && timeout >= 1 && timeout <= 120;
-  const canSave = !!draft.url.trim() && !urlProblem && !keyMissing && timeoutOk;
+  const canSave = !!draft.url.trim() && !urlProblem && !keyMissing && timeoutOk && !authBlocked;
   const inherits = isTeamSettings(settings) && settings.inherits_global;
 
   async function save() {
@@ -263,6 +313,10 @@ export function GbrainConfigEditor({
       };
       const key = secretInputOf(apiKey);
       if (key) update.api_key = key;
+      const authUpdate = auth && settings ? authUpdateOf(settings, auth) : undefined;
+      if (authUpdate) update.auth = authUpdate;
+      const wakeSecret = secretInputOf(wake);
+      if (wakeSecret) update.wake_secret = wakeSecret;
       adopt(await saveSettings(update));
       await refreshBrainHealth();
       setNotice("Saved — in effect now.");
@@ -373,6 +427,11 @@ export function GbrainConfigEditor({
           </Field>
         </div>
       </section>
+
+      {auth && (
+        <GbrainAuthEditor settings={settings} draft={auth} onChange={setAuth} wake={wake} onWakeChange={setWake}
+          testPrefix={testPrefix} />
+      )}
 
       {!hideDeploymentOnly && (
         <section className="text-[10px] text-slate-500 space-y-0.5" data-testid="gbrain-deployment-only">

@@ -4,7 +4,7 @@
  * revert, and the brain icon refreshed after a change.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 
 vi.mock("@/lib/oidc", () => ({ getAccessToken: vi.fn(async () => undefined) }));
 vi.mock("@/lib/api", async () => {
@@ -212,5 +212,71 @@ describe("brain icon", () => {
     const icon = await screen.findByTestId("brain-health");
     fireEvent.click(icon);
     expect(open).toHaveBeenCalled();
+  });
+});
+
+describe("gbrain executor authentication", () => {
+  const uiSettings = (over: Partial<GbrainSettings> = {}) => settings({
+    configured: true, source: "ui", url: "https://brain.example.com/mcp", api_key: "encrypted", status: "ok", ...over,
+  });
+
+  it("switches to client credentials, sending the secret but never prefilling it", async () => {
+    vi.mocked(api.getGbrainSettings).mockResolvedValue(uiSettings());
+    vi.mocked(api.saveGbrainSettings).mockResolvedValue(uiSettings({
+      auth: {
+        type: "client_credentials", token_url: "https://brain.example.com/oauth/token", client_id: "carrier",
+        scope: "read executor", auth_method: "client_secret_basic", client_secret: "encrypted",
+      },
+    }));
+    render(<GbrainAdmin />);
+    const ed = within(await screen.findByTestId("gbrain-editor"));
+    fireEvent.change(ed.getByLabelText("Authentication method"), { target: { value: "client_credentials" } });
+    const save = ed.getByRole("button", { name: /^Save$/ });
+    expect(save).toBeDisabled();
+    expect(ed.getByTestId("gbrain-auth-problem")).toHaveTextContent(/token endpoint/);
+    fireEvent.change(ed.getByLabelText("Token endpoint"), { target: { value: "https://brain.example.com/oauth/token" } });
+    fireEvent.change(ed.getByLabelText("Client id"), { target: { value: "carrier" } });
+    fireEvent.change(ed.getByLabelText("Scope"), { target: { value: "read executor" } });
+    expect(ed.getByTestId("gbrain-auth-problem")).toHaveTextContent(/client secret/);
+    fireEvent.change(ed.getByLabelText("Client secret"), { target: { value: "s3cret" } });
+    fireEvent.change(ed.getByLabelText("Wake secret"), { target: { value: "wake-s3cret" } });
+    expect(save).not.toBeDisabled();
+    fireEvent.click(save);
+    await waitFor(() => expect(api.saveGbrainSettings).toHaveBeenCalled());
+    const sent = vi.mocked(api.saveGbrainSettings).mock.calls[0][0];
+    expect(sent.auth).toEqual({
+      type: "client_credentials", token_url: "https://brain.example.com/oauth/token", client_id: "carrier",
+      scope: "read executor", auth_method: "client_secret_basic", client_secret: { value: "s3cret" },
+    });
+    expect(sent.wake_secret).toEqual({ value: "wake-s3cret" });
+    // After the save the secrets are shown only as how they are held.
+    await waitFor(() => expect(ed.getByLabelText("Client secret")).toHaveValue(""));
+    expect(ed.getByTestId("gbrain-client_secret-kind")).toHaveTextContent(/KMS-encrypted/);
+  });
+
+  it("keeps a stored client secret when only the scope changes", async () => {
+    const cc = uiSettings({
+      auth: {
+        type: "client_credentials", token_url: "https://brain.example.com/oauth/token", client_id: "carrier",
+        scope: "read", auth_method: "client_secret_post", client_secret: "encrypted",
+      },
+      wake_secret: "secret_ref", wake_secret_ref: "gbrain-wake",
+    });
+    vi.mocked(api.getGbrainSettings).mockResolvedValue(cc);
+    vi.mocked(api.saveGbrainSettings).mockResolvedValue(cc);
+    render(<GbrainAdmin />);
+    const ed = within(await screen.findByTestId("gbrain-editor"));
+    expect(ed.getByLabelText("Token endpoint")).toHaveValue("https://brain.example.com/oauth/token");
+    expect(ed.getByLabelText("Client secret")).toHaveValue("");
+    expect(ed.getByTestId("gbrain-wake_secret-kind")).toHaveTextContent("gbrain-wake");
+    fireEvent.change(ed.getByLabelText("Scope"), { target: { value: "read executor" } });
+    fireEvent.click(ed.getByRole("button", { name: /^Save$/ }));
+    await waitFor(() => expect(api.saveGbrainSettings).toHaveBeenCalled());
+    const sent = vi.mocked(api.saveGbrainSettings).mock.calls[0][0];
+    expect(sent.auth).toEqual({
+      type: "client_credentials", token_url: "https://brain.example.com/oauth/token", client_id: "carrier",
+      scope: "read executor", auth_method: "client_secret_post",
+    });
+    expect(sent.wake_secret).toBeUndefined();
   });
 });
