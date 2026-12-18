@@ -12,6 +12,7 @@ import { agentDisplayName, formatClock } from "@/lib/runners";
 import { countsText, platformLabel } from "@/lib/agentUsage";
 import { PanelOrSection } from "./dock";
 import { VisibilityBadge, VisibilityControl, canEdit, useCurrentUser, useTeams } from "../Visibility";
+import { SourceBadge, SourceNotice } from "../SourceBadge";
 
 /**
  * Runtime pools: sets of runner agents that pool agents (`default_runtime:
@@ -127,11 +128,13 @@ function PoolCard({ pool, me, now, ownAgents, act }: {
   ownAgents: AgentDefinition[];
   act: (change: () => Promise<unknown>) => Promise<void>;
 }) {
-  const editable = canEdit(pool);
+  // A repository's pool (and its members) is read-only in every mode: its file says what it holds.
+  const managed = !!pool.source;
+  const editable = canEdit(pool) && !managed;
   const [joinId, setJoinId] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const memberIds = new Set(pool.members.map((m) => m.agent_id));
-  const joinable = ownAgents.filter((a) => !memberIds.has(a.id));
+  const joinable = managed ? [] : ownAgents.filter((a) => !memberIds.has(a.id));
   const ownIds = new Set(ownAgents.map((a) => a.id));
   const teamAdmin = me?.team?.role === "admin" && pool.visibility === "team" && pool.team_id === me.team.id;
 
@@ -147,12 +150,14 @@ function PoolCard({ pool, me, now, ownAgents, act }: {
           {pool.online_count}/{pool.member_count} online
         </span>
         <VisibilityBadge resource={pool} />
+        <SourceBadge source={pool.source} />
         {editable && (
           <button onClick={() => setConfirmDelete(true)} title="Delete pool"
             className="p-0.5 rounded hover:bg-slate-700 text-slate-500 hover:text-red-400"><Trash2 className="w-3 h-3" /></button>
         )}
       </div>
       {pool.description && <p className="text-[10px] text-slate-500">{pool.description}</p>}
+      <SourceNotice source={pool.source} duplicable={false} className="!text-[10px] !px-2 !py-1" />
       {(Object.keys(pool.platforms ?? {}).length > 0 || Object.keys(pool.agents ?? {}).length > 0) && (
         <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-slate-400" data-testid="pool-summary">
           {Object.keys(pool.platforms ?? {}).length > 0 && (
@@ -178,7 +183,7 @@ function PoolCard({ pool, me, now, ownAgents, act }: {
       <ul className="space-y-1">
         {pool.members.length === 0 && <li className="text-[10px] text-slate-600 italic">No members yet</li>}
         {pool.members.map((m) => {
-          const removable = ownIds.has(m.agent_id) || editable || teamAdmin;
+          const removable = !managed && (ownIds.has(m.agent_id) || editable || teamAdmin);
           return (
             <li key={m.agent_id} className="space-y-0.5" data-testid={`member-${m.agent_id}`}>
               <div className="flex items-center gap-1.5 text-[11px] text-slate-300 min-w-0">

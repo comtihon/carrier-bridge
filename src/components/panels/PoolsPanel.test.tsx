@@ -96,3 +96,19 @@ describe("PoolsPanel", () => {
       expect.objectContaining({ id: "eng", name: "Engineering", visibility: "team" })));
   });
 });
+
+describe("PoolsPanel with a pool from a definition repository", () => {
+  it("shows the repository and offers no changes", async () => {
+    vi.mocked(listRuntimePools).mockResolvedValue([{
+      ...pool, can_edit: true,
+      source: { repo_id: "market", repo_name: "Market", path: "pools/eng.yaml", commit: "abcdef0123", mode: "read_write" },
+    }]);
+    render(<PoolsPanel onClose={() => {}} />);
+    const card = await screen.findByTestId("pool-eng");
+    expect(within(card).getByTestId("source-badge")).toHaveTextContent("Market");
+    expect(within(card).getByTestId("source-notice")).toHaveTextContent("Managed by repository Market (read-only).");
+    expect(within(card).queryByTitle("Delete pool")).toBeNull();
+    expect(within(card).queryByRole("button", { name: /Remove .* from eng/ })).toBeNull();
+    expect(within(card).queryByLabelText("Add my agent to eng")).toBeNull();
+  });
+});

@@ -56,6 +56,8 @@ import { EventModal, EventNameConflictDialog, parseEventSchema } from "./EventMo
 import { CodeEditor } from "./CodeEditor";
 import { ResourceEditorFrame, type EditorSurface } from "./ResourceEditorFrame";
 import { ResourceGrants } from "./ResourceGrants";
+import { SourceNotice } from "./SourceBadge";
+import { sourceSaveErrorMessage } from "@/lib/definitionRepos";
 import {
   AccessSection, VisibilityBadge, canEdit, grantedAccess, scopeConflict, useCurrentUser, useUsageScope, useVisibilityDraft,
   visibilitySuffix, type UsageScope,
@@ -3842,7 +3844,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
-    if (access.missingTeam) {
+    if (!agent?.source && access.missingTeam) {
       setError("Choose the team this belongs to.");
       return;
     }
@@ -3896,7 +3898,8 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
         brain_access: brainAccess,
         max_concurrency: maxConcurrency === "" ? null : maxConcurrency,
         addons,
-        ...access.payload,
+        // A repository's agent gets the repository's visibility: none is sent.
+        ...(agent?.source ? {} : access.payload),
       };
       // The machine's setting first: if the caller may not change it, nothing is saved.
       if (onRunner && runner && autoUpdate !== autoUpdateOf(runner)) {
@@ -3906,7 +3909,8 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
         ? await updateAgent(agent.id, payload)
         : await createAgent({ id: id.trim(), ...payload }));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save agent");
+      // A read-write repository's agent is committed first: say why git refused.
+      setError(sourceSaveErrorMessage(err, agent?.source, "Failed to save agent"));
     } finally {
       setSaving(false);
     }
@@ -3925,6 +3929,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
       readOnly={readOnly}
       access={
         <>
+          {isEdit && <SourceNotice source={agent.source} />}
           <AccessSection resource={agent} isNew={!isEdit} draft={access} kind="agent" />
           {isEdit && <ResourceGrants kind="agent" resource={agent} />}
         </>

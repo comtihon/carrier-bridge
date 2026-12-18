@@ -40,7 +40,9 @@ import { newDynamicWorkflow } from "./dynamic/dynamicWorkflow";
 import { SubmitWorkflowModal } from "./SubmitWorkflowModal";
 import { ChatPanel } from "./ChatPanel";
 import { ScriptEditor, type ScriptDraft } from "./ScriptEditor";
-import { AccessSection, IntegrationAccessNote, TeamTag, UsageScopeProvider, VisibilityBadge, useCurrentUser, useVisibilityDraft } from "./Visibility";
+import { AccessSection, IntegrationAccessNote, TeamTag, UsageScopeProvider, VisibilityBadge, canEdit, useCurrentUser, useVisibilityDraft } from "./Visibility";
+import { SourceBadge } from "./SourceBadge";
+import { sourceSaveErrorMessage } from "@/lib/definitionRepos";
 import { ResourceGrants } from "./ResourceGrants";
 import { TeamsPanel } from "./panels/TeamsPanel";
 import { AdminView, type AdminTab } from "./admin/AdminView";
@@ -112,7 +114,7 @@ function ownershipOf(r: Ownership & Sharing): Ownership & Sharing {
   return {
     visibility: r.visibility, owner_id: r.owner_id, owner_name: r.owner_name,
     team_id: r.team_id, team_name: r.team_name, can_edit: r.can_edit,
-    can_share: r.can_share, granted_access: r.granted_access,
+    can_share: r.can_share, granted_access: r.granted_access, source: r.source,
   };
 }
 
@@ -559,7 +561,7 @@ export function Dashboard() {
         // is the source of truth, the file backend can stamp readonly=true
         // on everything in some configurations. Someone else's workflow is
         // read-only too: the backend would refuse the save.
-        readonly: (listItem?.readonly ?? full.readonly) || full.can_edit === false,
+        readonly: (listItem?.readonly ?? full.readonly) || !canEdit(full),
         steps: full.steps as Array<Record<string, unknown>>,
         ui: full.ui,
         use_meta_llm: full.use_meta_llm,
@@ -574,7 +576,7 @@ export function Dashboard() {
           id: listItem.id,
           name: listItem.name,
           description: listItem.description,
-          readonly: listItem.readonly || listItem.can_edit === false,
+          readonly: listItem.readonly || !canEdit(listItem),
           steps: listItem.steps as unknown as Array<Record<string, unknown>>,
         }));
         setWfOwnership(ownershipOf(listItem));
@@ -613,10 +615,12 @@ export function Dashboard() {
 
   // ── Save (create or update) ───────────────────────────────────────────────
   const handleSaveWorkflow = useCallback(async (updated: EditableWorkflowDefinition) => {
-    // An integration's workflow is seen by that integration's admins only:
-    // its visibility is not the user's to change, so none is sent.
-    const accessPayload = wfIntegration?.integration ? {} : wfAccess.payload;
-    if (!wfIntegration?.integration && wfAccess.missingTeam) {
+    // An integration's workflow is seen by that integration's admins only, and
+    // a repository's workflow gets the repository's visibility: neither is the
+    // user's to change, so none is sent.
+    const fixedScope = !!wfIntegration?.integration || (!updated.isNew && !!wfOwnership?.source);
+    const accessPayload = fixedScope ? {} : wfAccess.payload;
+    if (!fixedScope && wfAccess.missingTeam) {
       setSaveError("Choose the team this workflow belongs to.");
       return;
     }
@@ -659,11 +663,12 @@ export function Dashboard() {
         setEditingWorkflow({ ...updated, isNew: false });
       }
     } catch (err) {
-      setSaveError(err instanceof Error ? err.message : "Save failed");
+      // A read-write repository's workflow is committed first: say why git refused.
+      setSaveError(sourceSaveErrorMessage(err, updated.isNew ? null : wfOwnership?.source, "Save failed"));
     } finally {
       setSaving(false);
     }
-  }, [loadWorkflowList, wfAccess.payload, wfAccess.missingTeam, wfIntegration]);
+  }, [loadWorkflowList, wfAccess.payload, wfAccess.missingTeam, wfIntegration, wfOwnership]);
 
   // ── Enable / disable workflow ─────────────────────────────────────────────
   // The card flips immediately and rolls back if the PUT fails, matching how the
@@ -1021,6 +1026,7 @@ export function Dashboard() {
             <WorkflowIntegrationBar
               workflow={{ id: editingWorkflow.id, name: editingWorkflow.name, ...wfIntegration }}
               notice={editorNotice}
+              source={wfOwnership?.source}
               onDuplicate={() => setDuplicating({ id: editingWorkflow.id, name: editingWorkflow.name, ...wfIntegration })}
             />
           )}
@@ -1196,7 +1202,7 @@ export function WorkflowDefinitionCard({ workflow, selected, loading, hidden, di
 }) {
   const [confirming, setConfirming] = useState(false);
   // Someone else's workflow behaves like a read-only one: no edit, no delete.
-  const locked = !!workflow.readonly || workflow.can_edit === false;
+  const locked = !!workflow.readonly || !canEdit(workflow);
   const system = systemWorkflowLabel(workflow);
 
   return (
@@ -1236,6 +1242,7 @@ export function WorkflowDefinitionCard({ workflow, selected, loading, hidden, di
                   stores, so no visibility badge: the integration badge says it. */}
               {!system && <VisibilityBadge resource={workflow} />}
               <IntegrationWorkflowBadge workflow={workflow} />
+              <SourceBadge source={workflow.source} />
             </div>
             {workflow.description && (
               <p className="text-[10px] text-slate-500 line-clamp-2 mt-0.5 leading-relaxed">
