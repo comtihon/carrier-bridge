@@ -7,6 +7,7 @@ import {
   getCurrentUser, isSuperAdmin, listTeams,
   type CurrentUser, type DataSourceSharing, type GrantAccess, type Ownership, type Team, type Visibility,
 } from "@/lib/api";
+import { isSourceReadOnly } from "@/lib/definitionRepos";
 
 /**
  * Per-user visibility of agents, datasources, library scripts and workflows.
@@ -40,9 +41,12 @@ export function useCurrentUser(): CurrentUser | null {
   return me;
 }
 
-/** Whether the caller may change a resource. Missing verdict = legacy = yes. */
+/**
+ * Whether the caller may change a resource. Missing verdict = legacy = yes.
+ * An item of a read-only definition repository is never editable in carrier.
+ */
 export function canEdit(resource: Ownership | null | undefined): boolean {
-  return resource?.can_edit !== false;
+  return resource?.can_edit !== false && !isSourceReadOnly(resource?.source);
 }
 
 /**
@@ -214,8 +218,10 @@ export function AccessSection({
 }) {
   if (!draft.supported) return null;
   const editable = isNew || canEdit(resource);
+  // An item from a definition repository gets the repository's visibility.
+  const fromRepo = !isNew && !!resource?.source;
   // A read_write grantee may edit the content, never who can see it.
-  const scopeEditable = editable && (isNew || resource?.can_share !== false || !resource?.granted_access);
+  const scopeEditable = editable && !fromRepo && (isNew || resource?.can_share !== false || !resource?.granted_access);
   const owner = !isNew && resource ? ownerLabel(resource, draft.me) : null;
   const ownTeam = draft.me?.team ?? null;
   // A super admin picks the team; anyone else's Team is their own team (or,
@@ -256,7 +262,7 @@ export function AccessSection({
         </div>
       )}
       <p className="text-[10px] text-slate-500">{visibilityNote(draft.visibility, kind, teamName)}</p>
-      {!editable && (
+      {!editable && !fromRepo && (
         <p className="text-[11px] text-amber-300/90 bg-amber-950/30 border border-amber-800/60 rounded-lg px-3 py-2">
           Read-only: this {kind} belongs to {owner ?? "someone else"}. You can use it, but only its owner or an admin can change it.
         </p>

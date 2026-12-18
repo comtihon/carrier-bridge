@@ -8,6 +8,8 @@ import { builtinLast, isBuiltinAgent, roleAgents } from "@/lib/agentUsage";
 import { PanelShell } from "./dock";
 import { PrivateBadge, canEdit } from "../Visibility";
 import { accessLabel } from "../ResourceGrants";
+import { SourceBadge } from "../SourceBadge";
+import { sourceSaveErrorMessage } from "@/lib/definitionRepos";
 
 /**
  * Pre-configured agents: view, edit, add.
@@ -56,7 +58,8 @@ export function AgentsPanel({
       await deleteAgent(agent.id);
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Delete failed");
+      // Deleting a read-write repository's agent removes its file in git first.
+      setError(sourceSaveErrorMessage(err, agent.source, "Delete failed"));
     }
   }, [load]);
 
@@ -109,6 +112,7 @@ export function AgentsPanel({
                         built-in
                       </span>
                     ) : <PrivateBadge resource={a} />}
+                    <SourceBadge source={a.source} />
                     {a.granted_access && (
                       <span
                         title={`Shared with you — ${accessLabel("agent", a.granted_access).toLowerCase()}`}

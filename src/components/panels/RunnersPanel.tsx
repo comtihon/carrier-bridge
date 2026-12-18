@@ -10,6 +10,7 @@ import {
 import { agentDisplayName, autoUpdateOf, formatAgo, formatClock, proxyUpdateText } from "@/lib/runners";
 import { PanelOrSection } from "./dock";
 import { VisibilityBadge, VisibilityControl, canEdit, useCurrentUser, useTeams } from "../Visibility";
+import { SourceBadge, SourceNotice } from "../SourceBadge";
 
 /**
  * Runners: the caller's machines (and ones shared with them) connected through
@@ -127,6 +128,9 @@ function RunnerCard({ runner, me, now, act, onOpenAgent, onAgentAdded }: {
   onAgentAdded?: () => void;
 }) {
   const editable = canEdit(runner);
+  // A runner from a definition repository takes its name, visibility, labels
+  // and agent limits from its file; only the proxy update stays adjustable here.
+  const settable = editable && !runner.source;
   const [editing, setEditing] = useState(false);
   const [confirmRevoke, setConfirmRevoke] = useState(false);
   const owner = runner.owner_id && me?.sub === runner.owner_id ? "You" : (runner.owner_name || runner.owner_id);
@@ -149,7 +153,8 @@ function RunnerCard({ runner, me, now, act, onOpenAgent, onAgentAdded }: {
         />
         <p className="flex-1 text-xs font-semibold text-slate-200 truncate" title={runner.hostname}>{runner.name}</p>
         <VisibilityBadge resource={runner} />
-        {editable && (
+        <SourceBadge source={runner.source} />
+        {settable && (
           <>
             <button onClick={() => setEditing((v) => !v)} title="Rename / visibility"
               className="p-0.5 rounded hover:bg-slate-700 text-slate-500 hover:text-slate-200"><Pencil className="w-3 h-3" /></button>
@@ -166,6 +171,7 @@ function RunnerCard({ runner, me, now, act, onOpenAgent, onAgentAdded }: {
       </p>
       <ProxyUpdateLine runner={runner} editable={editable} act={act} />
       {owner && <p className="text-[10px] text-slate-500">Owned by <span className="text-slate-300">{owner}</span></p>}
+      <SourceNotice source={runner.source} duplicable={false} className="!text-[10px] !px-2 !py-1" />
 
       {confirmRevoke && (
         <div className="text-[10px] text-slate-400 bg-red-950/20 border border-red-900/60 rounded px-2 py-1.5 space-y-1.5">
@@ -202,7 +208,7 @@ function RunnerCard({ runner, me, now, act, onOpenAgent, onAgentAdded }: {
                   {agentDisplayName(agent)}
                   {!onMachine && <span className="text-slate-500"> (not on this machine)</span>}
                 </span>
-                {editable ? (
+                {settable ? (
                   <button onClick={() => setCapEditing((a) => (a === agent ? null : agent))}
                     aria-label={`Concurrency cap for ${agent}`}
                     title={cap != null ? `At most ${cap} run(s) of ${agentDisplayName(agent)} at once — click to change` : "No concurrency cap — click to set one"}
@@ -226,7 +232,7 @@ function RunnerCard({ runner, me, now, act, onOpenAgent, onAgentAdded }: {
                   </button>
                 ) : null}
               </div>
-              {editable && capEditing === agent && (
+              {settable && capEditing === agent && (
                 <CapEditor agent={agent} value={cap}
                   onCancel={() => setCapEditing(null)}
                   onSave={(next) => act(() => updateRunner(runner.id, { agent_concurrency: { [agent]: next } }))

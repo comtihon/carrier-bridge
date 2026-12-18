@@ -10,7 +10,8 @@ import React, { useEffect, useId, useRef, useState } from "react";
 import { Copy, Loader2, PlugZap, X } from "lucide-react";
 import { clsx } from "clsx";
 import { duplicateWorkflow } from "@/lib/api";
-import type { ApiWorkflowDefinition, IntegrationWorkflowFields } from "@/lib/types";
+import type { ApiWorkflowDefinition, IntegrationWorkflowFields, ItemSource } from "@/lib/types";
+import { SourceBadge, SourceNotice } from "./SourceBadge";
 import { copyNameOf, integrationBadgeLabel, integrationLabel, integrationOf, isManagedDefault } from "@/lib/integrationWorkflows";
 import { dsFieldCls } from "./fieldStyles";
 
@@ -140,11 +141,13 @@ export function DuplicateWorkflowDialog({ workflow, onClose, onDuplicated }: {
  * The strip above an open workflow: its integration badge, what "managed"
  * means for edits, and the Duplicate action.
  */
-export function WorkflowIntegrationBar({ workflow, onDuplicate, notice }: {
+export function WorkflowIntegrationBar({ workflow, onDuplicate, notice, source }: {
   workflow: { id: string; name: string } & IntegrationWorkflowFields;
   onDuplicate: () => void;
   /** E.g. "Copy created — it starts disabled." after a duplicate. */
   notice?: string | null;
+  /** The definition repository the workflow comes from, if any. */
+  source?: ItemSource | null;
 }) {
   const managed = isManagedDefault(workflow);
   const integration = integrationOf(workflow);
@@ -152,6 +155,8 @@ export function WorkflowIntegrationBar({ workflow, onDuplicate, notice }: {
     <div className="flex items-center gap-2 px-4 py-1.5 border-b border-slate-800 bg-slate-900/40 shrink-0 text-[11px]"
       data-testid="workflow-integration-bar">
       <IntegrationWorkflowBadge workflow={workflow} />
+      <SourceBadge source={source} />
+      {source && <SourceNotice source={source} className="!py-0.5 !px-2 min-w-0" />}
       {managed && integration && (
         <span className="text-slate-400 truncate">
           Managed by the {integrationLabel(integration)} integration: &quot;Recreate default workflows&quot; resets your
