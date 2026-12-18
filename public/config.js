@@ -7,4 +7,8 @@ window.runtimeConfig = {
   NEXT_PUBLIC_ZITADEL_CLIENT_ID: "",
   NEXT_PUBLIC_OIDC_SCOPE: "openid profile email",
   NEXT_PUBLIC_SHOW_RAW_JSON: false,
+  // Browser error reporting; empty DSN = off (see README, "Error reporting").
+  NEXT_PUBLIC_SENTRY_DSN: "",
+  NEXT_PUBLIC_SENTRY_ENVIRONMENT: "",
+  NEXT_PUBLIC_SENTRY_TRACES_SAMPLE_RATE: 0,
 };

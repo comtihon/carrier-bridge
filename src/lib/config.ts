@@ -10,6 +10,9 @@ declare global {
       NEXT_PUBLIC_GOOGLE_PICKER_CLIENT_ID?: string;
       NEXT_PUBLIC_GOOGLE_PICKER_API_KEY?: string;
       NEXT_PUBLIC_SHEETS_COMPUTE_WRITES_ENABLED?: string | boolean;
+      NEXT_PUBLIC_SENTRY_DSN?: string;
+      NEXT_PUBLIC_SENTRY_ENVIRONMENT?: string;
+      NEXT_PUBLIC_SENTRY_TRACES_SAMPLE_RATE?: number | string;
     };
   }
 }
@@ -68,3 +71,31 @@ export const SHEETS_COMPUTE_WRITES_ENABLED =
 
 export const GOOGLE_PICKER_CLIENT_ID = runtimeOrEnv("NEXT_PUBLIC_GOOGLE_PICKER_CLIENT_ID", process.env.NEXT_PUBLIC_GOOGLE_PICKER_CLIENT_ID, "");
 export const GOOGLE_PICKER_API_KEY = runtimeOrEnv("NEXT_PUBLIC_GOOGLE_PICKER_API_KEY", process.env.NEXT_PUBLIC_GOOGLE_PICKER_API_KEY, "");
+
+/** Version of this build (package.json), injected by next.config.js. */
+export const BRIDGE_VERSION = process.env.NEXT_PUBLIC_BRIDGE_VERSION ?? "0.0.0-dev";
+
+export interface SentryRuntimeConfig {
+  dsn: string;
+  environment?: string;
+  tracesSampleRate: number;
+}
+
+/**
+ * Sentry error reporting, read from the runtime config (`config.js`) so one
+ * release tarball can report to a different project per deployment, or not at
+ * all. No DSN means off: the SDK is then not even downloaded.
+ *
+ * Takes the config object as a parameter (default: `window.runtimeConfig`) so
+ * it is testable without reloading the module.
+ */
+export function sentryConfig(
+  rc: Window["runtimeConfig"] = typeof window !== "undefined" ? window.runtimeConfig : undefined,
+): SentryRuntimeConfig | null {
+  const dsn = String(rc?.NEXT_PUBLIC_SENTRY_DSN ?? "").trim();
+  if (!dsn) return null;
+  const environment = String(rc?.NEXT_PUBLIC_SENTRY_ENVIRONMENT ?? "").trim() || undefined;
+  const rate = Number(rc?.NEXT_PUBLIC_SENTRY_TRACES_SAMPLE_RATE ?? 0);
+  const tracesSampleRate = Number.isFinite(rate) ? Math.min(Math.max(rate, 0), 1) : 0;
+  return { dsn, environment, tracesSampleRate };
+}
