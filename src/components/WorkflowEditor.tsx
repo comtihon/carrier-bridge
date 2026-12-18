@@ -4526,6 +4526,27 @@ export function DatasourceModal({ datasource, onSave, onClose, surface = "modal"
   const [headerName, setHeaderName]   = useState(initialAuth?.type === "header" ? initialAuth.header_name : "");
   const [headerValue, setHeaderValue] = useState("");
 
+  // Query-string auth (`?key=<secret>`). The secret normally comes from a
+  // Secret Manager reference or a backend config key — names the backend
+  // returns as stored, so an edit starts on what is saved, and an untouched
+  // block is left out of the update (the backend keeps it, binding included).
+  const initialQuery = initialAuth?.type === "query" ? initialAuth : null;
+  const initialQuerySource: "secret_ref" | "config" | "manual" =
+    initialQuery?.secret_ref ? "secret_ref" : initialQuery?.from_config ? "config" : isEdit && initialQuery ? "manual" : "secret_ref";
+  const [queryParamName, setQueryParamName] = useState(initialQuery?.param_name ?? "key");
+  const [querySource, setQuerySource] = useState<"secret_ref" | "config" | "manual">(initialQuerySource);
+  const [querySecretRef, setQuerySecretRef] = useState(initialQuery?.secret_ref ?? "");
+  const [queryConfigKey, setQueryConfigKey] = useState(initialQuery?.from_config ?? "");
+  const [queryValue, setQueryValue] = useState("");
+  /** True when nothing about a stored query auth block was changed. */
+  const queryUntouched =
+    !!initialQuery &&
+    queryParamName.trim() === initialQuery.param_name &&
+    querySource === initialQuerySource &&
+    querySecretRef.trim() === (initialQuery.secret_ref ?? "") &&
+    queryConfigKey === (initialQuery.from_config ?? "") &&
+    !queryValue.trim();
+
   // Bearer tokens may come from a backend config key instead of being pasted:
   // the UI only ever sees the key name, the backend resolves it to the value on
   // save. Stored definitions never say which key was used, so edit mode starts
@@ -4596,6 +4617,23 @@ export function DatasourceModal({ datasource, onSave, onClose, surface = "modal"
     if (authType === "header") {
       const v = keep(headerValue.trim());
       return headerName.trim() && v ? { type: "header", header_name: headerName.trim(), value: v } : null;
+    }
+    if (authType === "query") {
+      // The probe never sends a query-string secret, so there is nothing to check.
+      if (mode === "probe") return null;
+      const paramName = queryParamName.trim();
+      if (!paramName) return null;
+      // Unchanged stored block: the placeholder makes the backend keep it as is.
+      if (isEdit && queryUntouched) return { type: "query", param_name: paramName, value: DATASOURCE_SECRET_REDACTED };
+      if (querySource === "secret_ref") {
+        const ref = querySecretRef.trim();
+        return ref ? { type: "query", param_name: paramName, secret_ref: ref } : null;
+      }
+      if (querySource === "config") {
+        return queryConfigKey ? { type: "query", param_name: paramName, from_config: queryConfigKey } : null;
+      }
+      const v = keep(queryValue.trim());
+      return v ? { type: "query", param_name: paramName, value: v } : null;
     }
     // No secret to collect — the backend mints the token per request. Send the
     // name only when one is picked, so the backend's default keeps applying.
@@ -5001,7 +5039,8 @@ export function DatasourceModal({ datasource, onSave, onClose, surface = "modal"
         !usesConfigToken &&
         !token.trim() && !password && !headerValue.trim() &&
         (authType !== "basic" || username.trim() === (initialAuth?.type === "basic" ? initialAuth.username : "")) &&
-        (authType !== "header" || headerName.trim() === (initialAuth?.type === "header" ? initialAuth.header_name : ""));
+        (authType !== "header" || headerName.trim() === (initialAuth?.type === "header" ? initialAuth.header_name : "")) &&
+        (authType !== "query" || queryUntouched);
 
       let operations = ops.filter((d) => d.name.trim()).map((d) => draftToOp(d, opKind));
       if (isGoogleSheets) {
@@ -5135,6 +5174,7 @@ export function DatasourceModal({ datasource, onSave, onClose, surface = "modal"
           <option value="bearer">Bearer token</option>
           <option value="basic">Basic (username / password)</option>
           <option value="header">Custom header</option>
+          <option value="query">Query parameter (e.g. ?key=)</option>
           <option value="service_identity" disabled={identitiesLoaded && !serviceIdentityAvailable}>
             Service identity (backend&apos;s own credentials)
             {identitiesLoaded && !serviceIdentityAvailable ? " — none configured" : ""}
@@ -5293,6 +5333,69 @@ export function DatasourceModal({ datasource, onSave, onClose, surface = "modal"
                 placeholder={isEdit && initialAuthType === "header" ? "unchanged (********)" : "secret value"}
               />
             </div>
+          </div>
+        )}
+        {authType === "query" && (
+          <div className="pt-1 space-y-1.5">
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1">
+                <label htmlFor="ds-query-param" className="text-[10px] text-slate-500">Parameter name</label>
+                <input id="ds-query-param" value={queryParamName} onChange={(e) => setQueryParamName(e.target.value)} placeholder="key" className={dsFieldMonoCls} />
+              </div>
+              <div className="space-y-1">
+                <label className="text-[10px] text-slate-500">Secret from</label>
+                <div className="flex rounded-md overflow-hidden border border-slate-700 w-fit">
+                  {([
+                    ["secret_ref", "Secret Manager"],
+                    ["config", "Backend config"],
+                    ["manual", "Paste value"],
+                  ] as const).map(([value, label]) => (
+                    <button key={value} type="button" onClick={() => setQuerySource(value)}
+                      disabled={value === "config" && configKeys.length === 0}
+                      className={clsx("px-2 py-0.5 text-[10px] transition-colors disabled:opacity-40",
+                        querySource === value ? "bg-sky-600 text-white" : "bg-slate-800 text-slate-400 hover:text-slate-200")}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </div>
+            {querySource === "secret_ref" && (
+              <>
+                <input
+                  aria-label="Secret Manager reference"
+                  value={querySecretRef} onChange={(e) => setQuerySecretRef(e.target.value)}
+                  placeholder="secret-name[#property][@version]" className={dsFieldMonoCls}
+                />
+                <p className="text-[10px] text-slate-500">
+                  Read by the backend per request. The reference must be bound to this base URL&apos;s
+                  host in SECRET_HOST_BINDINGS.
+                </p>
+              </>
+            )}
+            {querySource === "config" && (
+              <select
+                aria-label="Backend config key"
+                value={queryConfigKey}
+                onChange={(e) => setQueryConfigKey(e.target.value)}
+                className={clsx(dsFieldMonoCls, !queryConfigKey && "text-slate-500")}
+              >
+                <option value="">
+                  {configKeysLoaded ? (configKeys.length ? "select a credential…" : "no credentials configured") : "loading…"}
+                </option>
+                {configKeys.map((k) => <option key={k} value={k}>{k}</option>)}
+              </select>
+            )}
+            {querySource === "manual" && (
+              <SecretInput
+                value={queryValue} onChange={setQueryValue}
+                placeholder={isEdit && initialAuthType === "query" ? "unchanged (********)" : "secret value"}
+              />
+            )}
+            <p className="text-[10px] text-slate-500">
+              Sent as <span className="font-mono">?{queryParamName.trim() || "key"}=…</span> on every call; the
+              value is redacted from logged and reported URLs.
+            </p>
           </div>
         )}
       </div>

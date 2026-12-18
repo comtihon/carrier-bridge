@@ -32,6 +32,7 @@ import {
   uploadDatasourceSchema,
   probeDatasource,
   createDatasource,
+  updateDatasource,
 } from "@/lib/api";
 import { DatasourceModal, DatasourceEditor } from "./WorkflowEditor";
 
@@ -306,5 +307,121 @@ describe("DatasourceEditor surface", () => {
     const tokens = Array.from(document.querySelectorAll("pre .token"));
     expect(tokens.some((t) => t.className.includes("definition-query"))).toBe(true);
     expect(tokens.some((t) => t.className.includes("property"))).toBe(true);
+  });
+});
+
+describe("DatasourceModal query-parameter auth", () => {
+  const maps = (auth: DataSourceDefinition["auth"]): DataSourceDefinition => ({
+    id: "google-maps",
+    name: "Google Maps",
+    description: null,
+    kind: "http",
+    base_url: "https://maps.googleapis.com/maps/api",
+    auth,
+    default_headers: {},
+    operations: [
+      {
+        name: "static_map",
+        method: "GET",
+        path: "staticmap",
+        query: null,
+        variables: null,
+        params: [{ name: "center", type: "string", required: true, description: "" }],
+        response_schema: null,
+        mapping: null,
+      },
+    ],
+  });
+
+  it("creates a source whose key comes from a Secret Manager reference", async () => {
+    renderModal();
+    fireEvent.change(screen.getByPlaceholderText("my-datasource"), { target: { value: "google-maps" } });
+    fireEvent.change(screen.getByPlaceholderText("https://api.example.com"), {
+      target: { value: "https://maps.googleapis.com/maps/api" },
+    });
+    fireEvent.change(screen.getByDisplayValue("None"), { target: { value: "query" } });
+
+    expect((screen.getByLabelText("Parameter name") as HTMLInputElement).value).toBe("key");
+    fireEvent.change(screen.getByLabelText("Secret Manager reference"), {
+      target: { value: "maps-api-key" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /Create Datasource/i }));
+
+    await waitFor(() => expect(createDatasource).toHaveBeenCalled());
+    expect(vi.mocked(createDatasource).mock.calls[0][0].auth).toEqual({
+      type: "query",
+      param_name: "key",
+      secret_ref: "maps-api-key",
+    });
+  });
+
+  it("refuses to save the query auth without a secret source", async () => {
+    renderModal();
+    fireEvent.change(screen.getByPlaceholderText("my-datasource"), { target: { value: "google-maps" } });
+    fireEvent.change(screen.getByPlaceholderText("https://api.example.com"), {
+      target: { value: "https://maps.googleapis.com/maps/api" },
+    });
+    fireEvent.change(screen.getByDisplayValue("None"), { target: { value: "query" } });
+    fireEvent.click(screen.getByRole("button", { name: /Create Datasource/i }));
+
+    expect(await screen.findByText(/Fill in the query credentials/i)).toBeInTheDocument();
+    expect(createDatasource).not.toHaveBeenCalled();
+  });
+
+  it("keeps the stored block when an edit does not touch it", async () => {
+    render(
+      <DatasourceEditor
+        datasource={maps({ type: "query", param_name: "key", value: "********", secret_ref: "maps-api-key" })}
+        onSave={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    // The stored reference is shown as saved.
+    expect((screen.getByLabelText("Secret Manager reference") as HTMLInputElement).value).toBe("maps-api-key");
+    fireEvent.change(screen.getByDisplayValue("Google Maps"), { target: { value: "Maps" } });
+    fireEvent.click(screen.getByRole("button", { name: /Save Changes/i }));
+
+    await waitFor(() => expect(updateDatasource).toHaveBeenCalled());
+    const payload = vi.mocked(updateDatasource).mock.calls[0][1] as Record<string, unknown>;
+    expect(payload.name).toBe("Maps");
+    expect(payload).not.toHaveProperty("auth");
+  });
+
+  it("re-sends the reference when only the parameter name changes", async () => {
+    render(
+      <DatasourceEditor
+        datasource={maps({ type: "query", param_name: "key", value: "********", secret_ref: "maps-api-key" })}
+        onSave={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Parameter name"), { target: { value: "api_key" } });
+    fireEvent.click(screen.getByRole("button", { name: /Save Changes/i }));
+
+    await waitFor(() => expect(updateDatasource).toHaveBeenCalled());
+    expect((vi.mocked(updateDatasource).mock.calls[0][1] as { auth: unknown }).auth).toEqual({
+      type: "query",
+      param_name: "api_key",
+      secret_ref: "maps-api-key",
+    });
+  });
+
+  it("preserves a pasted value through the redaction placeholder", async () => {
+    render(
+      <DatasourceEditor
+        datasource={maps({ type: "query", param_name: "key", value: "********" })}
+        onSave={vi.fn()}
+        onClose={vi.fn()}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Parameter name"), { target: { value: "api_key" } });
+    fireEvent.click(screen.getByRole("button", { name: /Save Changes/i }));
+
+    await waitFor(() => expect(updateDatasource).toHaveBeenCalled());
+    expect((vi.mocked(updateDatasource).mock.calls[0][1] as { auth: unknown }).auth).toEqual({
+      type: "query",
+      param_name: "api_key",
+      value: "********",
+    });
   });
 });
