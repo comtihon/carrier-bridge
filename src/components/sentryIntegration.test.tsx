@@ -5,6 +5,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { SWRConfig } from "swr";
 
 class ResizeObserverStub {
   observe() {}
@@ -27,6 +28,7 @@ vi.mock("@/lib/api", async () => {
     getSentrySettings: vi.fn(),
     saveSentrySettings: vi.fn(),
     deleteSentrySettings: vi.fn(),
+    listDefaultWorkflows: vi.fn(async () => []),
     listAgents: vi.fn(async () => []),
     listDatasources: vi.fn(async () => []),
     listEvents: vi.fn(async () => []),
@@ -196,6 +198,30 @@ describe("Sentry settings screen", () => {
 });
 
 // ─── editor palette ───────────────────────────────────────────────────────────
+
+describe("Sentry default workflows", () => {
+  it("are listed once Sentry is configured", async () => {
+    vi.mocked(api.getSentrySettings).mockResolvedValue(settings({
+      configured: true, source: "ui", org: "acme", auth_token: "encrypted", client_secret: "encrypted", status: "ok",
+    }));
+    vi.mocked(api.listDefaultWorkflows).mockResolvedValue([{
+      default_key: "fix-pr", workflow_id: "sentry-fix-pr", state: "default", enabled: false,
+      name: "Sentry → fix PR", description: "", pack_version: "1", installed_version: "1", scope: "global",
+    }]);
+    render(<SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}><SentryAdmin /></SWRConfig>);
+    expect(await screen.findByTestId("sentry-default-workflows")).toBeInTheDocument();
+    expect(await screen.findByText(/Sentry → fix PR/)).toBeInTheDocument();
+    expect(api.listDefaultWorkflows).toHaveBeenCalledWith("sentry", undefined);
+  });
+
+  it("are not offered while Sentry is not configured", async () => {
+    vi.mocked(api.getSentrySettings).mockResolvedValue(settings());
+    render(<SentryAdmin />);
+    await screen.findByLabelText("Organization slug");
+    expect(screen.queryByTestId("sentry-default-workflows")).toBeNull();
+    expect(api.listDefaultWorkflows).not.toHaveBeenCalled();
+  });
+});
 
 describe("Sentry nodes in the workflow editor", () => {
   const wf: EditableWorkflowDefinition = { id: "wf-1", name: "WF", description: "", nodes: [], edges: [] };
