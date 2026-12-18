@@ -4,7 +4,7 @@
  * flip through the workflow update endpoint without losing the definition.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
 
 vi.mock("@/lib/oidc", () => ({ getAccessToken: vi.fn(async () => undefined) }));
 
@@ -140,5 +140,22 @@ describe("setWorkflowEnabled", () => {
     });
 
     vi.unstubAllGlobals();
+  });
+});
+
+describe("WorkflowDefinitionCard layout", () => {
+  it("keeps the actions off the name's line", () => {
+    renderCard({ workflow: { name: "A rather long workflow name that would run under the buttons" } });
+    const name = screen.getByText("A rather long workflow name that would run under the buttons");
+    const nameRow = name.parentElement as HTMLElement;
+    expect(within(nameRow).queryByRole("button")).toBeNull();
+    // The toggle sits in the footer, next to the id.
+    const footer = screen.getByText("nightly-report").parentElement as HTMLElement;
+    expect(within(footer).getByRole("button", { name: /^Disable A rather long/ })).toBeInTheDocument();
+  });
+
+  it("says a disabled workflow is disabled in words, not only by its frame", () => {
+    renderCard({ disabled: true });
+    expect(screen.getByText("Disabled")).toBeInTheDocument();
   });
 });
