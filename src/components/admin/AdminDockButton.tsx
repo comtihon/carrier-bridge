@@ -12,13 +12,13 @@ import { isSuperAdmin, type CurrentUser } from "@/lib/api";
  */
 export function AdminDockButton({ me, active = false, onOpen }: {
   me: CurrentUser | null | undefined;
-  /** The Administration view is open in the centre pane. */
+  /** The Administration view is open in the centre pane: a click closes it. */
   active?: boolean;
   onOpen: () => void;
 }) {
   if (!isSuperAdmin(me)) return null;
   return (
-    <button type="button" onClick={onOpen} title="Administration" aria-label="Administration"
+    <button type="button" onClick={onOpen} title={active ? "Close administration" : "Administration"} aria-label="Administration"
       aria-pressed={active}
       className={clsx(
         "flex items-center justify-center w-9 h-9 rounded-lg transition-colors",

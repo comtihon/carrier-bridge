@@ -126,7 +126,12 @@ function BrainGlyph({ aggregate }: { aggregate: BrainsAggregate }) {
  * are connected, half green / half red when some are down, red when all are.
  * `onClick` opens the brain status (and, for super admins, configuration) page.
  */
-export function BrainHealthIndicator({ compact = false, onClick }: { compact?: boolean; onClick?: () => void }) {
+export function BrainHealthIndicator({ compact = false, onClick, active = false }: {
+  compact?: boolean;
+  onClick?: () => void;
+  /** The view it opens is showing: a click closes it. */
+  active?: boolean;
+}) {
   const overview = useBrainsOverview(BRAIN_REFRESH_MS);
   if (overview === null) return null;
   const aggregate = aggregateBrains(overview);
@@ -135,9 +140,9 @@ export function BrainHealthIndicator({ compact = false, onClick }: { compact?: b
   if (compact) {
     if (onClick) {
       return (
-        <button type="button" onClick={onClick} title={`${title}\n— open the brain status`}
-          aria-label={label} data-testid="brain-health" data-status={aggregate}
-          className="flex items-center justify-center w-9 h-9 rounded-lg hover:bg-slate-800">
+        <button type="button" onClick={onClick} title={`${title}\n— ${active ? "close" : "open"} the brain status`}
+          aria-label={label} aria-pressed={active} data-testid="brain-health" data-status={aggregate}
+          className={clsx("flex items-center justify-center w-9 h-9 rounded-lg hover:bg-slate-800", active && "bg-slate-800")}>
           <BrainGlyph aggregate={aggregate} />
         </button>
       );

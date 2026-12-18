@@ -50,6 +50,7 @@ import type { GitHubSetupStatus } from "@/lib/githubIntegration";
 import { BrainsView } from "./admin/BrainsView";
 import { EventEditor, emptyEventDraft, eventToDraft, type EventDraft } from "./EventEditor";
 import { DockRail, PanelShell, PANEL_ORDER, type PanelId } from "./panels/dock";
+import { isShowing, toggledCenter } from "@/lib/centerToggle";
 import { AgentsPanel } from "./panels/AgentsPanel";
 import { PoolsPanel } from "./panels/PoolsPanel";
 import { RuntimesPanel } from "./panels/RuntimesPanel";
@@ -281,8 +282,9 @@ function useHiddenWorkflows() {
 // ─── Main Dashboard ────────────────────────────────────────────────────────────
 
 /** Which editor the centre pane shows. */
-type CenterView =
-  | "run" | "workflow" | "script" | "event" | "agent" | "datasource" | "approval" | "admin" | "brains" | null;
+type CenterViewName =
+  | "run" | "workflow" | "script" | "event" | "agent" | "datasource" | "approval" | "admin" | "brains";
+type CenterView = CenterViewName | null;
 
 export function Dashboard() {
   const { hidden: hiddenWorkflows, toggle: toggleHiddenWorkflow } = useHiddenWorkflows();
@@ -359,6 +361,13 @@ export function Dashboard() {
   // Users and the login script: super admins only, in the centre pane.
   const [adminTab, setAdminTab] = useState<AdminTab>("users");
   const openAdmin = useCallback((tab: AdminTab) => { setAdminTab(tab); setCenter("admin"); }, []);
+  // The gbrain and Sentry icons open their Administration tab; a second click
+  // on the one already showing closes it again.
+  const adminOpenAt = (tab: AdminTab) => isShowing<CenterViewName, AdminTab>(center, "admin", tab, adminTab);
+  const toggleAdmin = useCallback((tab: AdminTab) => {
+    if (toggledCenter<CenterViewName, AdminTab>(center, "admin", tab, adminTab) === null) setCenter(null);
+    else openAdmin(tab);
+  }, [center, adminTab, openAdmin]);
   // GitHub sends the browser back to `#github-setup-<status>` after an install.
   const [githubSetup, setGitHubSetup] = useState<GitHubSetupStatus | null>(null);
   useGitHubSetupDeepLink(useCallback((status: GitHubSetupStatus) => {
@@ -1120,10 +1129,16 @@ export function Dashboard() {
           <div className="flex flex-col items-center gap-2">
             <TeamTag me={me} />
             <BackendHealthIndicator compact />
-            <BrainHealthIndicator compact onClick={isSuperAdmin(me) ? () => openAdmin("gbrain") : () => setCenter("brains")} />
-            <SentryHealthIndicator onClick={isSuperAdmin(me) ? () => openAdmin("integrations") : undefined} />
-            <AdminDockButton me={me} active={center === "admin"} onOpen={() => openAdmin(adminTab)} />
+            <BrainHealthIndicator compact
+              active={isSuperAdmin(me) ? adminOpenAt("gbrain") : center === "brains"}
+              onClick={isSuperAdmin(me) ? () => toggleAdmin("gbrain") : () => setCenter((c) => toggledCenter<CenterViewName, AdminTab>(c, "brains"))} />
+            <SentryHealthIndicator active={adminOpenAt("integrations")}
+              onClick={isSuperAdmin(me) ? () => toggleAdmin("integrations") : undefined} />
           </div>
+        }
+        end={
+          <AdminDockButton me={me} active={center === "admin"}
+            onOpen={() => (toggledCenter<CenterViewName, AdminTab>(center, "admin") === null ? setCenter(null) : openAdmin(adminTab))} />
         }
       />
 

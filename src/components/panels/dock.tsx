@@ -32,54 +32,99 @@ export const PANEL_META: Record<PanelId, {
 export const PANEL_ORDER: PanelId[] = [
   // Approvals sits next to Runs: a held deletion is a run that stopped, and
   // the badge on it is the one number somebody needs to see without looking.
-  // Runners sits next to Agents: a machine is where some agents run.
-  // Runtimes (machines and runtime pools) follow Agents: where agents run.
-  // Concurrency follows: which runs hold or wait for those agents' slots.
-  "copilot", "runs", "approvals", "workflows", "agents", "runners", "concurrency", "datasources", "events", "library", "teams",
+  // The order here is also the order open panels appear in, left to right.
+  "copilot", "runs", "approvals", "workflows", "agents", "datasources", "events", "library",
+  "runners", "concurrency", "teams",
 ];
 
-/** The always-visible icon rail. Clicking an icon opens or closes its panel. */
-export function DockRail({ open, onToggle, badges, footer, hidden }: {
+/** The rail's top group: the work itself (runs, workflows, what they use). */
+export const RAIL_TOP: PanelId[] = ["copilot", "runs", "approvals", "workflows", "agents", "datasources", "events", "library"];
+/**
+ * Pinned to the bottom, above the service icons: where agents run (Runtimes,
+ * machines and pools) and who is waiting for a slot on them (Concurrency).
+ */
+export const RAIL_BOTTOM: PanelId[] = ["runners", "concurrency"];
+/** Right before Administration, below the service icons: Teams (admins only). */
+export const RAIL_TAIL: PanelId[] = ["teams"];
+
+function RailButton({ id, isOpen, badge, onToggle }: {
+  id: PanelId;
+  isOpen: boolean;
+  badge?: number;
+  onToggle: (id: PanelId) => void;
+}) {
+  const { label, icon: Icon, accent } = PANEL_META[id];
+  return (
+    <button
+      onClick={() => onToggle(id)}
+      title={isOpen ? `Close ${label}` : `Open ${label}`}
+      aria-label={isOpen ? `Close ${label}` : `Open ${label}`}
+      aria-pressed={isOpen}
+      className={clsx(
+        "relative w-9 h-9 rounded-lg flex items-center justify-center transition-colors",
+        isOpen
+          ? `bg-slate-800 ${accent}`
+          : "text-slate-500 hover:text-slate-200 hover:bg-slate-800/60",
+      )}
+    >
+      <Icon className="w-4 h-4" />
+      {isOpen && (
+        <span className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-r bg-current" />
+      )}
+      {badge ? (
+        <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-amber-500 text-black text-[9px] font-bold flex items-center justify-center">
+          {badge}
+        </span>
+      ) : null}
+    </button>
+  );
+}
+
+function RailSeparator() {
+  return <div role="separator" className="w-6 h-px bg-slate-800 my-1 shrink-0" />;
+}
+
+/**
+ * The always-visible icon rail. Clicking an icon opens or closes its panel.
+ *
+ * Two groups: the work (top) and the machinery (pinned to the bottom):
+ * Runtimes and Concurrency, then the service icons (`footer`), then Teams,
+ * then `end` (Administration).
+ */
+export function DockRail({ open, onToggle, badges, footer, end, hidden }: {
   open: Set<PanelId>;
   onToggle: (id: PanelId) => void;
   badges?: Partial<Record<PanelId, number>>;
-  /** Pinned to the bottom of the rail — used for the backend health dot. */
+  /** Service icons (backend, gbrain, Sentry health) between Concurrency and Teams. */
   footer?: React.ReactNode;
+  /** The very bottom of the rail, after Teams: the Administration entry. */
+  end?: React.ReactNode;
   /** Panels the caller has no use for (Teams, for anyone but admins). */
   hidden?: Set<PanelId>;
 }) {
+  const button = (id: PanelId) => (
+    <RailButton key={id} id={id} isOpen={open.has(id)} badge={badges?.[id]} onToggle={onToggle} />
+  );
+  const tail = RAIL_TAIL.filter((id) => !hidden?.has(id));
   return (
-    <div className="w-11 shrink-0 flex flex-col items-center gap-1 py-2 border-r border-slate-800 bg-slate-900/70">
-      {PANEL_ORDER.filter((id) => !hidden?.has(id)).map((id) => {
-        const { label, icon: Icon, accent } = PANEL_META[id];
-        const isOpen = open.has(id);
-        const badge = badges?.[id];
-        return (
-          <button
-            key={id}
-            onClick={() => onToggle(id)}
-            title={isOpen ? `Close ${label}` : `Open ${label}`}
-            className={clsx(
-              "relative w-9 h-9 rounded-lg flex items-center justify-center transition-colors",
-              isOpen
-                ? `bg-slate-800 ${accent}`
-                : "text-slate-500 hover:text-slate-200 hover:bg-slate-800/60",
-            )}
-          >
-            <Icon className="w-4 h-4" />
-            {isOpen && (
-              <span className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-r bg-current" />
-            )}
-            {badge ? (
-              <span className="absolute -top-0.5 -right-0.5 min-w-4 h-4 px-1 rounded-full bg-amber-500 text-black text-[9px] font-bold flex items-center justify-center">
-                {badge}
-              </span>
-            ) : null}
-          </button>
-        );
-      })}
-      {footer && <div className="mt-auto pb-1">{footer}</div>}
-    </div>
+    <nav aria-label="Panels" className="w-11 shrink-0 flex flex-col items-center gap-1 py-2 border-r border-slate-800 bg-slate-900/70 overflow-y-auto">
+      <div className="flex flex-col items-center gap-1" data-testid="rail-top">
+        {RAIL_TOP.filter((id) => !hidden?.has(id)).map(button)}
+      </div>
+      <div className="mt-auto flex flex-col items-center gap-1 pt-2" data-testid="rail-bottom">
+        <RailSeparator />
+        {RAIL_BOTTOM.filter((id) => !hidden?.has(id)).map(button)}
+        {footer && (
+          <>
+            <RailSeparator />
+            {footer}
+          </>
+        )}
+        {(tail.length > 0 || end) && <RailSeparator />}
+        {tail.map(button)}
+        {end}
+      </div>
+    </nav>
   );
 }
 

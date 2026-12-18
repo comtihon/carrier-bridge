@@ -31,6 +31,22 @@ export function TeamsPanel({ me, onClose, onOpenAdmin }: {
   onClose: () => void;
   onOpenAdmin?: (tab: AdminTab) => void;
 }) {
+  return (
+    <PanelShell id="teams" onClose={onClose}>
+      <TeamsManager me={me} onOpenAdmin={onOpenAdmin} />
+    </PanelShell>
+  );
+}
+
+/**
+ * The teams list and its actions, shared by the dock panel and the Teams tab
+ * of Administration (`wide` lays the cards out in a grid there).
+ */
+export function TeamsManager({ me, onOpenAdmin, wide = false }: {
+  me: CurrentUser | null;
+  onOpenAdmin?: (tab: AdminTab) => void;
+  wide?: boolean;
+}) {
   const superAdmin = isSuperAdmin(me);
   const [teams, setTeams] = useState<Team[]>([]);
   const [users, setUsers] = useState<UserInfo[]>([]);
@@ -65,69 +81,70 @@ export function TeamsPanel({ me, onClose, onOpenAdmin }: {
     }
   }, [load]);
 
+  const shortcut = "flex items-center justify-center gap-1 px-2 py-1 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-300 text-[11px] font-semibold";
   return (
-    <PanelShell
-      id="teams"
-      onClose={onClose}
-      actions={superAdmin ? (
-        <button onClick={() => setCreating("")}
-          title="New team"
-          className="flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold transition-colors">
-          <Plus className="w-3 h-3" />New
-        </button>
-      ) : undefined}
-    >
-      <div className="flex-1 overflow-y-auto p-2 space-y-2">
-        {superAdmin && onOpenAdmin && (
-          <div className="flex gap-1">
-            <button onClick={() => onOpenAdmin("users")}
-              className="flex-1 flex items-center justify-center gap-1 px-2 py-1 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-300 text-[11px] font-semibold">
-              <UserCog className="w-3 h-3" />Users
-            </button>
-            <button onClick={() => onOpenAdmin("login-script")}
-              className="flex-1 flex items-center justify-center gap-1 px-2 py-1 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-300 text-[11px] font-semibold">
-              <KeyRound className="w-3 h-3" />Login script
-            </button>
-            <button onClick={() => onOpenAdmin("integrations")} title="Sentry integration"
-              className="flex items-center justify-center gap-1 px-2 py-1 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-300 text-[11px] font-semibold">
-              <SentryIcon className="w-3 h-3" />Sentry
-            </button>
-            <button onClick={() => onOpenAdmin("gbrain")} title="gbrain (shared memory) integration"
-              className="flex items-center justify-center gap-1 px-2 py-1 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-300 text-[11px] font-semibold">
-              <Brain className="w-3 h-3" />gbrain
-            </button>
-          </div>
-        )}
-        {error && (
-          <p role="alert" className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded px-2 py-1">{error}</p>
-        )}
-        {creating !== null && (
-          <form
-            onSubmit={(e) => {
-              e.preventDefault();
-              if (!creating.trim()) return;
-              act(() => createTeam(creating.trim())).then(() => setCreating(null));
-            }}
-            className="flex items-center gap-1">
-            <input autoFocus aria-label="New team name" placeholder="Team name"
-              value={creating} onChange={(e) => setCreating(e.target.value)}
-              className="flex-1 min-w-0 bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs text-slate-200 focus:outline-none focus:border-emerald-500" />
-            <button type="submit" title="Create team" className="p-1 rounded hover:bg-slate-700 text-emerald-400"><Check className="w-3.5 h-3.5" /></button>
-            <button type="button" title="Cancel" onClick={() => setCreating(null)} className="p-1 rounded hover:bg-slate-700 text-slate-500"><X className="w-3.5 h-3.5" /></button>
-          </form>
-        )}
-        {loading && teams.length === 0 && (
-          <p className="text-[10px] text-slate-500 text-center py-3">Loading…</p>
-        )}
-        {!loading && !error && teams.length === 0 && (
-          <p className="text-xs text-slate-500 text-center py-6">No teams yet.</p>
-        )}
+    <div className={clsx("flex-1 overflow-y-auto space-y-2", wide ? "p-4" : "p-2")}>
+      {superAdmin && (
+        <div className="flex justify-end">
+          <button onClick={() => setCreating("")}
+            title="New team"
+            className="flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-semibold transition-colors">
+            <Plus className="w-3 h-3" />New team
+          </button>
+        </div>
+      )}
+      {superAdmin && onOpenAdmin && (
+        // Wraps: four buttons do not fit one row of the 16rem dock panel, and
+        // the panel clips (overflow-hidden) whatever runs past its edge.
+        <div className="flex flex-wrap gap-1">
+          <button onClick={() => onOpenAdmin("teams")} className={shortcut}>
+            <Users className="w-3 h-3" />Manage in Administration
+          </button>
+          <button onClick={() => onOpenAdmin("users")} className={shortcut}>
+            <UserCog className="w-3 h-3" />Users
+          </button>
+          <button onClick={() => onOpenAdmin("login-script")} className={shortcut}>
+            <KeyRound className="w-3 h-3" />Login script
+          </button>
+          <button onClick={() => onOpenAdmin("integrations")} title="Sentry integration" className={shortcut}>
+            <SentryIcon className="w-3 h-3" />Sentry
+          </button>
+          <button onClick={() => onOpenAdmin("gbrain")} title="gbrain (shared memory) integration" className={shortcut}>
+            <Brain className="w-3 h-3" />gbrain
+          </button>
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded px-2 py-1">{error}</p>
+      )}
+      {creating !== null && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!creating.trim()) return;
+            act(() => createTeam(creating.trim())).then(() => setCreating(null));
+          }}
+          className="flex items-center gap-1">
+          <input autoFocus aria-label="New team name" placeholder="Team name"
+            value={creating} onChange={(e) => setCreating(e.target.value)}
+            className="flex-1 min-w-0 bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs text-slate-200 focus:outline-none focus:border-emerald-500" />
+          <button type="submit" title="Create team" aria-label="Create team" className="p-1 rounded hover:bg-slate-700 text-emerald-400"><Check className="w-3.5 h-3.5" /></button>
+          <button type="button" title="Cancel" aria-label="Cancel" onClick={() => setCreating(null)} className="p-1 rounded hover:bg-slate-700 text-slate-500"><X className="w-3.5 h-3.5" /></button>
+        </form>
+      )}
+      {loading && teams.length === 0 && (
+        <p className="text-[10px] text-slate-500 text-center py-3">Loading…</p>
+      )}
+      {!loading && !error && teams.length === 0 && (
+        <p className="text-xs text-slate-500 text-center py-6">No teams yet.</p>
+      )}
+      <div className={clsx(wide ? "grid gap-2 grid-cols-[repeat(auto-fill,minmax(18rem,1fr))]" : "space-y-2")}>
         {teams.map((team) => (
           <TeamCard key={team.id} team={team} users={users} superAdmin={superAdmin} me={me} act={act} />
         ))}
-        {loading && teams.length > 0 && <Loader2 className="w-3 h-3 mx-auto text-slate-600 animate-spin" />}
       </div>
-    </PanelShell>
+      {loading && teams.length > 0 && <Loader2 className="w-3 h-3 mx-auto text-slate-600 animate-spin" />}
+    </div>
   );
 }
 
@@ -157,7 +174,7 @@ function TeamCard({ team, users, superAdmin, me, act }: {
             }}>
             <input autoFocus aria-label="Team name" value={renaming} onChange={(e) => setRenaming(e.target.value)}
               className="flex-1 min-w-0 bg-slate-800 border border-slate-700 rounded px-1.5 py-0.5 text-xs text-slate-200 focus:outline-none focus:border-emerald-500" />
-            <button type="submit" title="Save name" className="p-0.5 rounded hover:bg-slate-700 text-emerald-400"><Check className="w-3 h-3" /></button>
+            <button type="submit" title="Save name" aria-label="Save name" className="p-0.5 rounded hover:bg-slate-700 text-emerald-400"><Check className="w-3 h-3" /></button>
             <button type="button" title="Cancel" onClick={() => setRenaming(null)} className="p-0.5 rounded hover:bg-slate-700 text-slate-500"><X className="w-3 h-3" /></button>
           </form>
         ) : (
@@ -237,11 +254,11 @@ function MemberRow({ member, isMe, onToggleRole, onRemove }: {
       <button onClick={onToggleRole}
         title={admin ? `Make ${label} a member` : `Make ${label} a team admin`}
         aria-label={admin ? `Demote ${label}` : `Promote ${label}`}
-        className={clsx("p-0.5 rounded hover:bg-slate-700 text-slate-500 hover:text-slate-200 opacity-0 group-hover:opacity-100 focus:opacity-100")}>
+        className={clsx("p-0.5 rounded hover:bg-slate-700 text-slate-500 hover:text-slate-200 opacity-40 group-hover:opacity-100 focus:opacity-100")}>
         {admin ? <ShieldOff className="w-3 h-3" /> : <Shield className="w-3 h-3" />}
       </button>
       <button onClick={onRemove} title={`Remove ${label}`} aria-label={`Remove ${label}`}
-        className="p-0.5 rounded hover:bg-slate-700 text-slate-500 hover:text-red-400 opacity-0 group-hover:opacity-100 focus:opacity-100">
+        className="p-0.5 rounded hover:bg-slate-700 text-slate-500 hover:text-red-400 opacity-40 group-hover:opacity-100 focus:opacity-100">
         <UserMinus className="w-3 h-3" />
       </button>
     </li>

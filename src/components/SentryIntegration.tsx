@@ -92,15 +92,21 @@ function present(health: SentryHealth): { title: string; color: string } {
 }
 
 /** Dock icon. Renders nothing until Sentry is configured. */
-export function SentryHealthIndicator({ onClick }: { onClick?: () => void }) {
+export function SentryHealthIndicator({ onClick, active = false }: {
+  onClick?: () => void;
+  /** Its Administration tab is open: a click closes it. */
+  active?: boolean;
+}) {
   const health = useSentryHealth();
   if (!health || !sentryConnected(health)) return null;
   const { title, color } = present(health);
   const icon = <SentryIcon className={clsx("w-3.5 h-3.5", color)} />;
   if (onClick) {
     return (
-      <button type="button" title={title} onClick={onClick} data-testid="sentry-health" data-status={health.status}
-        className="flex items-center justify-center w-9 h-9 rounded hover:bg-slate-800">
+      <button type="button" title={active ? `${title}\n— close the Sentry settings` : title} onClick={onClick}
+        aria-label={`${active ? "Close" : "Open"} Sentry settings — ${title}`} aria-pressed={active}
+        data-testid="sentry-health" data-status={health.status}
+        className={clsx("flex items-center justify-center w-9 h-9 rounded hover:bg-slate-800", active && "bg-slate-800")}>
         {icon}
       </button>
     );
