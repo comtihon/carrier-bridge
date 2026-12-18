@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useEffect, useRef, Component } from "react";
 import type { ErrorInfo, ReactNode } from "react";
+import { reportBoundaryError } from "@/lib/sentry";
 
 class WorkflowDetailErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean; error?: string }> {
   constructor(props: { children: ReactNode }) {
@@ -13,6 +14,7 @@ class WorkflowDetailErrorBoundary extends Component<{ children: ReactNode }, { h
   }
   componentDidCatch(err: Error, info: ErrorInfo) {
     console.error("[WorkflowDetail] render error:", err, info);
+    reportBoundaryError(err, info);
   }
   render() {
     if (this.state.hasError) {

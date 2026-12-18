@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { getUserManager, login, returnHash } from "@/lib/oidc";
 import { AUTH_ENABLED } from "@/lib/config";
+import { initSentry } from "@/lib/sentry";
 
 type AuthState = "loading" | "authenticated" | "redirecting";
 
@@ -10,6 +11,12 @@ export function Providers({ children }: { children: React.ReactNode }) {
   const [authState, setAuthState] = useState<AuthState>(
     AUTH_ENABLED ? "loading" : "authenticated"
   );
+
+  // Error reporting starts before auth so login failures are reported too.
+  // No-op (and no SDK download) unless config.js sets a Sentry DSN.
+  useEffect(() => {
+    void initSentry();
+  }, []);
 
   useEffect(() => {
     if (!AUTH_ENABLED) return;

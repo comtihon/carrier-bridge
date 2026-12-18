@@ -31,6 +31,24 @@ see `src/lib/config.ts`:
 | `NEXT_PUBLIC_GOOGLE_PICKER_CLIENT_ID`, `NEXT_PUBLIC_GOOGLE_PICKER_API_KEY` | Optional Google Drive picker |
 | `NEXT_PUBLIC_SHEETS_COMPUTE_WRITES_ENABLED` | Offer generated-code sheet write bindings |
 | `NEXT_PUBLIC_SHOW_RAW_JSON` | Show the raw JSON inspector in run details |
+| `NEXT_PUBLIC_SENTRY_DSN` | Sentry DSN for browser error reporting. Empty/unset = off, and the Sentry SDK is not even downloaded |
+| `NEXT_PUBLIC_SENTRY_ENVIRONMENT` | Sentry `environment` tag (e.g. `prod`, `home`); unset = Sentry's default |
+| `NEXT_PUBLIC_SENTRY_TRACES_SAMPLE_RATE` | Performance tracing sample rate `0`–`1` (default `0`: errors only) |
+
+### Error reporting (Sentry)
+
+Opt-in per deployment via the three `NEXT_PUBLIC_SENTRY_*` keys above (runtime
+only, so the same release tarball can report to a different project per
+environment). The release is reported as `carrier-bridge@<VERSION>`.
+Privacy: no session replay, no user info or IP, no cookies, headers or
+request/response bodies; OIDC `code`/`state`/tokens are removed from URLs,
+messages and breadcrumbs before anything is sent (`src/lib/sentry.ts`). Also
+switch on *Prevent Storing of IP Addresses* in the Sentry project settings.
+Render errors caught by the run-detail error boundary are reported too.
+
+If your static host sends a `Content-Security-Policy`, its `connect-src` must
+allow the Sentry ingest host from the DSN (e.g. `https://o123.ingest.de.sentry.io`),
+otherwise the browser blocks the reports.
 
 ## Releases and deployment
 
@@ -48,6 +66,9 @@ window.runtimeConfig = {
   NEXT_PUBLIC_AUTH_ENABLED: true,
   NEXT_PUBLIC_ZITADEL_ISSUER: "https://auth.example.com",
   NEXT_PUBLIC_ZITADEL_CLIENT_ID: "<client id>",
+  // optional: browser error reporting
+  NEXT_PUBLIC_SENTRY_DSN: "https://<key>@o<org>.ingest.de.sentry.io/<project>",
+  NEXT_PUBLIC_SENTRY_ENVIRONMENT: "prod",
 };
 ```
 
