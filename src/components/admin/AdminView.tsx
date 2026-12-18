@@ -1,23 +1,25 @@
 "use client";
 
 import { clsx } from "clsx";
-import { Brain, Github, KeyRound, ShieldCheck, UserCog, Users, X } from "lucide-react";
+import { Brain, GitBranch, Github, KeyRound, ShieldCheck, UserCog, Users, X } from "lucide-react";
 import { isSuperAdmin, type CurrentUser } from "@/lib/api";
 import { UsersAdmin } from "./UsersAdmin";
 import { LoginScriptAdmin } from "./LoginScriptAdmin";
 import { SentryAdmin } from "./SentryAdmin";
 import { GbrainAdmin } from "./GbrainAdmin";
 import { GitHubAdmin } from "./GitHubAdmin";
+import { DefinitionReposAdmin } from "./DefinitionReposAdmin";
 import { TeamsManager } from "../panels/TeamsPanel";
 import type { GitHubSetupStatus } from "@/lib/githubIntegration";
 import { SentryIcon } from "../SentryIntegration";
 
 /** "integrations" is the Sentry tab (its id predates the gbrain one). */
-export type AdminTab = "users" | "teams" | "login-script" | "integrations" | "gbrain" | "github";
+export type AdminTab = "users" | "teams" | "repositories" | "login-script" | "integrations" | "gbrain" | "github";
 
 const TABS: { id: AdminTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: "users", label: "Users", icon: UserCog },
   { id: "teams", label: "Teams", icon: Users },
+  { id: "repositories", label: "Repositories", icon: GitBranch },
   { id: "login-script", label: "Login script", icon: KeyRound },
   { id: "integrations", label: "Sentry", icon: SentryIcon },
   { id: "gbrain", label: "gbrain", icon: Brain },
@@ -27,7 +29,7 @@ const TABS: { id: AdminTab; label: string; icon: React.ComponentType<{ className
 /**
  * Centre-pane administration for super admins: every user, the teams
  * (also in the dock's Teams panel, which team admins use for their own team),
- * the login script and the integrations (Sentry, gbrain, GitHub). Anyone else
+ * the definition repositories, the login script and the integrations (Sentry, gbrain, GitHub). Anyone else
  * gets nothing — the backend refuses these routes for them anyway.
  */
 export function AdminView({ me, tab, onTabChange, onClose, githubSetup, onOpenWorkflow }: {
@@ -65,6 +67,7 @@ export function AdminView({ me, tab, onTabChange, onClose, githubSetup, onOpenWo
       </div>
       {tab === "users" ? <UsersAdmin me={me} />
         : tab === "teams" ? <TeamsManager me={me} wide />
+        : tab === "repositories" ? <DefinitionReposAdmin me={me} />
         : tab === "integrations" ? <SentryAdmin />
         : tab === "gbrain" ? <GbrainAdmin onOpenWorkflow={onOpenWorkflow} />
         : tab === "github" ? <GitHubAdmin setupStatus={githubSetup} />

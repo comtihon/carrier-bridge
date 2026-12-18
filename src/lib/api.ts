@@ -31,6 +31,11 @@ import type {
   StepTypeField,
   DefaultWorkflowEntry,
   RecreateDefaultWorkflowsResult,
+  DefinitionRepo,
+  DefinitionRepoCreated,
+  DefinitionRepoStatus,
+  DefinitionRepoWebhookSecret,
+  DefinitionRepoWrite,
 } from "./types";
 
 export type { BrainAccess, GrantAccess, GranteeType, Ownership, ResourceGrant, Sharing, Visibility } from "./types";
@@ -2918,4 +2923,58 @@ export function aggregateBrains(overview: Pick<BrainsOverview, "brains" | "unkno
   const ok = brains.filter((b) => b.status === "ok").length;
   if (ok === brains.length) return "ok";
   return ok > 0 ? "mixed" : "down";
+}
+
+// ─── Definition repositories (super admins) ──────────────────────────────────
+
+export type {
+  DefinitionRepo, DefinitionRepoAuthKind, DefinitionRepoCreated, DefinitionRepoMode, DefinitionRepoStatus,
+  DefinitionRepoWebhookSecret,
+  DefinitionRepoWrite, ItemSource,
+} from "./types";
+
+const DEF_REPOS = "/definition-repos";
+
+function defRepoPath(id: string): string {
+  return `${DEF_REPOS}/${encodeURIComponent(id)}`;
+}
+
+export async function listDefinitionRepos(): Promise<DefinitionRepo[]> {
+  return request<DefinitionRepo[]>(DEF_REPOS);
+}
+
+/** One repository, with its status and the items it brought. */
+export async function getDefinitionRepo(id: string): Promise<DefinitionRepo> {
+  return request<DefinitionRepo>(defRepoPath(id));
+}
+
+/** Create: the answer carries `webhook_secret`, which is never shown again. */
+export async function createDefinitionRepo(payload: DefinitionRepoWrite): Promise<DefinitionRepoCreated> {
+  return request<DefinitionRepoCreated>(DEF_REPOS, { method: "POST", body: JSON.stringify(payload) });
+}
+
+/** Change settings; a secret left out of `auth` keeps the stored one. */
+export async function updateDefinitionRepo(id: string, payload: DefinitionRepoWrite): Promise<DefinitionRepo> {
+  return request<DefinitionRepo>(defRepoPath(id), { method: "PUT", body: JSON.stringify(payload) });
+}
+
+/** Remove; its items are deleted, or detached (kept as ordinary items) with `keepItems`. */
+export async function deleteDefinitionRepo(id: string, keepItems = false): Promise<void> {
+  return request<void>(`${defRepoPath(id)}${keepItems ? "?keep_items=true" : ""}`, { method: "DELETE" });
+}
+
+/** Fetch and apply the repository now; answers with the new status. */
+export async function syncDefinitionRepo(id: string): Promise<DefinitionRepoStatus> {
+  return request<DefinitionRepoStatus>(`${defRepoPath(id)}/sync`, { method: "POST" });
+}
+
+/** A new webhook secret (the old one stops working), shown once. */
+export async function rotateDefinitionRepoWebhookSecret(id: string): Promise<DefinitionRepoWebhookSecret> {
+  return request<DefinitionRepoWebhookSecret>(`${defRepoPath(id)}/webhook-secret`, { method: "POST" });
+}
+
+/** Where git hosts post push events for a repository, when the backend did not say. */
+export function definitionRepoWebhookUrl(repo: Pick<DefinitionRepo, "id" | "webhook_url">): string {
+  if (repo.webhook_url) return repo.webhook_url;
+  return `${BASE}/webhooks/definition-repos/${encodeURIComponent(repo.id)}`;
 }

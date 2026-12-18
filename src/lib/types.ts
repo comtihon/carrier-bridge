@@ -526,6 +526,128 @@ export interface Ownership {
   team_id?: string | null;
   team_name?: string | null;
   can_edit?: boolean;
+  /**
+   * Set when the item comes from a definition repository (agents, workflows,
+   * runtime pools, runners). Absent on older backends and on ordinary items.
+   */
+  source?: ItemSource | null;
+}
+
+// ─── Definition repositories ─────────────────────────────────────────────────
+
+/**
+ * `read_only`: the item cannot be changed in carrier (duplicate it instead).
+ * `read_write`: saving an agent or workflow commits and pushes the file first.
+ */
+export type DefinitionRepoMode = "read_only" | "read_write";
+
+/** Where a repository-managed item comes from, stamped on every sync. */
+export interface ItemSource {
+  repo_id: string;
+  repo_name?: string | null;
+  /** File path inside the repository. */
+  path?: string | null;
+  /** Commit the item was last synced from. */
+  commit?: string | null;
+  mode: DefinitionRepoMode;
+}
+
+export type DefinitionRepoAuthKind = "none" | "token" | "ssh";
+
+/** A write-only secret: typed (KMS-encrypted by carrier), a Secret Manager reference, or a backend config key. */
+export type DefinitionRepoSecretInput =
+  | { value: string }
+  | { secret_ref: string }
+  | { from_config: string };
+
+/** Auth as the backend returns it: secrets only as "set". */
+export interface DefinitionRepoAuthView {
+  kind: DefinitionRepoAuthKind;
+  username?: string | null;
+  token_set?: boolean;
+  private_key_set?: boolean;
+  known_hosts?: string | null;
+}
+
+/** Auth as sent: a secret left out of a PUT keeps the stored one. */
+export type DefinitionRepoAuthWrite =
+  | { kind: "none" }
+  | { kind: "token"; username: string; token?: DefinitionRepoSecretInput }
+  | { kind: "ssh"; known_hosts: string; private_key?: DefinitionRepoSecretInput };
+
+export type DefinitionRepoSyncState = "never" | "ok" | "error" | "syncing";
+
+export interface DefinitionRepoProblem {
+  path: string;
+  error: string;
+}
+
+export interface DefinitionRepoCounts {
+  agents?: number;
+  workflows?: number;
+  pools?: number;
+  runners?: number;
+}
+
+export interface DefinitionRepoStatus {
+  state: DefinitionRepoSyncState;
+  commit?: string | null;
+  synced_at?: string | null;
+  error?: string | null;
+  counts?: DefinitionRepoCounts | null;
+  problems?: DefinitionRepoProblem[] | null;
+}
+
+export interface DefinitionRepo {
+  id: string;
+  name: string;
+  url: string;
+  ref: string;
+  path?: string | null;
+  mode: DefinitionRepoMode;
+  visibility: Visibility;
+  team_id?: string | null;
+  owner_id?: string | null;
+  trusted: boolean;
+  prune: boolean;
+  enabled: boolean;
+  poll_interval_s: number;
+  auth: DefinitionRepoAuthView;
+  webhook_url?: string | null;
+  status?: DefinitionRepoStatus | null;
+  created_by?: string | null;
+  created_at?: string | null;
+  /** `GET /definition-repos/{id}` only: what the repository brought. */
+  items?: Array<{ kind: string; id: string; name?: string | null; path?: string | null }>;
+}
+
+/** POST / PUT body. On PUT, a secret left out of `auth` is kept. */
+export interface DefinitionRepoWrite {
+  id?: string;
+  name: string;
+  url: string;
+  ref: string;
+  path: string;
+  mode: DefinitionRepoMode;
+  visibility: Visibility;
+  team_id?: string | null;
+  owner_id?: string | null;
+  trusted: boolean;
+  prune: boolean;
+  enabled: boolean;
+  poll_interval_s: number;
+  auth: DefinitionRepoAuthWrite;
+}
+
+/** POST answer: the repository plus its webhook secret, shown once. */
+export interface DefinitionRepoCreated extends DefinitionRepo {
+  webhook_secret: string;
+}
+
+/** Rotation answer: the new secret, shown once. */
+export interface DefinitionRepoWebhookSecret {
+  webhook_secret: string;
+  webhook_url?: string | null;
 }
 
 export type GrantAccess = "read" | "read_write";
