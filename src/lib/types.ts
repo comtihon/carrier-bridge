@@ -940,6 +940,11 @@ export interface EditableNodeConfig {
   runtime?: RuntimeSelection;
   /** Addons for this use, overriding the agent's own of the same type. */
   addons?: AgentAddonEntry[];
+  // `model` (shared with llm above) on an agent step: the ACP session model for this use.
+  /** ACP session reasoning effort for this use (codex-acp: low | medium | high | xhigh | max); omitted = the agent's default. May be a {state} template. */
+  reasoning_effort?: string;
+  /** Further ACP session options for this use ({configId: value}), laid over the agent's agent_input.acp_config_options. */
+  acp_config_options?: Record<string, string>;
   image?: string;
   helm_chart?: string;
   health_timeout?: number;

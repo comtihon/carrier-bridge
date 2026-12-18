@@ -37,6 +37,7 @@ import { roleAgents, type RuntimeSelection } from "@/lib/agentUsage";
 import { fetchWorkflows, listRunners, updateRunner, listRuntimePools, type RuntimePool, type AgentRuntime, type Runner, listAgents, getAgent, createAgent, updateAgent, updateAgentAddons, deleteAgent, listMcpIntegrations, listAgentTools, type AgentToolInfo, type AgentDefinition, type McpIntegration, listDatasources, createDatasource, updateDatasource, deleteDatasource, probeDatasource, tryDatasourceOperation, fetchDatasourceSchema, uploadDatasourceSchema, listConfigKeys, listServiceIdentities, getGoogleSheetsTemplate, DATASOURCE_SECRET_REDACTED, type GoogleSheetsTemplate, type DataSourceDefinition, type DataSourceKind, type DataSourceAuth, type DataSourceAuthWrite, type ServiceIdentitiesResponse, type DataSourceOperation, type DataSourceParamSpec, type DiscoveredSchema, type SchemaImportResult, type TryOperationDestructivePlan, listEvents, createEvent, updateEvent, deleteEvent, EventNameConflictError, type EventDefinition } from "@/lib/api";
 import { BACKEND_URL } from "@/lib/config";
 import { PythonStepFields } from "./PythonStepFields";
+import { AgentSessionFields } from "./AgentSessionFields";
 import { SentryActionFields, SentryTriggerFields } from "./SentryStepFields";
 import { isSentryStep, SentryIcon, sentryConnected, useSentryHealth } from "./SentryIntegration";
 import { BrainWritePrefixesField, GbrainCallFields, GbrainEventsFields, GbrainMaintenanceFields, GbrainNextItemFields } from "./GbrainStepFields";
@@ -325,6 +326,10 @@ export function configToApiStep(config: EditableNodeConfig): Record<string, unkn
       if (config.output_mapping && Object.keys(config.output_mapping).length > 0) step.output_mapping = config.output_mapping;
       else if (config.output_key)  step.output_key       = config.output_key;
       if (config.compression_level && config.compression_level !== "none") step.compression_level = config.compression_level;
+      // ACP session options for this use; omitted = the agent's own defaults.
+      if (config.model?.trim()) step.model = config.model.trim();
+      if (config.reasoning_effort?.trim()) step.reasoning_effort = config.reasoning_effort.trim();
+      if (config.acp_config_options && Object.keys(config.acp_config_options).length > 0) step.acp_config_options = config.acp_config_options;
       if (config.env_vars && config.env_vars.length > 0) step.env_vars = config.env_vars;
       if (config.slack_input_key) step.slack_input_key = config.slack_input_key;
       if (config.input_mapping && Object.keys(config.input_mapping).length > 0) step.input_mapping = config.input_mapping;
@@ -507,6 +512,8 @@ export function apiStepToConfig(step: Record<string, unknown>): EditableNodeConf
     image:                step.image as string | undefined,
     helm_chart:           step.helm_chart as string | undefined,
     compression_level:    (step.compression_level as "none" | "lite" | "full" | "ultra" | undefined) ?? "none",
+    reasoning_effort:     step.reasoning_effort as string | undefined,
+    acp_config_options:   step.acp_config_options as Record<string, string> | undefined,
     env_vars:             (step.env_vars as EnvVarEntry[] | undefined) ?? [],
     slack_notifications:  step.slack_notifications as boolean | undefined,
     slack_input_key:      step.slack_input_key as string | undefined,
@@ -2777,6 +2784,19 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                 </div>
               </PropField>
             )}
+            <AgentSessionFields
+              stepId={node.id}
+              model={config.model}
+              reasoningEffort={config.reasoning_effort}
+              readonly={!!readonly}
+              onChange={(patch) => onChange(node.id, patch)}
+            />
+            <KVEditor
+              label="Session options"
+              hint="Other ACP session options for this step (configId → value), e.g. fast-mode → off"
+              value={config.acp_config_options ?? {}}
+              onChange={(v) => onChange(node.id, { acp_config_options: Object.keys(v).length > 0 ? v : undefined })}
+            />
             <PropField label="Compression" hint="Compress agent responses (mirrors caveman mode levels)">
               <select value={config.compression_level ?? "none"}
                 onChange={(e) => onChange(node.id, { compression_level: e.target.value as "none" | "lite" | "full" | "ultra" })}
