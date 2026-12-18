@@ -68,6 +68,8 @@ import { LibraryPanel } from "./panels/LibraryPanel";
 import { BrainHealthIndicator } from "./BrainAccess";
 import { DuplicateWorkflowDialog, IntegrationWorkflowBadge, WorkflowIntegrationBar } from "./IntegrationWorkflows";
 import { integrationOf, visibleWorkflows } from "@/lib/integrationWorkflows";
+import { groupWorkflowsByIntegration } from "@/lib/workflowGroups";
+import { IntegrationWorkflowStack } from "./IntegrationWorkflowStack";
 import { SentryHealthIndicator } from "./SentryIntegration";
 import { WorkflowEditor, AgentEditor, DatasourceEditor, apiStepToConfig, editableToApiPayload } from "./WorkflowEditor";
 import { deriveEdges } from "@/lib/graphEdges";
@@ -863,21 +865,35 @@ export function Dashboard() {
               </>
             }>
             <div className="flex-1 overflow-y-auto p-2 space-y-1">
-              {visibleWorkflows(wfList, me).map((wf) => (
-                <WorkflowDefinitionCard
-                  key={wf.id}
-                  workflow={wf}
-                  selected={editingWorkflow?.id === wf.id}
-                  loading={editorLoading && editingWorkflow?.id === wf.id}
-                  hidden={hiddenWorkflows.has(wf.id)}
-                  disabled={wf.enabled === false}
-                  onEdit={() => handleEditWorkflow(wf.id)}
-                  onDelete={() => handleDeleteWorkflow(wf.id)}
-                  onToggleHidden={() => toggleHiddenWorkflow(wf.id)}
-                  onToggleEnabled={() => handleToggleWorkflowEnabled(wf.id)}
-                  onDuplicate={() => setDuplicating(wf)}
-                />
-              ))}
+              {(() => {
+                const card = (wf: WorkflowDefinition) => (
+                  <WorkflowDefinitionCard
+                    key={wf.id}
+                    workflow={wf}
+                    selected={editingWorkflow?.id === wf.id}
+                    loading={editorLoading && editingWorkflow?.id === wf.id}
+                    hidden={hiddenWorkflows.has(wf.id)}
+                    disabled={wf.enabled === false}
+                    onEdit={() => handleEditWorkflow(wf.id)}
+                    onDelete={() => handleDeleteWorkflow(wf.id)}
+                    onToggleHidden={() => toggleHiddenWorkflow(wf.id)}
+                    onToggleEnabled={() => handleToggleWorkflowEnabled(wf.id)}
+                    onDuplicate={() => setDuplicating(wf)}
+                  />
+                );
+                // An integration's workflows (gbrain's pack, say) fold into one
+                // stack each, so they don't bury the user's own workflows.
+                const { own, groups } = groupWorkflowsByIntegration(visibleWorkflows(wfList, me));
+                return (
+                  <>
+                    {own.map(card)}
+                    {groups.map((g) => (
+                      <IntegrationWorkflowStack key={g.integration} group={g}
+                        selectedId={editingWorkflow?.id ?? null} renderWorkflow={card} />
+                    ))}
+                  </>
+                );
+              })()}
               {!wfListLoading && wfList.length === 0 && (
                 <div className="flex flex-col items-center justify-center h-32 gap-2 text-center">
                   <p className="text-2xl">🔗</p>
@@ -1230,14 +1246,21 @@ export function WorkflowDefinitionCard({ workflow, selected, loading, hidden, di
         )}
         onClick={onEdit}
       >
-        <div className={clsx("flex items-start gap-2", "pr-24")}>
+        {/* Name, badges and description get the full width; the actions sit
+            in the footer next to the id, never on top of the name. */}
+        <div className="flex items-start gap-2">
           {loading
             ? <Loader2 className="w-4 h-4 mt-0.5 shrink-0 text-violet-400 animate-spin" />
             : <span className="text-base leading-none mt-0.5 shrink-0">🔗</span>
           }
-          <div className="min-w-0">
-            <div className="flex items-center gap-1.5 min-w-0">
-              <p className="text-xs font-semibold text-slate-200 truncate">{workflow.name}</p>
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-semibold text-slate-200 truncate" title={workflow.name}>{workflow.name}</p>
+            <div className="flex flex-wrap items-center gap-1 mt-0.5 empty:hidden">
+              {disabled && (
+                <span className="shrink-0 px-1.5 py-px rounded border border-dotted border-amber-700 text-[9px] font-semibold text-amber-400">
+                  Disabled
+                </span>
+              )}
               {/* Seen by the integration's admins only, whatever visibility it
                   stores, so no visibility badge: the integration badge says it. */}
               {!system && <VisibilityBadge resource={workflow} />}
@@ -1249,64 +1272,67 @@ export function WorkflowDefinitionCard({ workflow, selected, loading, hidden, di
                 {workflow.description}
               </p>
             )}
-            <p className="text-[10px] text-slate-600 mt-1 font-mono">{workflow.id}</p>
           </div>
         </div>
-
-        <div className="absolute top-2 right-2 flex items-center gap-0.5">
-          {/* Enable/disable toggle — always visible while disabled, like the eye */}
-          {!locked && (
+        <div className="flex items-center gap-2 mt-1 pl-6">
+          <p className="flex-1 min-w-0 text-[10px] text-slate-600 font-mono truncate" title={workflow.id}>{workflow.id}</p>
+          <div className="shrink-0 -mr-1 flex items-center gap-0.5">
+            {/* Enable/disable toggle — always visible while disabled, like the eye */}
+            {!locked && (
+              <button
+                onClick={(e) => { e.stopPropagation(); onToggleEnabled(); }}
+                className={clsx(
+                  "p-1 rounded transition-colors",
+                  disabled
+                    ? "text-amber-500 hover:text-amber-400"
+                    : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-slate-500 hover:text-emerald-400",
+                )}
+                title={disabled ? "Enable workflow" : "Disable workflow (blocks all triggers)"}
+                aria-label={`${disabled ? "Enable" : "Disable"} ${workflow.name}`}
+              >
+                {disabled ? <PowerOff className="w-3 h-3" /> : <Power className="w-3 h-3" />}
+              </button>
+            )}
+            {/* Duplicate — a copy is the safe way to change an integration default */}
+            {onDuplicate && (
+              <button
+                onClick={(e) => { e.stopPropagation(); onDuplicate(); }}
+                className="p-1 rounded hover:bg-slate-700 text-slate-500 hover:text-violet-400 transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100"
+                title="Duplicate" aria-label={`Duplicate ${workflow.name}`}
+              >
+                <Copy className="w-3 h-3" />
+              </button>
+            )}
+            {/* Eye toggle — always visible */}
             <button
-              onClick={(e) => { e.stopPropagation(); onToggleEnabled(); }}
+              onClick={(e) => { e.stopPropagation(); onToggleHidden(); }}
               className={clsx(
                 "p-1 rounded transition-colors",
-                disabled
-                  ? "text-amber-500 hover:text-amber-400"
-                  : "opacity-0 group-hover:opacity-100 text-slate-500 hover:text-emerald-400",
+                hidden
+                  ? "text-slate-500 hover:text-slate-300"
+                  : "opacity-0 group-hover:opacity-100 text-slate-500 hover:text-slate-300",
               )}
-              title={disabled ? "Enable workflow" : "Disable workflow (blocks all triggers)"}
+              title={hidden ? "Show runs" : "Hide runs"}
+              aria-label={`${hidden ? "Show" : "Hide"} runs of ${workflow.name}`}
             >
-              {disabled ? <PowerOff className="w-3 h-3" /> : <Power className="w-3 h-3" />}
+              {hidden ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
             </button>
-          )}
-          {/* Duplicate — a copy is the safe way to change an integration default */}
-          {onDuplicate && (
-            <button
-              onClick={(e) => { e.stopPropagation(); onDuplicate(); }}
-              className="p-1 rounded hover:bg-slate-700 text-slate-500 hover:text-violet-400 transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100"
-              title="Duplicate" aria-label={`Duplicate ${workflow.name}`}
-            >
-              <Copy className="w-3 h-3" />
-            </button>
-          )}
-          {/* Eye toggle — always visible */}
-          <button
-            onClick={(e) => { e.stopPropagation(); onToggleHidden(); }}
-            className={clsx(
-              "p-1 rounded transition-colors",
-              hidden
-                ? "text-slate-500 hover:text-slate-300"
-                : "opacity-0 group-hover:opacity-100 text-slate-500 hover:text-slate-300",
+            {!locked && (
+              <>
+                <button onClick={(e) => { e.stopPropagation(); onEdit(); }}
+                  className="p-1 rounded hover:bg-slate-700 text-slate-500 hover:text-violet-400 transition-colors opacity-0 group-hover:opacity-100" title="Edit">
+                  <Pencil className="w-3 h-3" />
+                </button>
+                <button onClick={(e) => { e.stopPropagation(); setConfirming(true); }}
+                  className="p-1 rounded hover:bg-slate-700 text-slate-500 hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100" title="Delete">
+                  <Trash2 className="w-3 h-3" />
+                </button>
+              </>
             )}
-            title={hidden ? "Show runs" : "Hide runs"}
-          >
-            {hidden ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-          </button>
-          {!locked && (
-            <>
-              <button onClick={(e) => { e.stopPropagation(); onEdit(); }}
-                className="p-1 rounded hover:bg-slate-700 text-slate-500 hover:text-violet-400 transition-colors opacity-0 group-hover:opacity-100" title="Edit">
-                <Pencil className="w-3 h-3" />
-              </button>
-              <button onClick={(e) => { e.stopPropagation(); setConfirming(true); }}
-                className="p-1 rounded hover:bg-slate-700 text-slate-500 hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100" title="Delete">
-                <Trash2 className="w-3 h-3" />
-              </button>
-            </>
-          )}
-          {locked && (
-            <span title="Read-only"><Lock className="w-3 h-3 text-slate-600" /></span>
-          )}
+            {locked && (
+              <span title="Read-only"><Lock className="w-3 h-3 text-slate-600" /></span>
+            )}
+          </div>
         </div>
       </div>
 

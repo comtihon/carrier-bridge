@@ -1,10 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { clsx } from "clsx";
-import { ChevronDown, ChevronRight, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { RunCard, RunCardBody, runRowClass } from "./RunCard";
 import { SystemWorkflowTag } from "./SystemWorkflowTag";
+import { StackChildren, StackedCard, StackToggle } from "./StackedCard";
 import { matchesAnyStatus } from "./RunStatusFilter";
 import { GROUP_RUNS_PAGE, useGroupRuns, useRunGroups } from "@/hooks/useRunGroups";
 import { systemWorkflowLabel } from "@/lib/systemWorkflow";
@@ -74,34 +74,22 @@ function RunStack({ group, open, onToggle, selectedRunId, onSelect }: {
   onSelect: (id: string) => void;
 }) {
   const system = systemWorkflowLabel({ integration: group.workflow_integration ?? group.latest.workflow_integration, managed_by: group.latest.workflow_managed_by });
-  const layers = Math.min(2, Math.max(0, group.total - 1));
-  const Chevron = open ? ChevronDown : ChevronRight;
   return (
     <div data-testid={`run-group-${group.workflow_id}`}>
-      <div className="relative" style={{ paddingBottom: layers * 4 }}>
-        {/* The cards underneath: a stack of runs, not one run. */}
-        {Array.from({ length: layers }, (_, i) => (
-          <div key={i} aria-hidden
-            className={clsx("absolute inset-x-0 rounded-xl border", system ? "border-indigo-900/60 bg-indigo-950/30" : "border-slate-800 bg-slate-900/60")}
-            style={{ top: (i + 1) * 4, bottom: (layers - 1 - i) * 4, left: (i + 1) * 4, right: (i + 1) * 4, zIndex: layers - i - 1 }} />
-        ))}
-        <div className={clsx("relative z-10 rounded-xl border transition-all", runRowClass(group.latest.id === selectedRunId, !!system))}>
-          <button type="button" onClick={onToggle} aria-expanded={open}
-            aria-label={`${open ? "Fold" : "Unfold"} ${group.workflow_name}: ${group.total} run${group.total === 1 ? "" : "s"}`}
-            className="w-full flex items-center gap-1.5 px-3 pt-2 text-left">
-            <Chevron className="w-3 h-3 shrink-0 text-slate-500" />
-            <span className="text-[11px] font-semibold text-slate-300 flex-1 truncate">{group.total} run{group.total === 1 ? "" : "s"}</span>
-            {system && <SystemWorkflowTag label={system} />}
-          </button>
-          <Counts counts={group.counts} />
-          <div role="button" tabIndex={0} className="px-3 pb-3 pt-1 cursor-pointer"
-            aria-label={`Open the latest run of ${group.workflow_name}`}
-            onClick={() => onSelect(group.latest.id)}
-            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(group.latest.id); } }}>
-            <RunCardBody run={group.latest} hideSystemTag />
-          </div>
+      <StackedCard count={group.total} tinted={!!system} className={runRowClass(group.latest.id === selectedRunId, !!system)}>
+        <StackToggle open={open} onToggle={onToggle}
+          label={`${open ? "Fold" : "Unfold"} ${group.workflow_name}: ${group.total} run${group.total === 1 ? "" : "s"}`}>
+          <span className="text-[11px] font-semibold text-slate-300 flex-1 truncate">{group.total} run{group.total === 1 ? "" : "s"}</span>
+          {system && <SystemWorkflowTag label={system} />}
+        </StackToggle>
+        <Counts counts={group.counts} />
+        <div role="button" tabIndex={0} className="px-3 pb-3 pt-1 cursor-pointer"
+          aria-label={`Open the latest run of ${group.workflow_name}`}
+          onClick={() => onSelect(group.latest.id)}
+          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(group.latest.id); } }}>
+          <RunCardBody run={group.latest} hideSystemTag />
         </div>
-      </div>
+      </StackedCard>
       {open && <GroupRuns workflowId={group.workflow_id} selectedRunId={selectedRunId} onSelect={onSelect} />}
     </div>
   );
@@ -126,7 +114,7 @@ function GroupRuns({ workflowId, selectedRunId, onSelect }: {
   const [page, setPage] = useState(0);
   const { runs, total, error, isLoading } = useGroupRuns(workflowId, page);
   return (
-    <div className="ml-3 mt-1 pl-2 border-l border-slate-800 flex flex-col gap-1" data-testid={`group-runs-${workflowId}`}>
+    <StackChildren testId={`group-runs-${workflowId}`}>
       {error && <p role="alert" className="text-[10px] text-red-400">{error instanceof Error ? error.message : "Failed to load runs"}</p>}
       {isLoading && runs.length === 0 && <Loader2 className="w-3 h-3 mx-auto my-2 text-slate-600 animate-spin" />}
       {runs.map((r) => (
@@ -137,7 +125,7 @@ function GroupRuns({ workflowId, selectedRunId, onSelect }: {
           onPrev={() => setPage((p) => Math.max(0, p - 1))}
           onNext={() => setPage((p) => p + 1)} />
       )}
-    </div>
+    </StackChildren>
   );
 }
 
