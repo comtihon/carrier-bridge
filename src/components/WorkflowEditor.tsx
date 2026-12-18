@@ -317,6 +317,7 @@ export function configToApiStep(config: EditableNodeConfig): Record<string, unkn
       if (config.sandbox !== false && config.timeout_seconds) step.timeout_seconds = config.timeout_seconds;
       break;
     case "langgraph-agent":
+    case "claude-agent":
       if (config.agent_id)         step.agent_id         = config.agent_id;
       if (config.runtime && config.runtime.kind !== "default") step.runtime = config.runtime;
       else if (config.runtime_override) step.runtime_override = config.runtime_override;
@@ -334,6 +335,8 @@ export function configToApiStep(config: EditableNodeConfig): Record<string, unkn
       if (config.slack_input_key) step.slack_input_key = config.slack_input_key;
       if (config.input_mapping && Object.keys(config.input_mapping).length > 0) step.input_mapping = config.input_mapping;
       if (config.brain_write_prefixes !== undefined) step.brain_write_prefixes = config.brain_write_prefixes;
+      if (config.user_template)    step.user_template    = config.user_template;
+      if (config.ignore_errors)    step.ignore_errors    = true;
       break;
     case "data_source":
       if (config.source)     step.source     = config.source;
@@ -2647,7 +2650,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
         )}
 
         {/* ── Agent ──────────────────────────────────────────────────── */}
-        {config.type === "langgraph-agent" && (
+        {(config.type === "langgraph-agent" || config.type === "claude-agent") && (
           <>
             {/* Narrows this visit's brain grant, e.g. to a planned item's prefixes. */}
             {(brainAccess === "write" || config.brain_write_prefixes !== undefined) && (

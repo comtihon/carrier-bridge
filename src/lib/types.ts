@@ -690,6 +690,7 @@ export type ApiStepType =
   | "slack"
   | "switch"
   | "langgraph-agent"
+  | "claude-agent"
   | "data_source"
   | "combined_datasource"
   | "data"
