@@ -11,6 +11,7 @@ import type {
   Sharing,
   RunTraceResponse,
   PaginatedRunsResponse,
+  PaginatedRunGroupsResponse,
   ApprovalCase,
   ApprovalCaseStatus,
   ApprovalListResponse,
@@ -187,6 +188,19 @@ export async function listWorkflowRuns(
     for (const id of excludeWorkflowIds) params.append("exclude_workflow_ids", id);
   }
   return request<PaginatedRunsResponse>(`/workflows/runs?${params}`);
+}
+
+/** Runs grouped by workflow, newest group first (`GET /workflows/runs/groups`). */
+export async function listRunGroups(
+  limit = 20,
+  offset = 0,
+  excludeWorkflowIds?: string[],
+): Promise<PaginatedRunGroupsResponse> {
+  const params = new URLSearchParams();
+  params.set("limit", String(limit));
+  params.set("offset", String(offset));
+  for (const id of excludeWorkflowIds ?? []) params.append("exclude_workflow_ids", id);
+  return request<PaginatedRunGroupsResponse>(`/workflows/runs/groups?${params}`);
 }
 
 export async function approveWorkflowRun(
@@ -648,6 +662,11 @@ export type AgentAddonEntry =
 
 export interface AgentDefinition extends Ownership, Sharing {
   id: string;
+  /**
+   * Carrier's own default agent (`carrier-default`): provider and model
+   * agnostic, read-only, the dispatcher's last resort. Absent on older backends.
+   */
+  builtin?: boolean;
   name: string;
   description: string | null;
   /** "runner": the agent runs on a user's machine connected through acp-web-proxy. */
@@ -722,7 +741,7 @@ export async function listAgents(workflowId?: string | null): Promise<AgentDefin
 
 /** What a list of agents draws: no `agent_input` (the system prompt), no addons. */
 export type AgentSummary =
-  Pick<AgentDefinition, "id" | "name" | "description" | "default_runtime" | "max_concurrency"> & Ownership & Sharing & {
+  Pick<AgentDefinition, "id" | "name" | "description" | "default_runtime" | "max_concurrency" | "builtin"> & Ownership & Sharing & {
     runner_id?: string | null;
     pool_id?: string | null;
     acp_agent?: string | null;

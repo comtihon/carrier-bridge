@@ -40,7 +40,7 @@ import { newDynamicWorkflow } from "./dynamic/dynamicWorkflow";
 import { SubmitWorkflowModal } from "./SubmitWorkflowModal";
 import { ChatPanel } from "./ChatPanel";
 import { ScriptEditor, type ScriptDraft } from "./ScriptEditor";
-import { AccessSection, TeamTag, UsageScopeProvider, VisibilityBadge, useCurrentUser, useVisibilityDraft } from "./Visibility";
+import { AccessSection, IntegrationAccessNote, TeamTag, UsageScopeProvider, VisibilityBadge, useCurrentUser, useVisibilityDraft } from "./Visibility";
 import { ResourceGrants } from "./ResourceGrants";
 import { TeamsPanel } from "./panels/TeamsPanel";
 import { AdminView, type AdminTab } from "./admin/AdminView";
@@ -50,6 +50,8 @@ import type { GitHubSetupStatus } from "@/lib/githubIntegration";
 import { BrainsView } from "./admin/BrainsView";
 import { EventEditor, emptyEventDraft, eventToDraft, type EventDraft } from "./EventEditor";
 import { DockRail, PanelShell, PANEL_ORDER, type PanelId } from "./panels/dock";
+import { isShowing, toggledCenter } from "@/lib/centerToggle";
+import { SYSTEM_ROW, systemWorkflowLabel } from "@/lib/systemWorkflow";
 import { AgentsPanel } from "./panels/AgentsPanel";
 import { PoolsPanel } from "./panels/PoolsPanel";
 import { RuntimesPanel } from "./panels/RuntimesPanel";
@@ -281,8 +283,9 @@ function useHiddenWorkflows() {
 // ─── Main Dashboard ────────────────────────────────────────────────────────────
 
 /** Which editor the centre pane shows. */
-type CenterView =
-  | "run" | "workflow" | "script" | "event" | "agent" | "datasource" | "approval" | "admin" | "brains" | null;
+type CenterViewName =
+  | "run" | "workflow" | "script" | "event" | "agent" | "datasource" | "approval" | "admin" | "brains";
+type CenterView = CenterViewName | null;
 
 export function Dashboard() {
   const { hidden: hiddenWorkflows, toggle: toggleHiddenWorkflow } = useHiddenWorkflows();
@@ -359,6 +362,13 @@ export function Dashboard() {
   // Users and the login script: super admins only, in the centre pane.
   const [adminTab, setAdminTab] = useState<AdminTab>("users");
   const openAdmin = useCallback((tab: AdminTab) => { setAdminTab(tab); setCenter("admin"); }, []);
+  // The gbrain and Sentry icons open their Administration tab; a second click
+  // on the one already showing closes it again.
+  const adminOpenAt = (tab: AdminTab) => isShowing<CenterViewName, AdminTab>(center, "admin", tab, adminTab);
+  const toggleAdmin = useCallback((tab: AdminTab) => {
+    if (toggledCenter<CenterViewName, AdminTab>(center, "admin", tab, adminTab) === null) setCenter(null);
+    else openAdmin(tab);
+  }, [center, adminTab, openAdmin]);
   // GitHub sends the browser back to `#github-setup-<status>` after an install.
   const [githubSetup, setGitHubSetup] = useState<GitHubSetupStatus | null>(null);
   useGitHubSetupDeepLink(useCallback((status: GitHubSetupStatus) => {
@@ -603,7 +613,10 @@ export function Dashboard() {
 
   // ── Save (create or update) ───────────────────────────────────────────────
   const handleSaveWorkflow = useCallback(async (updated: EditableWorkflowDefinition) => {
-    if (wfAccess.missingTeam) {
+    // An integration's workflow is seen by that integration's admins only:
+    // its visibility is not the user's to change, so none is sent.
+    const accessPayload = wfIntegration?.integration ? {} : wfAccess.payload;
+    if (!wfIntegration?.integration && wfAccess.missingTeam) {
       setSaveError("Choose the team this workflow belongs to.");
       return;
     }
@@ -631,7 +644,7 @@ export function Dashboard() {
           use_meta_llm: payload.use_meta_llm,
           use_storage:  payload.use_storage,
           brain_access: payload.brain_access,
-          ...wfAccess.payload,
+          ...accessPayload,
         });
         const stored = ownershipOf(saved);
         setWfOwnership(stored);
@@ -650,7 +663,7 @@ export function Dashboard() {
     } finally {
       setSaving(false);
     }
-  }, [loadWorkflowList, wfAccess.payload, wfAccess.missingTeam]);
+  }, [loadWorkflowList, wfAccess.payload, wfAccess.missingTeam, wfIntegration]);
 
   // ── Enable / disable workflow ─────────────────────────────────────────────
   // The card flips immediately and rolls back if the PUT fails, matching how the
@@ -821,6 +834,7 @@ export function Dashboard() {
                 page={page} total={total} pageSize={ps}
                 onPrev={hasPrev ? prevPage : undefined}
                 onNext={hasNext ? nextPage : undefined}
+                excludeWorkflowIds={Array.from(hiddenWorkflows)}
               />
             </div>
           </PanelShell>
@@ -1010,7 +1024,11 @@ export function Dashboard() {
               onDuplicate={() => setDuplicating({ id: editingWorkflow.id, name: editingWorkflow.name, ...wfIntegration })}
             />
           )}
-          {wfAccess.supported && (
+          {wfIntegration?.integration ? (
+            <div className="px-4 py-2 border-b border-slate-800 bg-slate-900/40 shrink-0">
+              <IntegrationAccessNote integration={wfIntegration.integration} />
+            </div>
+          ) : wfAccess.supported && (
             <div className="px-4 py-2 border-b border-slate-800 bg-slate-900/40 shrink-0">
               <AccessSection resource={wfOwnership} isNew={!!editingWorkflow.isNew} draft={wfAccess} kind="workflow" />
               {!editingWorkflow.isNew && wfOwnership && (
@@ -1120,10 +1138,16 @@ export function Dashboard() {
           <div className="flex flex-col items-center gap-2">
             <TeamTag me={me} />
             <BackendHealthIndicator compact />
-            <BrainHealthIndicator compact onClick={isSuperAdmin(me) ? () => openAdmin("gbrain") : () => setCenter("brains")} />
-            <SentryHealthIndicator onClick={isSuperAdmin(me) ? () => openAdmin("integrations") : undefined} />
-            <AdminDockButton me={me} active={center === "admin"} onOpen={() => openAdmin(adminTab)} />
+            <BrainHealthIndicator compact
+              active={isSuperAdmin(me) ? adminOpenAt("gbrain") : center === "brains"}
+              onClick={isSuperAdmin(me) ? () => toggleAdmin("gbrain") : () => setCenter((c) => toggledCenter<CenterViewName, AdminTab>(c, "brains"))} />
+            <SentryHealthIndicator active={adminOpenAt("integrations")}
+              onClick={isSuperAdmin(me) ? () => toggleAdmin("integrations") : undefined} />
           </div>
+        }
+        end={
+          <AdminDockButton me={me} active={center === "admin"}
+            onOpen={() => (toggledCenter<CenterViewName, AdminTab>(center, "admin") === null ? setCenter(null) : openAdmin(adminTab))} />
         }
       />
 
@@ -1173,6 +1197,7 @@ export function WorkflowDefinitionCard({ workflow, selected, loading, hidden, di
   const [confirming, setConfirming] = useState(false);
   // Someone else's workflow behaves like a read-only one: no edit, no delete.
   const locked = !!workflow.readonly || workflow.can_edit === false;
+  const system = systemWorkflowLabel(workflow);
 
   return (
     <>
@@ -1191,7 +1216,10 @@ export function WorkflowDefinitionCard({ workflow, selected, loading, hidden, di
               ? "border-slate-800 bg-slate-900/20"
               : selected
                 ? "border-violet-600 bg-violet-950/40"
-                : "border-slate-800 bg-slate-900/40 hover:border-slate-700 hover:bg-slate-800/40",
+                : system
+                  ? SYSTEM_ROW
+                  : "border-slate-800 bg-slate-900/40 hover:border-slate-700 hover:bg-slate-800/40",
+          disabled && system && "bg-indigo-950/20",
           hidden ? "opacity-50" : disabled && "opacity-70",
         )}
         onClick={onEdit}
@@ -1204,7 +1232,9 @@ export function WorkflowDefinitionCard({ workflow, selected, loading, hidden, di
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 min-w-0">
               <p className="text-xs font-semibold text-slate-200 truncate">{workflow.name}</p>
-              <VisibilityBadge resource={workflow} />
+              {/* Seen by the integration's admins only, whatever visibility it
+                  stores, so no visibility badge: the integration badge says it. */}
+              {!system && <VisibilityBadge resource={workflow} />}
               <IntegrationWorkflowBadge workflow={workflow} />
             </div>
             {workflow.description && (

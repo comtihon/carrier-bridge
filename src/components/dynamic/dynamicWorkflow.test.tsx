@@ -70,8 +70,12 @@ describe("dynamic workflow model", () => {
   });
 
   it("reports config problems the backend would refuse", () => {
-    expect(dynamicConfigProblems({ agent_pool: [] })).toContain("Select at least one agent for the pool.");
-    expect(dynamicConfigProblems({ agent_pool: [{ agent_id: "v", categories: ["validation"] }] }).join()).toMatch(/execution/);
+    // Without the built-in fallback the pool must be able to execute.
+    expect(dynamicConfigProblems({ agent_pool: [], default_agent: false })).toContain("Select at least one agent for the pool.");
+    expect(dynamicConfigProblems({ agent_pool: [{ agent_id: "v", categories: ["validation"] }], default_agent: false }).join()).toMatch(/execution/);
+    // With it (the default) the built-in agent takes whatever no pool agent fits.
+    expect(dynamicConfigProblems({ agent_pool: [] })).toEqual([]);
+    expect(dynamicConfigProblems({ agent_pool: [{ agent_id: "v", categories: ["validation"] }] })).toEqual([]);
     expect(dynamicConfigProblems({ agent_pool: [{ agent_id: "c" }] })).toEqual([]);
   });
 
@@ -90,7 +94,12 @@ describe("dynamic designer", () => {
     expect(screen.getByText(/picks agents by their description/)).toBeTruthy();
 
     const save = screen.getByRole("button", { name: /Save/ }) as HTMLButtonElement;
-    expect(save.disabled).toBe(true); // empty pool
+    const fallback = screen.getByRole("checkbox", { name: /Fall back to the built-in default agent/ });
+    expect(fallback).toBeChecked();
+    expect(save.disabled).toBe(false); // empty pool, but the built-in agent takes the jobs
+    fireEvent.click(fallback);
+    await waitFor(() => expect(save.disabled).toBe(true)); // empty pool, no fallback
+    fireEvent.click(fallback);
 
     fireEvent.click(screen.getByLabelText("Use Coder"));
     fireEvent.change(screen.getByLabelText("Automation mode"), { target: { value: "ask" } });

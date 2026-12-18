@@ -286,3 +286,28 @@ describe("gbrain nodes in the workflow editor", () => {
     expect(configToApiStep(apiStepToConfig(listed))).toMatchObject({ brain_write_prefixes: ["kb/a/"] });
   });
 });
+
+// ─── Who sees an integration's workflow ───────────────────────────────────────
+
+describe("integration workflow visibility", () => {
+  it("states the integration-admins-only rule instead of offering a visibility picker", async () => {
+    const { IntegrationAccessNote } = await import("./Visibility");
+    render(<IntegrationAccessNote integration="gbrain" />);
+    const note = screen.getByTestId("integration-access");
+    expect(note).toHaveTextContent("Integration admins only");
+    expect(note).toHaveTextContent("Only users who can configure gbrain see this workflow and its runs.");
+    expect(screen.queryByRole("radio")).toBeNull();
+  });
+
+  it("tints a default workflow's card and drops the misleading Public badge", () => {
+    const wf: WorkflowDefinition = {
+      id: "gbrain-dream", name: "Dream", description: "", steps: [], visibility: "public",
+      integration: "gbrain", managed_by: "integration:gbrain", default_key: "dream",
+    };
+    const { container } = render(<WorkflowDefinitionCard workflow={wf} selected={false} loading={false} hidden={false} disabled={false}
+      onEdit={vi.fn()} onDelete={vi.fn()} onToggleHidden={vi.fn()} onToggleEnabled={vi.fn()} />);
+    expect(screen.getByTestId("integration-workflow-badge")).toHaveTextContent("gbrain");
+    expect(screen.queryByText(/^Public$/i)).toBeNull();
+    expect(container.firstElementChild?.className).toMatch(/bg-indigo-950/);
+  });
+});

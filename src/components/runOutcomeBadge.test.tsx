@@ -87,7 +87,8 @@ describe("WorkflowList outcome filters", () => {
 
   it("Done shows clean and completed-with-errors runs, not failed ones", () => {
     render(<WorkflowList {...props} />);
-    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    fireEvent.click(screen.getByRole("button", { name: /Status filter/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Done" }));
     expect(screen.getByText("Workflow clean")).toBeInTheDocument();
     expect(screen.getByText("Workflow partial")).toBeInTheDocument();
     expect(screen.queryByText("Workflow broken")).not.toBeInTheDocument();
@@ -95,7 +96,8 @@ describe("WorkflowList outcome filters", () => {
 
   it("Failed shows failed-outcome and completed-with-errors runs", () => {
     render(<WorkflowList {...props} />);
-    fireEvent.click(screen.getByRole("button", { name: "Failed" }));
+    fireEvent.click(screen.getByRole("button", { name: /Status filter/ }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Failed" }));
     expect(screen.queryByText("Workflow clean")).not.toBeInTheDocument();
     expect(screen.getByText("Workflow partial")).toBeInTheDocument();
     expect(screen.getByText("Workflow broken")).toBeInTheDocument();

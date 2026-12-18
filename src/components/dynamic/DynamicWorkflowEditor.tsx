@@ -25,7 +25,7 @@ import { JOB_CATEGORIES } from "@/lib/types";
 import { dsFieldCls, dsFieldMonoCls } from "../fieldStyles";
 import { RuntimeSelect } from "../RuntimeSelect";
 import { AddonsEditor } from "../AddonsEditor";
-import { isRoleAgent, mergeAddons } from "@/lib/agentUsage";
+import { isBuiltinAgent, isRoleAgent, mergeAddons } from "@/lib/agentUsage";
 import { BrainAccessSelect, brainAccessOf } from "../BrainAccess";
 import { VisibilityBadge, scopeConflict, useUsageScope } from "../Visibility";
 import {
@@ -397,11 +397,29 @@ export function DynamicWorkflowEditor({ workflow, onSave, onCancel, saving, save
             {!agents && !agentsError && (
               <p className="text-xs text-slate-500 flex items-center gap-2"><Loader2 className="w-3 h-3 animate-spin" /> Loading agents…</p>
             )}
-            {agents && agents.length === 0 && <p className="text-xs text-slate-500">No agents defined yet. Create agents first.</p>}
+            {agents && agents.filter((a) => !isBuiltinAgent(a)).length === 0 && (
+              <p className="text-xs text-slate-500">No agents defined yet. Create agents, or let the built-in default agent take the jobs.</p>
+            )}
+            <label className="flex items-start gap-2 text-xs text-slate-300">
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={cfg.default_agent !== false}
+                disabled={readonly}
+                onChange={(e) => patch({ default_agent: e.target.checked })}
+              />
+              <span>
+                Fall back to the built-in default agent when no pool agent fits
+                <span className="block text-[11px] text-slate-500">
+                  Listed last for the dispatcher. It runs on this workflow owner&apos;s online runtime, or inside carrier on its own LLM.
+                </span>
+              </span>
+            </label>
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
               {/* Roles only: a machine's own agent is a runtime, chosen per agent under "Runs on".
                   One already in the pool stays listed so it can be taken out. */}
-              {(agents ?? []).filter((a) => isRoleAgent(a) || poolById.has(a.id)).map((a) => (
+              {/* The built-in agent is the checkbox above, not a pool member (unless put there before). */}
+              {(agents ?? []).filter((a) => (isRoleAgent(a) && !isBuiltinAgent(a)) || poolById.has(a.id)).map((a) => (
                 <PoolAgentCard
                   key={a.id}
                   agent={a}

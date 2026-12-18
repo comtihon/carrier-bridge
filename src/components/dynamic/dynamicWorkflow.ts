@@ -87,9 +87,12 @@ export function pickDynamicConfig(step: Record<string, unknown>): DynamicStepCon
 /** Problems that would make the backend refuse the config (mirrors validate_dynamic_steps). */
 export function dynamicConfigProblems(cfg: DynamicStepConfig): string[] {
   const problems: string[] = [];
-  if (!cfg.agent_pool.length) problems.push("Select at least one agent for the pool.");
+  // The built-in default agent fills any job no pool agent fits, so with it
+  // on, an empty pool or one without executors still runs.
+  const fallback = cfg.default_agent !== false;
+  if (!cfg.agent_pool.length && !fallback) problems.push("Select at least one agent for the pool.");
   const canExecute = cfg.agent_pool.some((a) => !a.categories?.length || a.categories.includes("execution"));
-  if (cfg.agent_pool.length && !canExecute) problems.push("No agent in the pool may fill execution jobs.");
+  if (cfg.agent_pool.length && !canExecute && !fallback) problems.push("No agent in the pool may fill execution jobs.");
   for (const [cat, slot] of Object.entries(cfg.jobs ?? {})) {
     if (slot && slot.min > slot.max) problems.push(`${CATEGORY_LABELS[cat as JobCategory]}: min exceeds max.`);
   }
