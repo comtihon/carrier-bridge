@@ -1072,6 +1072,20 @@ export type DataSourceAuth =
   | { type: "basic"; username: string; password: string }
   | { type: "header"; header_name: string; value: string }
   /**
+   * Secret sent as a query-string argument (`?<param_name>=<secret>`), for
+   * APIs that take a key nowhere else (Google Static Maps: `key=`). `value`
+   * reads back redacted; `secret_ref` (a Secret Manager reference) and
+   * `from_config` (a backend config key) are names, not secrets, and are
+   * returned as stored.
+   */
+  | {
+      type: "query";
+      param_name: string;
+      value: string;
+      secret_ref?: string | null;
+      from_config?: string | null;
+    }
+  /**
    * Bearer token minted by one of the backend's own OAuth2 identities at
    * request time. Carries no secret: the signing key stays in the backend's
    * config, so there is nothing to store, redact, or rotate here. `identity`
@@ -1101,6 +1115,9 @@ export type DataSourceAuthWrite =
   | { type: "basic"; username: string; from_config: string }
   | { type: "header"; header_name: string; value: string }
   | { type: "header"; header_name: string; from_config: string }
+  | { type: "query"; param_name: string; value: string }
+  | { type: "query"; param_name: string; from_config: string }
+  | { type: "query"; param_name: string; secret_ref: string }
   | { type: "service_identity"; identity?: string | null }
   | { type: "google"; impersonate_subject?: string | null; scopes?: string[] };
 
