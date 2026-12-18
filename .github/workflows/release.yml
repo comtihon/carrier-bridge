@@ -130,7 +130,7 @@ jobs:
 
       - name: Upload tarball (dry run)
         if: ${{ !inputs.publish }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: carrier-bridge-${{ steps.version.outputs.tag }}-dry-run
           path: carrier-bridge-${{ steps.version.outputs.tag }}.tar.gz
