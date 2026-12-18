@@ -321,6 +321,10 @@ export interface WorkflowRun {
   dynamic?: Record<string, DynamicRunState>;
   /** Live view of each job attempt's child run, keyed by child run id. */
   dynamic_jobs?: Record<string, DynamicJobRunSummary>;
+  /** The integration the run's workflow belongs to (gbrain, sentry, …); absent on older backends. */
+  workflow_integration?: string | null;
+  /** Set when the run's workflow is a default/system workflow an integration manages. */
+  workflow_managed_by?: string | null;
 }
 
 // ─── Dynamic workflows ───────────────────────────────────────────────────────
@@ -435,6 +439,25 @@ export interface DynamicJobRunSummary {
 
 export interface PaginatedRunsResponse {
   runs: WorkflowRun[];
+  total: number;
+}
+
+/** One row of `GET /workflows/runs/groups`: a workflow's runs, stacked. */
+export interface RunGroup {
+  workflow_id: string;
+  workflow_name: string;
+  workflow_integration?: string | null;
+  /** The workflow's newest run, shown on top of the stack. */
+  latest: WorkflowRun;
+  /** `running` covers running, waiting for approval and waiting for an agent. */
+  counts: { completed: number; failed: number; running: number };
+  /** Every run of the workflow (the counts need not add up to it: cancelled ones etc.). */
+  total: number;
+}
+
+export interface PaginatedRunGroupsResponse {
+  groups: RunGroup[];
+  /** Number of groups (workflows with runs). */
   total: number;
 }
 

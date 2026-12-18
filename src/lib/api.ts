@@ -11,6 +11,7 @@ import type {
   Sharing,
   RunTraceResponse,
   PaginatedRunsResponse,
+  PaginatedRunGroupsResponse,
   ApprovalCase,
   ApprovalCaseStatus,
   ApprovalListResponse,
@@ -187,6 +188,19 @@ export async function listWorkflowRuns(
     for (const id of excludeWorkflowIds) params.append("exclude_workflow_ids", id);
   }
   return request<PaginatedRunsResponse>(`/workflows/runs?${params}`);
+}
+
+/** Runs grouped by workflow, newest group first (`GET /workflows/runs/groups`). */
+export async function listRunGroups(
+  limit = 20,
+  offset = 0,
+  excludeWorkflowIds?: string[],
+): Promise<PaginatedRunGroupsResponse> {
+  const params = new URLSearchParams();
+  params.set("limit", String(limit));
+  params.set("offset", String(offset));
+  for (const id of excludeWorkflowIds ?? []) params.append("exclude_workflow_ids", id);
+  return request<PaginatedRunGroupsResponse>(`/workflows/runs/groups?${params}`);
 }
 
 export async function approveWorkflowRun(

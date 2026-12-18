@@ -27,6 +27,14 @@ function makeRun(id: string, overrides: Partial<WorkflowRun> = {}): WorkflowRun 
 
 const noop = vi.fn();
 
+/** Open the Status popup (unless open) and tick one status. */
+function pickStatus(label: string) {
+  if (!screen.queryByRole("dialog", { name: "Filter runs by status" })) {
+    fireEvent.click(screen.getByRole("button", { name: /Status filter/ }));
+  }
+  fireEvent.click(screen.getByRole("checkbox", { name: label }));
+}
+
 const baseProps = {
   selectedRunId: null as string | null,
   onSelect: noop,
@@ -86,14 +94,14 @@ describe("WorkflowList", () => {
     expect(screen.getByText("UPPERCASE FLOW")).toBeInTheDocument();
   });
 
-  it("filters by status pill", () => {
+  it("filters by a status chosen in the popup", () => {
     const runs = {
       r1: makeRun("r1", { workflow_name: "Running Flow", status: "running" }),
       r2: makeRun("r2", { workflow_name: "Done Flow", status: "completed" }),
     };
     render(<WorkflowList {...baseProps} runIds={["r1", "r2"]} runs={runs} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Running" }));
+    pickStatus("Running");
 
     expect(screen.getByText("Running Flow")).toBeInTheDocument();
     expect(screen.queryByText("Done Flow")).not.toBeInTheDocument();
@@ -107,7 +115,7 @@ describe("WorkflowList", () => {
     };
     render(<WorkflowList {...baseProps} runIds={["r1", "r2", "r3"]} runs={runs} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Running" }));
+    pickStatus("Running");
     fireEvent.change(screen.getByPlaceholderText("Search runs…"), {
       target: { value: "alpha" },
     });
@@ -121,7 +129,7 @@ describe("WorkflowList", () => {
     const runs = { r1: makeRun("r1", { status: "completed" }) };
     render(<WorkflowList {...baseProps} runIds={["r1"]} runs={runs} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Running" }));
+    pickStatus("Running");
 
     expect(screen.getByText("No runs match your filter.")).toBeInTheDocument();
   });
@@ -130,7 +138,7 @@ describe("WorkflowList", () => {
     const runs = { r1: makeRun("r1", { workflow_name: "Flow X", status: "completed" }) };
     render(<WorkflowList {...baseProps} runIds={["r1"]} runs={runs} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Running" }));
+    pickStatus("Running");
     fireEvent.click(screen.getByText("Clear filters"));
 
     expect(screen.getByText("Flow X")).toBeInTheDocument();
@@ -160,21 +168,21 @@ describe("WorkflowList", () => {
     };
     render(<WorkflowList {...baseProps} runIds={["r1", "r2"]} runs={runs} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Running" }));
+    pickStatus("Running");
 
     expect(screen.getByText("1 of 2 runs")).toBeInTheDocument();
   });
 
-  it("resets to all runs when 'All' pill is clicked", () => {
+  it("resets to all runs with 'Show all'", () => {
     const runs = {
       r1: makeRun("r1", { workflow_name: "Flow X", status: "completed" }),
     };
     render(<WorkflowList {...baseProps} runIds={["r1"]} runs={runs} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Running" }));
+    pickStatus("Running");
     expect(screen.queryByText("Flow X")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "All" }));
+    fireEvent.click(screen.getByRole("button", { name: "Show all" }));
     expect(screen.getByText("Flow X")).toBeInTheDocument();
   });
 });

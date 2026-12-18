@@ -834,6 +834,7 @@ export function Dashboard() {
                 page={page} total={total} pageSize={ps}
                 onPrev={hasPrev ? prevPage : undefined}
                 onNext={hasNext ? nextPage : undefined}
+                excludeWorkflowIds={Array.from(hiddenWorkflows)}
               />
             </div>
           </PanelShell>
