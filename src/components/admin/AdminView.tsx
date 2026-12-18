@@ -68,7 +68,7 @@ export function AdminView({ me, tab, onTabChange, onClose, githubSetup, onOpenWo
       {tab === "users" ? <UsersAdmin me={me} />
         : tab === "teams" ? <TeamsManager me={me} wide />
         : tab === "repositories" ? <DefinitionReposAdmin me={me} />
-        : tab === "integrations" ? <SentryAdmin />
+        : tab === "integrations" ? <SentryAdmin onOpenWorkflow={onOpenWorkflow} />
         : tab === "gbrain" ? <GbrainAdmin onOpenWorkflow={onOpenWorkflow} />
         : tab === "github" ? <GitHubAdmin setupStatus={githubSetup} />
         : <LoginScriptAdmin />}

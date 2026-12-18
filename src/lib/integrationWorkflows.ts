@@ -1,6 +1,6 @@
 /**
  * Integration-managed workflows: the default workflows an integration (gbrain
- * today, Sentry and GitHub later) seeds when it is first connected, and the
+ * and Sentry today, GitHub later) seeds when it is first connected, and the
  * copies users make of them. Both are admin-only: only someone who may change
  * the integration sees them. The backend filters too; this keeps the UI from
  * offering what the backend would refuse.

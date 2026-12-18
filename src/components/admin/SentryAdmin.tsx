@@ -13,6 +13,7 @@ import {
   OverrideActions, SecretFieldEditor, secretDraftDirty, secretInputOf, SourceNote, StatusPill,
   type SecretDraft,
 } from "./IntegrationSettingsParts";
+import { IntegrationDefaultWorkflows } from "./IntegrationDefaultWorkflows";
 
 type SecretField = "auth_token" | "client_secret";
 
@@ -40,7 +41,10 @@ const SECRET_META: Record<SecretField, { label: string; hint: string; refPlaceho
  * reference) and never returns it. A blank secret field keeps what the
  * override stores.
  */
-export function SentryAdmin() {
+export function SentryAdmin({ onOpenWorkflow }: {
+  /** Open a workflow in the editor (the default workflows' links). */
+  onOpenWorkflow?: (id: string) => void;
+} = {}) {
   const [settings, setSettings] = useState<SentrySettings | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -204,6 +208,10 @@ export function SentryAdmin() {
         />
       )}
       <ErrorLine error={error} />
+
+      {settings.status !== "not_configured" && (
+        <IntegrationDefaultWorkflows integration="sentry" onOpenWorkflow={onOpenWorkflow} />
+      )}
     </div>
   );
 }
