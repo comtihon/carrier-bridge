@@ -40,7 +40,7 @@ import { newDynamicWorkflow } from "./dynamic/dynamicWorkflow";
 import { SubmitWorkflowModal } from "./SubmitWorkflowModal";
 import { ChatPanel } from "./ChatPanel";
 import { ScriptEditor, type ScriptDraft } from "./ScriptEditor";
-import { AccessSection, TeamTag, UsageScopeProvider, VisibilityBadge, useCurrentUser, useVisibilityDraft } from "./Visibility";
+import { AccessSection, IntegrationAccessNote, TeamTag, UsageScopeProvider, VisibilityBadge, useCurrentUser, useVisibilityDraft } from "./Visibility";
 import { ResourceGrants } from "./ResourceGrants";
 import { TeamsPanel } from "./panels/TeamsPanel";
 import { AdminView, type AdminTab } from "./admin/AdminView";
@@ -51,6 +51,7 @@ import { BrainsView } from "./admin/BrainsView";
 import { EventEditor, emptyEventDraft, eventToDraft, type EventDraft } from "./EventEditor";
 import { DockRail, PanelShell, PANEL_ORDER, type PanelId } from "./panels/dock";
 import { isShowing, toggledCenter } from "@/lib/centerToggle";
+import { SYSTEM_ROW, systemWorkflowLabel } from "@/lib/systemWorkflow";
 import { AgentsPanel } from "./panels/AgentsPanel";
 import { PoolsPanel } from "./panels/PoolsPanel";
 import { RuntimesPanel } from "./panels/RuntimesPanel";
@@ -612,7 +613,10 @@ export function Dashboard() {
 
   // ── Save (create or update) ───────────────────────────────────────────────
   const handleSaveWorkflow = useCallback(async (updated: EditableWorkflowDefinition) => {
-    if (wfAccess.missingTeam) {
+    // An integration's workflow is seen by that integration's admins only:
+    // its visibility is not the user's to change, so none is sent.
+    const accessPayload = wfIntegration?.integration ? {} : wfAccess.payload;
+    if (!wfIntegration?.integration && wfAccess.missingTeam) {
       setSaveError("Choose the team this workflow belongs to.");
       return;
     }
@@ -640,7 +644,7 @@ export function Dashboard() {
           use_meta_llm: payload.use_meta_llm,
           use_storage:  payload.use_storage,
           brain_access: payload.brain_access,
-          ...wfAccess.payload,
+          ...accessPayload,
         });
         const stored = ownershipOf(saved);
         setWfOwnership(stored);
@@ -659,7 +663,7 @@ export function Dashboard() {
     } finally {
       setSaving(false);
     }
-  }, [loadWorkflowList, wfAccess.payload, wfAccess.missingTeam]);
+  }, [loadWorkflowList, wfAccess.payload, wfAccess.missingTeam, wfIntegration]);
 
   // ── Enable / disable workflow ─────────────────────────────────────────────
   // The card flips immediately and rolls back if the PUT fails, matching how the
@@ -1019,7 +1023,11 @@ export function Dashboard() {
               onDuplicate={() => setDuplicating({ id: editingWorkflow.id, name: editingWorkflow.name, ...wfIntegration })}
             />
           )}
-          {wfAccess.supported && (
+          {wfIntegration?.integration ? (
+            <div className="px-4 py-2 border-b border-slate-800 bg-slate-900/40 shrink-0">
+              <IntegrationAccessNote integration={wfIntegration.integration} />
+            </div>
+          ) : wfAccess.supported && (
             <div className="px-4 py-2 border-b border-slate-800 bg-slate-900/40 shrink-0">
               <AccessSection resource={wfOwnership} isNew={!!editingWorkflow.isNew} draft={wfAccess} kind="workflow" />
               {!editingWorkflow.isNew && wfOwnership && (
@@ -1188,6 +1196,7 @@ export function WorkflowDefinitionCard({ workflow, selected, loading, hidden, di
   const [confirming, setConfirming] = useState(false);
   // Someone else's workflow behaves like a read-only one: no edit, no delete.
   const locked = !!workflow.readonly || workflow.can_edit === false;
+  const system = systemWorkflowLabel(workflow);
 
   return (
     <>
@@ -1206,7 +1215,10 @@ export function WorkflowDefinitionCard({ workflow, selected, loading, hidden, di
               ? "border-slate-800 bg-slate-900/20"
               : selected
                 ? "border-violet-600 bg-violet-950/40"
-                : "border-slate-800 bg-slate-900/40 hover:border-slate-700 hover:bg-slate-800/40",
+                : system
+                  ? SYSTEM_ROW
+                  : "border-slate-800 bg-slate-900/40 hover:border-slate-700 hover:bg-slate-800/40",
+          disabled && system && "bg-indigo-950/20",
           hidden ? "opacity-50" : disabled && "opacity-70",
         )}
         onClick={onEdit}
@@ -1219,7 +1231,9 @@ export function WorkflowDefinitionCard({ workflow, selected, loading, hidden, di
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 min-w-0">
               <p className="text-xs font-semibold text-slate-200 truncate">{workflow.name}</p>
-              <VisibilityBadge resource={workflow} />
+              {/* Seen by the integration's admins only, whatever visibility it
+                  stores, so no visibility badge: the integration badge says it. */}
+              {!system && <VisibilityBadge resource={workflow} />}
               <IntegrationWorkflowBadge workflow={workflow} />
             </div>
             {workflow.description && (

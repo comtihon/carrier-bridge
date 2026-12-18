@@ -183,6 +183,26 @@ function visibilityNote(visibility: Visibility, kind: string, team: string | nul
  * The access block at the top of a resource editor: owner, visibility, and —
  * when the caller cannot edit — why the form is read-only.
  */
+/**
+ * Who sees an integration's workflow (a default one or a copy): only those who
+ * may configure that integration, whatever the stored `visibility` says —
+ * a global pack stores "public", which is not who can see it. So no picker
+ * and no grants here, only the rule.
+ */
+export function IntegrationAccessNote({ integration }: { integration: string }) {
+  return (
+    <div className="flex items-center gap-3 flex-wrap" data-testid="integration-access">
+      <span className="text-xs font-medium text-slate-400">Visibility</span>
+      <span className="px-1.5 py-0.5 rounded border border-indigo-800 bg-indigo-950/50 text-[11px] font-semibold text-indigo-200">
+        Integration admins only
+      </span>
+      <span className="text-[11px] text-slate-500">
+        Only users who can configure {integration} see this workflow and its runs.
+      </span>
+    </div>
+  );
+}
+
 export function AccessSection({
   resource, isNew, draft, kind,
 }: {
