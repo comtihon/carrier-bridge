@@ -362,6 +362,11 @@ export interface DynamicStepConfig {
   dispatcher_provider?: string | null;
   dispatcher_model?: string | null;
   dispatcher_instructions?: string;
+  /**
+   * Offer carrier's built-in default agent to the dispatcher as the lowest
+   * priority: used only when no pool agent fits a job. Absent means true.
+   */
+  default_agent?: boolean;
   shared_volume?: { mount_point: string; ttl?: string } | null;
   repo?: { url: string; base_branch?: string; verify?: string[] } | null;
   output_key?: string | null;

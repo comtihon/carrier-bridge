@@ -662,6 +662,11 @@ export type AgentAddonEntry =
 
 export interface AgentDefinition extends Ownership, Sharing {
   id: string;
+  /**
+   * Carrier's own default agent (`carrier-default`): provider and model
+   * agnostic, read-only, the dispatcher's last resort. Absent on older backends.
+   */
+  builtin?: boolean;
   name: string;
   description: string | null;
   /** "runner": the agent runs on a user's machine connected through acp-web-proxy. */
@@ -736,7 +741,7 @@ export async function listAgents(workflowId?: string | null): Promise<AgentDefin
 
 /** What a list of agents draws: no `agent_input` (the system prompt), no addons. */
 export type AgentSummary =
-  Pick<AgentDefinition, "id" | "name" | "description" | "default_runtime" | "max_concurrency"> & Ownership & Sharing & {
+  Pick<AgentDefinition, "id" | "name" | "description" | "default_runtime" | "max_concurrency" | "builtin"> & Ownership & Sharing & {
     runner_id?: string | null;
     pool_id?: string | null;
     acp_agent?: string | null;

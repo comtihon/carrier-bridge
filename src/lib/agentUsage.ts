@@ -86,3 +86,16 @@ export function mergeAddons(base: AgentAddonEntry[], overrides: AgentAddonEntry[
     ...overrides,
   ];
 }
+
+/** Id of carrier's built-in default agent. */
+export const DEFAULT_AGENT_ID = "carrier-default";
+
+/** Carrier's built-in agent: read-only, listed last, drawn apart from users' agents. */
+export function isBuiltinAgent(a: { id: string; builtin?: boolean }): boolean {
+  return a.builtin === true || a.id === DEFAULT_AGENT_ID;
+}
+
+/** Users' agents first (in the order given), the built-in one last. */
+export function builtinLast<T extends { id: string; builtin?: boolean }>(agents: T[]): T[] {
+  return [...agents.filter((a) => !isBuiltinAgent(a)), ...agents.filter(isBuiltinAgent)];
+}

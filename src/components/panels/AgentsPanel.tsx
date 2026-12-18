@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Bot, Loader2, Plus, Trash2 } from "lucide-react";
 import { clsx } from "clsx";
 import { deleteAgent, listAgentSummaries, type AgentSummary } from "@/lib/api";
-import { roleAgents } from "@/lib/agentUsage";
+import { builtinLast, isBuiltinAgent, roleAgents } from "@/lib/agentUsage";
 import { PanelShell } from "./dock";
 import { PrivateBadge, canEdit } from "../Visibility";
 import { accessLabel } from "../ResourceGrants";
@@ -40,7 +40,7 @@ export function AgentsPanel({
     try {
       // Roles only: a machine's own agent (no prompt, added from the Runners
       // panel) is a runtime and is listed under Runtimes.
-      setAgents(roleAgents(await listAgentSummaries()));
+      setAgents(builtinLast(roleAgents(await listAgentSummaries())));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load agents");
     } finally {
@@ -84,21 +84,31 @@ export function AgentsPanel({
               <p className="text-xs text-slate-500">No agents yet.</p>
             </div>
           )}
-          {agents.map((a) => (
+          {agents.map((a) => {
+            const builtin = isBuiltinAgent(a);
+            return (
             <div key={a.id}
+              data-testid={`agent-${a.id}`}
               onClick={() => onOpen(a.id)}
+              title={builtin ? "Built into carrier: any provider and model, on the workflow owner's runtime or inside carrier. Dynamic workflows fall back to it when no pool agent fits. Read-only." : undefined}
               className={clsx(
                 "group rounded-xl border px-3 py-2.5 cursor-pointer transition-all",
                 selectedId === a.id
                   ? "border-fuchsia-600 bg-fuchsia-950/30"
-                  : "border-slate-800 bg-slate-900/40 hover:border-slate-700 hover:bg-slate-800/40",
+                  : builtin
+                    ? "border-amber-900/70 bg-amber-950/20 hover:border-amber-800 hover:bg-amber-950/40"
+                    : "border-slate-800 bg-slate-900/40 hover:border-slate-700 hover:bg-slate-800/40",
               )}>
               <div className="flex items-start gap-2">
-                <Bot className="w-4 h-4 mt-0.5 shrink-0 text-fuchsia-400" />
+                <Bot className={clsx("w-4 h-4 mt-0.5 shrink-0", builtin ? "text-amber-400" : "text-fuchsia-400")} />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5 min-w-0">
                     <p className="text-xs font-semibold text-slate-200 truncate">{a.name || a.id}</p>
-                    <PrivateBadge resource={a} />
+                    {builtin ? (
+                      <span className="shrink-0 rounded border border-amber-700/70 bg-amber-950/50 px-1 text-[9px] font-semibold uppercase tracking-wide text-amber-200">
+                        built-in
+                      </span>
+                    ) : <PrivateBadge resource={a} />}
                     {a.granted_access && (
                       <span
                         title={`Shared with you — ${accessLabel("agent", a.granted_access).toLowerCase()}`}
@@ -118,7 +128,7 @@ export function AgentsPanel({
                     )}
                   </p>
                 </div>
-                {canEdit(a) && (
+                {!builtin && canEdit(a) && (
                   <button onClick={(e) => { e.stopPropagation(); setConfirming(a); }}
                     className="p-1 rounded hover:bg-slate-700 text-slate-500 hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100"
                     title="Delete">
@@ -127,7 +137,8 @@ export function AgentsPanel({
                 )}
               </div>
             </div>
-          ))}
+            );
+          })}
           {loading && agents.length > 0 && (
             <Loader2 className="w-3 h-3 mx-auto text-slate-600 animate-spin" />
           )}
