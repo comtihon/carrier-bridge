@@ -33,6 +33,7 @@ import { DatasourceParamsEditor } from "@/components/DatasourceParamsEditor";
 import { agentDisplayName, autoUpdateOf, proxyUpdateText } from "@/lib/runners";
 import { RuntimeSelect } from "./RuntimeSelect";
 import { AddonsEditor } from "./AddonsEditor";
+import { AgentStepMcpAccess } from "./McpAccessEditor";
 import { roleAgents, type RuntimeSelection } from "@/lib/agentUsage";
 import { fetchWorkflows, listRunners, updateRunner, listRuntimePools, type RuntimePool, type AgentRuntime, type Runner, listAgents, getAgent, createAgent, updateAgent, updateAgentAddons, deleteAgent, listMcpIntegrations, listAgentTools, type AgentToolInfo, type AgentDefinition, type McpIntegration, listDatasources, createDatasource, updateDatasource, deleteDatasource, probeDatasource, tryDatasourceOperation, fetchDatasourceSchema, uploadDatasourceSchema, listConfigKeys, listServiceIdentities, getGoogleSheetsTemplate, DATASOURCE_SECRET_REDACTED, type GoogleSheetsTemplate, type DataSourceDefinition, type DataSourceKind, type DataSourceAuth, type DataSourceAuthWrite, type ServiceIdentitiesResponse, type DataSourceOperation, type DataSourceParamSpec, type DiscoveredSchema, type SchemaImportResult, type TryOperationDestructivePlan, listEvents, createEvent, updateEvent, deleteEvent, EventNameConflictError, type EventDefinition } from "@/lib/api";
 import { BACKEND_URL } from "@/lib/config";
@@ -324,6 +325,8 @@ export function configToApiStep(config: EditableNodeConfig): Record<string, unkn
       if (config.runtime && config.runtime.kind !== "default") step.runtime = config.runtime;
       else if (config.runtime_override) step.runtime_override = config.runtime_override;
       if (config.addons && config.addons.length > 0) step.addons = config.addons;
+      // Narrows the agent's MCP access for this step only; absent = inherit.
+      if (config.mcp_access && Object.keys(config.mcp_access).length > 0) step.mcp_access = config.mcp_access;
       if (config.image)            step.image            = config.image;
       if (config.helm_chart)       step.helm_chart       = config.helm_chart;
       if (config.output_mapping && Object.keys(config.output_mapping).length > 0) step.output_mapping = config.output_mapping;
@@ -442,6 +445,10 @@ export function configToApiStep(config: EditableNodeConfig): Record<string, unkn
 }
 
 /** A string list from the API: an array, or a comma-separated string (hand-written YAML). */
+function isPlainRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
 function listOf(v: unknown): string[] | undefined {
   const items = Array.isArray(v) ? v.map(String) : typeof v === "string" ? v.split(",") : [];
   const out = items.map((s) => s.trim()).filter(Boolean);
@@ -514,6 +521,7 @@ export function apiStepToConfig(step: Record<string, unknown>): EditableNodeConf
     runtime:              (step.runtime as RuntimeSelection | undefined)
       ?? (step.runtime_override ? { kind: step.runtime_override as RuntimeSelection["kind"] } : undefined),
     addons:               step.addons as import("@/lib/api").AgentAddonEntry[] | undefined,
+    mcp_access:           isPlainRecord(step.mcp_access) ? step.mcp_access as EditableNodeConfig["mcp_access"] : undefined,
     image:                step.image as string | undefined,
     helm_chart:           step.helm_chart as string | undefined,
     compression_level:    (step.compression_level as "none" | "lite" | "full" | "ultra" | undefined) ?? "none",
@@ -2680,6 +2688,15 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                 overrides
                 value={config.addons ?? []}
                 onChange={(addons) => onChange(node.id, { addons: addons.length ? addons : undefined })}
+              />
+            </PropField>
+            <PropField label="GitHub/MCP access (narrow for this step)" hint="Cannot grant more than the agent has">
+              <AgentStepMcpAccess
+                agentId={config.agent_id}
+                overrides={config.addons}
+                value={config.mcp_access}
+                disabled={!!readonly}
+                onChange={(mcp_access) => onChange(node.id, { mcp_access })}
               />
             </PropField>
             {config.runtime_override === "docker" && (

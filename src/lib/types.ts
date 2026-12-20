@@ -327,6 +327,52 @@ export interface WorkflowRun {
   workflow_managed_by?: string | null;
 }
 
+// ─── MCP access (per-agent, narrowable per workflow use) ─────────────────────
+
+/** A named access level for one MCP server; "custom" = the tools/permissions given. */
+export type McpPreset = "full" | "read_write" | "read_only" | "issues" | "custom";
+export type McpPermissionLevel = "read" | "write";
+
+/**
+ * What one MCP server may do: the tools (fnmatch globs; null = the
+ * integration's own ceiling) and, for a GitHub App server, the App permissions
+ * its token is cut down to (null = everything the App has). On a workflow
+ * this only ever narrows the agent's own access.
+ */
+export interface McpAccessLimit {
+  preset?: McpPreset;
+  tools?: string[] | null;
+  permissions?: Record<string, McpPermissionLevel> | null;
+  /** Read-only clone of the repo for the agent; absent = true. */
+  git_read?: boolean;
+}
+
+/** An agent's access to one MCP server; `enabled` absent = true. */
+export interface McpServerAccess extends McpAccessLimit {
+  enabled?: boolean;
+}
+
+/** `true`/`false` is the legacy form: `true` = full access. */
+export type McpServerSetting = boolean | McpServerAccess;
+
+/** Per-step narrowing, keyed by server: `null` denies that server for the step. */
+export type McpAccessMap = Record<string, McpAccessLimit | null>;
+
+export interface McpPresetLimits {
+  tools: string[] | null;
+  permissions: Record<string, McpPermissionLevel> | null;
+}
+
+/** One server's entry of GET /integrations/mcp/access-presets. */
+export interface McpServerPresets {
+  name: string;
+  /** "github_app" for a server whose token is a GitHub App installation token. */
+  auth?: string | null;
+  allowed_tools?: string[] | null;
+  presets: Partial<Record<Exclude<McpPreset, "custom">, McpPresetLimits>>;
+  permissions_available?: string[];
+}
+
 // ─── Dynamic workflows ───────────────────────────────────────────────────────
 
 export type JobCategory = "planning" | "execution" | "validation" | "integration";
@@ -344,12 +390,16 @@ export interface PoolAgent {
   runtime?: RuntimeSelection;
   /** Addons for this workflow's use, overriding the agent's own of the same type. */
   addons?: AgentAddonEntry[];
+  /** Narrows this agent's MCP access in this workflow (never widens it). */
+  mcp_access?: McpAccessMap;
 }
 
 export interface JobSlot { min: number; max: number }
 
 export interface DynamicStepConfig {
   agent_pool: PoolAgent[];
+  /** Narrows MCP access for every job of this step (never widens it). */
+  mcp_access?: McpAccessMap;
   jobs?: Partial<Record<JobCategory, JobSlot>>;
   automation?: AutomationMode;
   limits?: {
@@ -1115,6 +1165,8 @@ export interface EditableNodeConfig {
   pvc_ttl?: string;
   // ── mcp addon ─────────────────────────────────────────────────────────────
   servers?: Record<string, boolean>;
+  // ── agent step: per-step MCP narrowing ────────────────────────────────────
+  mcp_access?: McpAccessMap;
   // ── tools addon ───────────────────────────────────────────────────────────
   tools?: Record<string, boolean>;
   // ── s3 addon ──────────────────────────────────────────────────────────────

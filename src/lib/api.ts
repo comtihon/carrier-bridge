@@ -36,6 +36,8 @@ import type {
   DefinitionRepoStatus,
   DefinitionRepoWebhookSecret,
   DefinitionRepoWrite,
+  McpServerPresets,
+  McpServerSetting,
 } from "./types";
 
 export type { BrainAccess, GrantAccess, GranteeType, Ownership, ResourceGrant, Sharing, Visibility } from "./types";
@@ -645,10 +647,13 @@ export interface McpIntegration {
   /** False when the server is declared but cannot be dialled — no endpoint or
    * command, or a bearer token env var with nothing behind it. */
   configured: boolean;
+  /** How the server authenticates, e.g. "github_app"; absent on older backends. */
+  auth?: string | null;
 }
 
 export type AgentAddonEntry =
-  | { type: "mcp"; servers: Record<string, boolean> }
+  /** Per server: `true`/`false` (legacy, `true` = full) or an access object. */
+  | { type: "mcp"; servers: Record<string, McpServerSetting> }
   | { type: "s3"; bucket: string; path: string }
   | { type: "tools"; tools: Record<string, boolean> }
   /**
@@ -795,6 +800,19 @@ export async function listAgentTools(): Promise<AgentToolInfo[]> {
 
 export async function listMcpIntegrations(): Promise<McpIntegration[]> {
   return request<McpIntegration[]>("/agents/mcp-integrations");
+}
+
+/**
+ * The access presets per MCP server. `null` when the backend predates the
+ * endpoint (404): callers then use the built-in copy (`FALLBACK_PRESETS`).
+ */
+export async function listMcpAccessPresets(): Promise<McpServerPresets[] | null> {
+  try {
+    return await request<McpServerPresets[]>("/integrations/mcp/access-presets");
+  } catch (e) {
+    if (isApiStatus(e, 404)) return null;
+    throw e;
+  }
 }
 
 export async function createAgent(payload: AgentCreateRequest): Promise<AgentDefinition> {
