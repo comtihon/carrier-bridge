@@ -25,6 +25,8 @@ import { JOB_CATEGORIES } from "@/lib/types";
 import { dsFieldCls, dsFieldMonoCls } from "../fieldStyles";
 import { RuntimeSelect } from "../RuntimeSelect";
 import { AddonsEditor } from "../AddonsEditor";
+import { McpAccessNarrowing } from "../McpAccessEditor";
+import { PRESET_LABELS, agentSetting, enabledServers, serverEnabled, serverPreset } from "@/lib/mcpAccess";
 import { isBuiltinAgent, isRoleAgent, mergeAddons } from "@/lib/agentUsage";
 import { BrainAccessSelect, brainAccessOf } from "../BrainAccess";
 import { VisibilityBadge, scopeConflict, useUsageScope } from "../Visibility";
@@ -70,7 +72,10 @@ export function addonBadges(addons: AgentAddonEntry[] | undefined): string[] {
   const out: string[] = [];
   for (const a of addons ?? []) {
     if (a.type === "mcp") {
-      const on = Object.entries(a.servers).filter(([, v]) => v).map(([k]) => k);
+      const on = Object.entries(a.servers).filter(([, v]) => serverEnabled(v)).map(([k, v]) => {
+        const preset = serverPreset(v);
+        return preset === "full" ? k : `${k} (${PRESET_LABELS[preset].toLowerCase()})`;
+      });
       if (on.length) out.push(`MCP: ${on.join(", ")}`);
     } else if (a.type === "tools") {
       const on = Object.entries(a.tools).filter(([, v]) => v).map(([k]) => k);
@@ -110,8 +115,10 @@ function PoolAgentCard({ agent, entry, readonly, onToggle, onChange, workflowId 
 }) {
   const selected = !!entry;
   const [showAddons, setShowAddons] = useState(false);
+  const [showAccess, setShowAccess] = useState(!!entry?.mcp_access);
   // Badges show what the agent gets in this workflow: its own addons with this use's overrides.
-  const badges = addonBadges(mergeAddons(agent.addons ?? [], entry?.addons ?? []));
+  const merged = mergeAddons(agent.addons ?? [], entry?.addons ?? []);
+  const badges = addonBadges(merged);
   // An agent this workflow's scope can't use can still be taken out of the
   // pool (it may predate a visibility change), just not put in.
   const conflict = scopeConflict(useUsageScope(), agent);
@@ -220,6 +227,29 @@ function PoolAgentCard({ agent, entry, readonly, onToggle, onChange, workflowId 
                   </div>
                 )}
               </div>
+              <div className="w-full">
+                <button type="button" onClick={() => setShowAccess((v) => !v)}
+                  className="text-[11px] text-sky-400 hover:underline">
+                  {showAccess ? "Hide GitHub/MCP access" : "GitHub/MCP access (narrow for this workflow)"}
+                  {entry.mcp_access ? ` (${Object.keys(entry.mcp_access).length} narrowed)` : ""}
+                </button>
+                {showAccess && (
+                  <div className="mt-2">
+                    <McpAccessNarrowing
+                      servers={enabledServers(merged)}
+                      settingFor={(s) => agentSetting(merged, s)}
+                      value={entry.mcp_access}
+                      disabled={readonly}
+                      label={`${agent.name || agent.id} in this workflow`}
+                      onChange={(mcp_access) => {
+                        const next: PoolAgent = { ...entry, mcp_access };
+                        if (!mcp_access) delete next.mcp_access;
+                        onChange(next);
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </div>
@@ -257,6 +287,16 @@ export function DynamicWorkflowEditor({ workflow, onSave, onCancel, saving, save
     () => (agents ? cfg.agent_pool.filter((p) => !agents.some((a) => a.id === p.agent_id)) : []),
     [agents, cfg.agent_pool],
   );
+
+  // Every MCP server some pool agent has (with this workflow's addon overrides).
+  const poolServers = useMemo(() => {
+    const out: string[] = [];
+    for (const p of cfg.agent_pool) {
+      const a = agents?.find((x) => x.id === p.agent_id);
+      for (const s of enabledServers(mergeAddons(a?.addons ?? [], p.addons ?? []))) if (!out.includes(s)) out.push(s);
+    }
+    return out;
+  }, [agents, cfg.agent_pool]);
 
   const patch = (p: Partial<DynamicStepConfig>) => setCfg((c) => ({ ...c, ...p }));
   const setPool = (pool: PoolAgent[]) => patch({ agent_pool: pool });
@@ -437,6 +477,23 @@ export function DynamicWorkflowEditor({ workflow, onSave, onCancel, saving, save
                 {!readonly && <button className="underline" onClick={() => togglePool(m.agent_id)}>Remove</button>}
               </div>
             ))}
+          </Section>
+
+          <Section
+            title="GitHub/MCP access"
+            hint="Narrows the MCP servers (e.g. GitHub) of every job in this workflow. It cannot grant more than an agent has; a pool agent's own narrowing applies on top."
+          >
+            <McpAccessNarrowing
+              servers={poolServers}
+              value={cfg.mcp_access}
+              disabled={readonly}
+              label="every job"
+              onChange={(mcp_access) => setCfg((c) => {
+                const next = { ...c, mcp_access };
+                if (!mcp_access) delete next.mcp_access;
+                return next;
+              })}
+            />
           </Section>
 
           <Section title="Jobs" hint="How many jobs of each category one run may hold. The dispatcher fills them; planning output is turned into execution and validation jobs.">
