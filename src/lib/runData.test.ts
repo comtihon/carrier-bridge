@@ -46,19 +46,27 @@ function fileResponse(body: string): Response {
 let fetchMock: ReturnType<typeof vi.fn>;
 let openMock: ReturnType<typeof vi.fn>;
 let clickMock: MockInstance<HTMLAnchorElement["click"]>;
+const createObjectURL = vi.fn<typeof URL.createObjectURL>(() => "blob:run-data");
+const revokeObjectURL = vi.fn<typeof URL.revokeObjectURL>();
 
 beforeEach(() => {
   fetchMock = vi.fn();
   openMock = vi.fn();
+  createObjectURL.mockClear();
+  revokeObjectURL.mockClear();
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   vi.stubGlobal("fetch", fetchMock);
   vi.stubGlobal("open", openMock);
-  // jsdom implements neither, and the anchor click is how the blob is saved.
-  URL.createObjectURL = vi.fn(() => "blob:run-data");
-  URL.revokeObjectURL = vi.fn();
+  // Give jsdom the blob URL methods without mutating its shared constructor.
+  vi.stubGlobal("URL", class extends URL {
+    static createObjectURL = createObjectURL;
+    static revokeObjectURL = revokeObjectURL;
+  });
   clickMock = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
 });
@@ -126,7 +134,12 @@ describe("downloadRunDataArtifact", () => {
       download: "open_projects.jsonl",
       href: "blob:run-data",
     });
-    expect(URL.createObjectURL).toHaveBeenCalledOnce();
+    expect(createObjectURL).toHaveBeenCalledOnce();
+    expect(revokeObjectURL).not.toHaveBeenCalled();
+
+    vi.runOnlyPendingTimers();
+
+    expect(revokeObjectURL).toHaveBeenCalledExactlyOnceWith("blob:run-data");
   });
 
   it("opens a signed url instead of fetching it", async () => {
@@ -137,6 +150,7 @@ describe("downloadRunDataArtifact", () => {
 
     expect(openMock).toHaveBeenCalledWith("https://storage.example/x?sig=abc", "_blank", "noopener");
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(createObjectURL).not.toHaveBeenCalled();
   });
 
   it("turns a 410 into RunDataExpiredError carrying the backend's detail", async () => {
