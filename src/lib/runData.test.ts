@@ -10,7 +10,7 @@
  * and it has to arrive as its own error type so the panel can explain it
  * instead of reporting a failure.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from "vitest";
 
 vi.mock("./oidc", () => ({ getAccessToken: vi.fn(async () => "tok_123") }));
 
@@ -45,18 +45,17 @@ function fileResponse(body: string): Response {
 
 let fetchMock: ReturnType<typeof vi.fn>;
 let openMock: ReturnType<typeof vi.fn>;
-let clickMock: ReturnType<typeof vi.fn>;
+let clickMock: MockInstance<HTMLAnchorElement["click"]>;
 
 beforeEach(() => {
   fetchMock = vi.fn();
   openMock = vi.fn();
-  clickMock = vi.fn();
   vi.stubGlobal("fetch", fetchMock);
   vi.stubGlobal("open", openMock);
   // jsdom implements neither, and the anchor click is how the blob is saved.
   URL.createObjectURL = vi.fn(() => "blob:run-data");
   URL.revokeObjectURL = vi.fn();
-  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(clickMock);
+  clickMock = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
 });
 
 afterEach(() => {
@@ -123,6 +122,10 @@ describe("downloadRunDataArtifact", () => {
       { headers: { Authorization: "Bearer tok_123" } },
     );
     expect(clickMock).toHaveBeenCalledOnce();
+    expect(clickMock.mock.contexts[0]).toMatchObject({
+      download: "open_projects.jsonl",
+      href: "blob:run-data",
+    });
     expect(URL.createObjectURL).toHaveBeenCalledOnce();
   });
 

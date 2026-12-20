@@ -1,6 +1,8 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import path from "path";
+// Register Vitest 5 matcher types. The setup file registers the matchers at runtime.
+import type {} from "@testing-library/jest-dom/vitest";
 
 export default defineConfig({
   plugins: [react()],
