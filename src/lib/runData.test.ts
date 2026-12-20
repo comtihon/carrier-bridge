@@ -10,7 +10,7 @@
  * and it has to arrive as its own error type so the panel can explain it
  * instead of reporting a failure.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach, type MockInstance } from "vitest";
 
 vi.mock("./oidc", () => ({ getAccessToken: vi.fn(async () => "tok_123") }));
 
@@ -45,23 +45,22 @@ function fileResponse(body: string): Response {
 
 let fetchMock: ReturnType<typeof vi.fn>;
 let openMock: ReturnType<typeof vi.fn>;
-let clickMock: ReturnType<typeof vi.fn<() => void>>;
+let clickSpy: MockInstance<HTMLAnchorElement["click"]>;
 
 beforeEach(() => {
   fetchMock = vi.fn();
   openMock = vi.fn();
-  clickMock = vi.fn<() => void>();
   vi.stubGlobal("fetch", fetchMock);
   vi.stubGlobal("open", openMock);
   // jsdom implements neither, and the anchor click is how the blob is saved.
   URL.createObjectURL = vi.fn(() => "blob:run-data");
   URL.revokeObjectURL = vi.fn();
-  vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(clickMock);
+  clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
-  vi.restoreAllMocks();
+  clickSpy.mockRestore();
 });
 
 // ─── The manifest ────────────────────────────────────────────────────────────
@@ -122,7 +121,7 @@ describe("downloadRunDataArtifact", () => {
       `${BASE}/runs/run_abc/data/art_1`,
       { headers: { Authorization: "Bearer tok_123" } },
     );
-    expect(clickMock).toHaveBeenCalledOnce();
+    expect(clickSpy).toHaveBeenCalledOnce();
     expect(URL.createObjectURL).toHaveBeenCalledOnce();
   });
 
@@ -134,6 +133,7 @@ describe("downloadRunDataArtifact", () => {
 
     expect(openMock).toHaveBeenCalledWith("https://storage.example/x?sig=abc", "_blank", "noopener");
     expect(fetchMock).not.toHaveBeenCalled();
+    expect(clickSpy).not.toHaveBeenCalled();
   });
 
   it("turns a 410 into RunDataExpiredError carrying the backend's detail", async () => {
@@ -185,7 +185,7 @@ describe("downloadRunDataZip", () => {
       `${BASE}/runs/run_abc/data.zip`,
       { headers: { Authorization: "Bearer tok_123" } },
     );
-    expect(clickMock).toHaveBeenCalledOnce();
+    expect(clickSpy).toHaveBeenCalledOnce();
   });
 
   it("reports a 404 as 'not implemented here', which the caller degrades on", async () => {
