@@ -1,4 +1,4 @@
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import path from "path";
 
@@ -15,7 +15,7 @@ export default defineConfig({
     // 160 tests to 252. Excluding the directory rather than deleting it by hand
     // means the next leftover cannot do the same thing.
     exclude: [
-      "**/node_modules/**",
+      ...configDefaults.exclude,
       "**/dist/**",
       "**/.claude/worktrees/**",
     ],

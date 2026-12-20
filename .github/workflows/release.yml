@@ -100,7 +100,7 @@ jobs:
       - uses: actions/setup-node@v4
         if: steps.pick.outputs.skip != 'true'
         with:
-          node-version: "20"
+          node-version: "22"
           cache: npm
 
       - name: Read version
