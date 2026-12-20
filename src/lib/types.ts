@@ -361,16 +361,40 @@ export type McpAccessMap = Record<string, McpAccessLimit | null>;
 export interface McpPresetLimits {
   tools: string[] | null;
   permissions: Record<string, McpPermissionLevel> | null;
+  /** Read-only clone; absent = true. */
+  git_read?: boolean;
 }
 
-/** One server's entry of GET /integrations/mcp/access-presets. */
-export interface McpServerPresets {
+/** One server of GET /integrations/mcp/access-presets. */
+export interface McpAccessIntegration {
   name: string;
+  enabled?: boolean;
   /** "github_app" for a server whose token is a GitHub App installation token. */
   auth?: string | null;
+  transport?: string;
+  /** Only a brokered server can be narrowed: carrier withholds a narrowed unbrokered one. */
+  brokered?: boolean;
+  /** The operator's tool ceiling; null = none. */
   allowed_tools?: string[] | null;
+  /** Whether the integration hands out read-only clone credentials at all. */
+  git_read?: boolean;
+  /** Non-GitHub-App servers only get `full`. */
   presets: Partial<Record<Exclude<McpPreset, "custom">, McpPresetLimits>>;
-  permissions_available?: string[];
+}
+
+export interface GithubAppPermissions {
+  /** "installation": read from the App's installation (a ceiling); "static": a name list only. */
+  source: "installation" | "static" | string;
+  permissions: Record<string, McpPermissionLevel> | null;
+  names: string[];
+}
+
+/** GET /integrations/mcp/access-presets. */
+export interface McpAccessCatalogue {
+  integrations: McpAccessIntegration[];
+  preset_names?: McpPreset[];
+  permission_levels?: McpPermissionLevel[];
+  github_app_permissions?: GithubAppPermissions | null;
 }
 
 // ─── Dynamic workflows ───────────────────────────────────────────────────────

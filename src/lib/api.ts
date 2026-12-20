@@ -36,7 +36,7 @@ import type {
   DefinitionRepoStatus,
   DefinitionRepoWebhookSecret,
   DefinitionRepoWrite,
-  McpServerPresets,
+  McpAccessCatalogue,
   McpServerSetting,
 } from "./types";
 
@@ -92,7 +92,17 @@ export function isApiStatus(err: unknown, status: number): boolean {
 function detailText(text: string): string | null {
   try {
     const parsed = JSON.parse(text);
-    return typeof parsed?.detail === "string" && parsed.detail ? parsed.detail : null;
+    if (typeof parsed?.detail === "string" && parsed.detail) return parsed.detail;
+    // FastAPI's request validation (422): a list of {loc, msg}.
+    if (Array.isArray(parsed?.detail) && parsed.detail.length) {
+      return parsed.detail
+        .map((d: { loc?: unknown[]; msg?: string }) => {
+          const loc = Array.isArray(d?.loc) ? d.loc.filter((p) => p !== "body").join(".") : "";
+          return d?.msg ? (loc ? `${loc}: ${d.msg}` : d.msg) : JSON.stringify(d);
+        })
+        .join("; ");
+    }
+    return null;
   } catch {
     return null;
   }
@@ -803,12 +813,13 @@ export async function listMcpIntegrations(): Promise<McpIntegration[]> {
 }
 
 /**
- * The access presets per MCP server. `null` when the backend predates the
- * endpoint (404): callers then use the built-in copy (`FALLBACK_PRESETS`).
+ * The MCP access catalogue: presets per server and the GitHub App's
+ * permissions. `null` when the backend predates the endpoint (404): callers
+ * then use the built-in copy (`fallbackServerInfo`).
  */
-export async function listMcpAccessPresets(): Promise<McpServerPresets[] | null> {
+export async function listMcpAccessPresets(): Promise<McpAccessCatalogue | null> {
   try {
-    return await request<McpServerPresets[]>("/integrations/mcp/access-presets");
+    return await request<McpAccessCatalogue>("/integrations/mcp/access-presets");
   } catch (e) {
     if (isApiStatus(e, 404)) return null;
     throw e;

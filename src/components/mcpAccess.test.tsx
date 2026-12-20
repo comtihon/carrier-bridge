@@ -7,6 +7,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { SWRConfig } from "swr";
 
+vi.mock("@/hooks/useLlmProviders", () => ({ useLlmProviders: () => ({ providers: [], defaultProvider: null }) }));
+
 class ResizeObserverStub {
   observe() {}
   unobserve() {}
@@ -30,17 +32,19 @@ vi.mock("@/lib/api", async () => {
     listMcpAccessPresets: vi.fn(),
     listAgents: vi.fn(async () => [githubAgent]),
     getAgent: vi.fn(async () => githubAgent),
+    updateAgent: vi.fn(),
+    getCurrentUser: vi.fn(async () => ({ sub: "u-me", name: "Me", is_admin: false, auth_enabled: true })),
   };
 });
 
 import * as api from "@/lib/api";
 import type { AgentAddonEntry } from "@/lib/api";
-import type { EditableWorkflowDefinition, McpServerPresets } from "@/lib/types";
+import type { EditableWorkflowDefinition, McpAccessCatalogue } from "@/lib/types";
 import { AddonsEditor } from "./AddonsEditor";
 import { AgentStepMcpAccess } from "./McpAccessEditor";
 import { DynamicWorkflowEditor } from "./dynamic/DynamicWorkflowEditor";
-import { apiStepToConfig, configToApiStep } from "./WorkflowEditor";
-import { FALLBACK_PRESETS } from "@/lib/mcpAccess";
+import { AgentModal, apiStepToConfig, configToApiStep } from "./WorkflowEditor";
+import { FALLBACK_GITHUB_PRESETS } from "@/lib/mcpAccess";
 
 const fresh = (ui: React.ReactElement) =>
   render(<SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>{ui}</SWRConfig>);
@@ -81,7 +85,10 @@ describe("agent editor: MCP access level", () => {
     fresh(<Harness initial={[{ type: "mcp", servers: { github: true } }]} onChange={onChange} />);
     fireEvent.change(await screen.findByRole("combobox", { name: "Access for github" }), { target: { value: "read_only" } });
     expect(lastServers(onChange)).toEqual({
-      github: { enabled: true, preset: "read_only", tools: FALLBACK_PRESETS.read_only.tools, permissions: FALLBACK_PRESETS.read_only.permissions },
+      github: {
+        enabled: true, preset: "read_only", git_read: true,
+        tools: FALLBACK_GITHUB_PRESETS.read_only.tools, permissions: FALLBACK_GITHUB_PRESETS.read_only.permissions,
+      },
     });
     expect(screen.getByTestId("mcp-summary-github")).toHaveTextContent("contents: read");
     expect(screen.getByTestId("mcp-summary-github")).toHaveTextContent("4 tool patterns");
@@ -105,19 +112,65 @@ describe("agent editor: MCP access level", () => {
     expect(screen.getByTestId("mcp-summary-github")).toHaveTextContent("contents: write, metadata: read · 2 tool patterns · no clone");
   });
 
-  it("uses the backend's presets when the endpoint answers", async () => {
-    const presets: McpServerPresets[] = [{
-      name: "github", auth: "github_app", allowed_tools: null, permissions_available: ["contents", "issues", "metadata"],
-      presets: { read_only: { tools: ["only_this"], permissions: { contents: "read" } } },
-    }];
-    vi.mocked(api.listMcpAccessPresets).mockResolvedValue(presets);
+  it("uses the backend's catalogue: presets, App ceiling, unbrokered servers", async () => {
+    const catalogue: McpAccessCatalogue = {
+      integrations: [
+        {
+          name: "github", enabled: true, auth: "github_app", transport: "streamable_http", brokered: true, allowed_tools: null, git_read: true,
+          presets: {
+            full: { tools: null, permissions: null, git_read: true },
+            read_only: { tools: ["only_this"], permissions: { contents: "read" }, git_read: true },
+          },
+        },
+        {
+          name: "blender", enabled: true, auth: null, transport: "stdio", brokered: false, allowed_tools: null, git_read: false,
+          presets: { full: { tools: null, permissions: null, git_read: false } },
+        },
+      ],
+      github_app_permissions: { source: "installation", permissions: { contents: "read", issues: "write" }, names: ["contents", "issues"] },
+    };
+    vi.mocked(api.listMcpAccessPresets).mockResolvedValue(catalogue);
     const onChange = vi.fn();
-    fresh(<Harness initial={[{ type: "mcp", servers: { github: true } }]} onChange={onChange} />);
+    fresh(<Harness initial={[{ type: "mcp", servers: { github: true, blender: true } }]} onChange={onChange} />);
     await waitFor(() => expect(api.listMcpAccessPresets).toHaveBeenCalled());
-    // Let SWR deliver the presets before picking.
-    await new Promise((r) => setTimeout(r, 0));
-    fireEvent.change(await screen.findByRole("combobox", { name: "Access for github" }), { target: { value: "read_only" } });
+    // Unbrokered: Full/Off only, no level select.
+    await screen.findByText("Full (not brokered: cannot be narrowed)");
+    const select = screen.getByRole("combobox", { name: "Access for github" });
+    // Only the presets the backend offers (no Read & write / Issues only here).
+    await waitFor(() => expect(within(select).queryByRole("option", { name: "Issues only" })).toBeNull());
+    expect(screen.queryByRole("combobox", { name: "Access for blender" })).toBeNull();
+
+    fireEvent.change(select, { target: { value: "read_only" } });
     expect(lastServers(onChange)?.github).toMatchObject({ tools: ["only_this"], permissions: { contents: "read" } });
+
+    // Custom: only the App's permissions, levels capped at the App's.
+    fireEvent.change(select, { target: { value: "custom" } });
+    const custom = screen.getByTestId("mcp-custom-github");
+    expect(within(custom).queryByRole("combobox", { name: "metadata permission for github" })).toBeNull();
+    const contents = within(custom).getByRole("combobox", { name: "contents permission for github" });
+    expect(within(contents).getByRole("option", { name: "write" })).toBeDisabled();
+    const issues = within(custom).getByRole("combobox", { name: "issues permission for github" });
+    expect(within(issues).getByRole("option", { name: "write" })).toBeEnabled();
+  });
+
+  it("warns when the custom level withholds the server", async () => {
+    fresh(<Harness
+      initial={[{ type: "mcp", servers: { github: { enabled: true, preset: "custom", tools: null, permissions: null } } }]}
+      onChange={vi.fn()} />);
+    const custom = await screen.findByTestId("mcp-custom-github");
+    expect(within(custom).queryByRole("alert")).toBeNull();
+    fireEvent.click(within(custom).getByRole("checkbox", { name: "Limit tools for github" }));
+    expect(within(custom).getByRole("alert")).toHaveTextContent(/empty tool list withholds/);
+    expect(screen.getByTestId("mcp-summary-github")).toHaveTextContent("withheld");
+  });
+});
+
+describe("agent save", () => {
+  it("shows the backend's 422 for invalid addons", async () => {
+    vi.mocked(api.updateAgent).mockRejectedValue(new api.ApiError(422, "invalid addons: mcp.github.permissions.contents: bad level"));
+    render(<AgentModal agent={{ ...githubAgent, addons: [{ type: "mcp", servers: { github: true } }] } as never} onSave={vi.fn()} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+    expect(await screen.findByText(/invalid addons: mcp.github.permissions.contents: bad level/)).toBeInTheDocument();
   });
 });
 

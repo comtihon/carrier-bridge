@@ -34,6 +34,7 @@ import { agentDisplayName, autoUpdateOf, proxyUpdateText } from "@/lib/runners";
 import { RuntimeSelect } from "./RuntimeSelect";
 import { AddonsEditor } from "./AddonsEditor";
 import { AgentStepMcpAccess } from "./McpAccessEditor";
+import { applyServerToggles } from "@/lib/mcpAccess";
 import { roleAgents, type RuntimeSelection } from "@/lib/agentUsage";
 import { fetchWorkflows, listRunners, updateRunner, listRuntimePools, type RuntimePool, type AgentRuntime, type Runner, listAgents, getAgent, createAgent, updateAgent, updateAgentAddons, deleteAgent, listMcpIntegrations, listAgentTools, type AgentToolInfo, type AgentDefinition, type McpIntegration, listDatasources, createDatasource, updateDatasource, deleteDatasource, probeDatasource, tryDatasourceOperation, fetchDatasourceSchema, uploadDatasourceSchema, listConfigKeys, listServiceIdentities, getGoogleSheetsTemplate, DATASOURCE_SECRET_REDACTED, type GoogleSheetsTemplate, type DataSourceDefinition, type DataSourceKind, type DataSourceAuth, type DataSourceAuthWrite, type ServiceIdentitiesResponse, type DataSourceOperation, type DataSourceParamSpec, type DiscoveredSchema, type SchemaImportResult, type TryOperationDestructivePlan, listEvents, createEvent, updateEvent, deleteEvent, EventNameConflictError, type EventDefinition } from "@/lib/api";
 import { BACKEND_URL } from "@/lib/config";
@@ -3371,9 +3372,11 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                   // Merge with existing addons — never replace the whole list.
                   getAgent(agentId).then((agentDef) => {
                     const existing = (agentDef?.addons ?? []) as import("@/lib/api").AgentAddonEntry[];
+                    const stored = existing.find((a) => a.type === "mcp");
+                    // Only on/off comes from this node: each server's access level stays.
                     const merged: import("@/lib/api").AgentAddonEntry[] = [
                       ...existing.filter((a) => a.type !== "mcp"),
-                      { type: "mcp", servers },
+                      { type: "mcp", servers: applyServerToggles(stored?.type === "mcp" ? stored.servers : undefined, servers) },
                     ];
                     updateAgentAddons(agentId, merged).catch(() => {/* ignore */});
                   }).catch(() => {/* ignore */});
