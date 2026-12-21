@@ -153,6 +153,7 @@ const run = {
 describe("run view", () => {
   it("renders the agent DAG with a review button for open decisions", async () => {
     render(<div style={{ width: 800, height: 600 }}><DynamicRunView run={run} onUpdate={vi.fn()} /></div>);
+    expect(screen.getByTestId("rf__wrapper")).toHaveClass("dark");
     expect(screen.getByText(/1 decision to review/)).toBeTruthy();
     await waitFor(() => expect(screen.getByTestId("job-node-code")).toBeTruthy());
   });

@@ -1,4 +1,10 @@
-@tailwind base;
+@import "@xyflow/react/style.css";
+
+/* A sublayer keeps the reset below React Flow even if Next.js reorders CSS chunks. */
+@layer xyflow.tailwind-base {
+  @tailwind base;
+}
+
 @tailwind components;
 @tailwind utilities;
 

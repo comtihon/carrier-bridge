@@ -13,7 +13,6 @@ import {
   MarkerType,
   Panel,
 } from "@xyflow/react";
-import "@xyflow/react/dist/style.css";
 import { X, Plus, Trash2, Save, ArrowLeft, AlertTriangle, ChevronDown, ChevronUp, Lock, Code, Pin, Bot, Pencil, Database, Radio, Eye, EyeOff, Play, Loader2, Download, Upload, Search } from "lucide-react";
 import { dump as yamlDump, load as yamlLoad } from "js-yaml";
 import { clsx } from "clsx";
@@ -6314,6 +6313,9 @@ export interface WorkflowEditorProps {
   hideHeader?: boolean;
 }
 
+const ATTACH_THRESHOLD = 80;
+const AGENT_TYPES = ["langgraph-agent", "claude-agent"];
+
 function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, readonly, hideHeader }: WorkflowEditorProps) {
   const [workflowName, setWorkflowName] = useState(workflow.name);
   const [workflowDesc, setWorkflowDesc] = useState(workflow.description ?? "");
@@ -6654,8 +6656,6 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
   // ── Slack addon handlers ──────────────────────────────────────────────────
 
   const [slackHoverTarget, setSlackHoverTarget] = React.useState<string | null>(null);
-  const ATTACH_THRESHOLD = 80;
-  const AGENT_TYPES = ["langgraph-agent", "claude-agent"];
 
   const handleAddSlackAddon = React.useCallback(() => {
     const pos = viewportCenter();
@@ -6669,7 +6669,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
     setNodes((nds) => [...nds, newNode]);
   }, [nodes.length, setNodes]);
 
-  const handleAgentNodeDrag = React.useCallback((_: React.MouseEvent, draggedNode: Node) => {
+  const handleAgentNodeDrag = React.useCallback((draggedNode: Node) => {
     if (draggedNode.type === "slack-addon" || draggedNode.type === "pvc-addon" || draggedNode.type === "mcp-addon" || draggedNode.type === "tools-addon" || draggedNode.type === "s3-addon" || draggedNode.type === "datasource-addon") return;
     // Co-move any attached slack/pvc/mcp addon — sort by current y so order is stable
     setNodes((nds) => {
@@ -6687,7 +6687,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
     });
   }, [setNodes]);
 
-  const handleSlackNodeDrag = React.useCallback((_: React.MouseEvent, draggedNode: Node) => {
+  const handleSlackNodeDrag = React.useCallback((draggedNode: Node) => {
     if (draggedNode.type !== "slack-addon") return;
     const agentNodes = nodes.filter((n) => AGENT_TYPES.includes((n.data as Record<string, unknown>)?.type as string));
     let closest: string | null = null;
@@ -6703,9 +6703,9 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
       ...n,
       data: { ...n.data, _slackHover: n.id === closest },
     })));
-  }, [nodes, AGENT_TYPES, ATTACH_THRESHOLD]);
+  }, [nodes, setNodes]);
 
-  const handleSlackNodeDragStop = React.useCallback((_: React.MouseEvent, draggedNode: Node) => {
+  const handleSlackNodeDragStop = React.useCallback((draggedNode: Node) => {
     if (draggedNode.type !== "slack-addon") return;
     const prevAttached = (draggedNode.data as Record<string, unknown>)?.attachedTo as string | null;
     if (slackHoverTarget) {
@@ -6748,7 +6748,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
     setNodes((nds) => [...nds, newNode]);
   }, [nodes.length, setNodes]);
 
-  const handlePvcNodeDrag = React.useCallback((_: React.MouseEvent, draggedNode: Node) => {
+  const handlePvcNodeDrag = React.useCallback((draggedNode: Node) => {
     if (draggedNode.type !== "pvc-addon") return;
     const agentNodes = nodes.filter((n) => AGENT_TYPES.includes((n.data as Record<string, unknown>)?.type as string));
     let closest: string | null = null;
@@ -6764,9 +6764,9 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
       ...n,
       data: { ...n.data, _pvcHover: n.id === closest },
     })));
-  }, [nodes, AGENT_TYPES, ATTACH_THRESHOLD]);
+  }, [nodes, setNodes]);
 
-  const handlePvcNodeDragStop = React.useCallback((_: React.MouseEvent, draggedNode: Node) => {
+  const handlePvcNodeDragStop = React.useCallback((draggedNode: Node) => {
     if (draggedNode.type !== "pvc-addon") return;
     const prevAttached = (draggedNode.data as Record<string, unknown>)?.attachedTo as string | null;
     if (pvcHoverTarget) {
@@ -6809,7 +6809,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
     setNodes((nds) => [...nds, newNode]);
   }, [nodes.length, setNodes]);
 
-  const handleS3NodeDrag = React.useCallback((_: React.MouseEvent, draggedNode: Node) => {
+  const handleS3NodeDrag = React.useCallback((draggedNode: Node) => {
     if (draggedNode.type !== "s3-addon") return;
     const agentNodes = nodes.filter((n) => AGENT_TYPES.includes((n.data as Record<string, unknown>)?.type as string));
     let closest: string | null = null;
@@ -6825,9 +6825,9 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
       ...n,
       data: { ...n.data, _s3Hover: n.id === closest },
     })));
-  }, [nodes, AGENT_TYPES, ATTACH_THRESHOLD]);
+  }, [nodes, setNodes]);
 
-  const handleS3NodeDragStop = React.useCallback((_: React.MouseEvent, draggedNode: Node) => {
+  const handleS3NodeDragStop = React.useCallback((draggedNode: Node) => {
     if (draggedNode.type !== "s3-addon") return;
     const prevAttached = (draggedNode.data as Record<string, unknown>)?.attachedTo as string | null;
     if (s3HoverTarget) {
@@ -6869,7 +6869,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
     setNodes((nds) => [...nds, newNode]);
   }, [nodes.length, setNodes]);
 
-  const handleMcpNodeDrag = React.useCallback((_: React.MouseEvent, draggedNode: Node) => {
+  const handleMcpNodeDrag = React.useCallback((draggedNode: Node) => {
     if (draggedNode.type !== "mcp-addon") return;
     const agentNodes = nodes.filter((n) => AGENT_TYPES.includes((n.data as Record<string, unknown>)?.type as string));
     let closest: string | null = null;
@@ -6885,9 +6885,9 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
       ...n,
       data: { ...n.data, _mcpHover: n.id === closest },
     })));
-  }, [nodes, AGENT_TYPES, ATTACH_THRESHOLD]);
+  }, [nodes, setNodes]);
 
-  const handleMcpNodeDragStop = React.useCallback((_: React.MouseEvent, draggedNode: Node) => {
+  const handleMcpNodeDragStop = React.useCallback((draggedNode: Node) => {
     if (draggedNode.type !== "mcp-addon") return;
     const prevAttached = (draggedNode.data as Record<string, unknown>)?.attachedTo as string | null;
     if (mcpHoverTarget) {
@@ -6927,7 +6927,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
 
   const [toolsHoverTarget, setToolsHoverTarget] = React.useState<string | null>(null);
 
-  const handleToolsNodeDrag = React.useCallback((_: React.MouseEvent, draggedNode: Node) => {
+  const handleToolsNodeDrag = React.useCallback((draggedNode: Node) => {
     if (draggedNode.type !== "tools-addon") return;
     const agentNodes = nodes.filter((n) => AGENT_TYPES.includes((n.data as Record<string, unknown>)?.type as string));
     let closest: string | null = null;
@@ -6943,9 +6943,9 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
       ...n,
       data: { ...n.data, _toolsHover: n.id === closest },
     })));
-  }, [nodes, AGENT_TYPES, ATTACH_THRESHOLD]);
+  }, [nodes, setNodes]);
 
-  const handleToolsNodeDragStop = React.useCallback((_: React.MouseEvent, draggedNode: Node) => {
+  const handleToolsNodeDragStop = React.useCallback((draggedNode: Node) => {
     if (draggedNode.type !== "tools-addon") return;
     const prevAttached = (draggedNode.data as Record<string, unknown>)?.attachedTo as string | null;
     if (toolsHoverTarget) {
@@ -6993,7 +6993,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
 
   const [datasourceHoverTarget, setDatasourceHoverTarget] = React.useState<string | null>(null);
 
-  const handleDatasourceNodeDrag = React.useCallback((_: React.MouseEvent, draggedNode: Node) => {
+  const handleDatasourceNodeDrag = React.useCallback((draggedNode: Node) => {
     if (draggedNode.type !== "datasource-addon") return;
     const agentNodes = nodes.filter((n) => AGENT_TYPES.includes((n.data as Record<string, unknown>)?.type as string));
     let closest: string | null = null;
@@ -7009,9 +7009,9 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
       ...n,
       data: { ...n.data, _datasourceHover: n.id === closest },
     })));
-  }, [nodes, AGENT_TYPES, ATTACH_THRESHOLD]);
+  }, [nodes, setNodes]);
 
-  const handleDatasourceNodeDragStop = React.useCallback((_: React.MouseEvent, draggedNode: Node) => {
+  const handleDatasourceNodeDragStop = React.useCallback((draggedNode: Node) => {
     if (draggedNode.type !== "datasource-addon") return;
     const prevAttached = (draggedNode.data as Record<string, unknown>)?.attachedTo as string | null;
     if (datasourceHoverTarget) {
@@ -7265,8 +7265,23 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
                 onNodeClick={onNodeClick}
                 onPaneClick={onPaneClick}
                 onEdgeClick={readonly ? undefined : onEdgeClick}
-                onNodeDrag={readonly ? undefined : (e, n) => { handleAgentNodeDrag(e, n); handleSlackNodeDrag(e, n); handlePvcNodeDrag(e, n); handleMcpNodeDrag(e, n); handleToolsNodeDrag(e, n); handleS3NodeDrag(e, n); handleDatasourceNodeDrag(e, n); }}
-                onNodeDragStop={readonly ? undefined : (e, n) => { handleSlackNodeDragStop(e, n); handlePvcNodeDragStop(e, n); handleMcpNodeDragStop(e, n); handleToolsNodeDragStop(e, n); handleS3NodeDragStop(e, n); handleDatasourceNodeDragStop(e, n); }}
+                onNodeDrag={readonly ? undefined : (_, node) => {
+                  handleAgentNodeDrag(node);
+                  handleSlackNodeDrag(node);
+                  handlePvcNodeDrag(node);
+                  handleMcpNodeDrag(node);
+                  handleToolsNodeDrag(node);
+                  handleS3NodeDrag(node);
+                  handleDatasourceNodeDrag(node);
+                }}
+                onNodeDragStop={readonly ? undefined : (_, node) => {
+                  handleSlackNodeDragStop(node);
+                  handlePvcNodeDragStop(node);
+                  handleMcpNodeDragStop(node);
+                  handleToolsNodeDragStop(node);
+                  handleS3NodeDragStop(node);
+                  handleDatasourceNodeDragStop(node);
+                }}
                 nodesDraggable={!readonly}
                 nodesConnectable={!readonly}
                 elementsSelectable
@@ -7275,7 +7290,6 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
                 isValidConnection={readonly ? undefined : isValidConnection}
                 readonly={!!readonly}
                 fitView
-                fitViewOptions={{ padding: 0.3 }}
                 extraNodeTypes={{ "slack-addon": SlackAddonNode, "pvc-addon": PvcAddonNode, "mcp-addon": McpAddonNode, "tools-addon": ToolsAddonNode, "s3-addon": S3AddonNode, "datasource-addon": DatasourceAddonNode }}
               >
                 {!readonly && (
