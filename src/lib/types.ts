@@ -432,6 +432,8 @@ export interface DynamicStepConfig {
     max_delegations?: number;
     max_replans?: number;
     max_parallel?: number;
+    /** Other limits a newer backend knows (e.g. max_retries, max_review_rounds) round-trip as-is. */
+    [limit: string]: number | undefined;
   };
   dispatcher_provider?: string | null;
   dispatcher_model?: string | null;
@@ -445,6 +447,10 @@ export interface DynamicStepConfig {
   repo?: { url: string; base_branch?: string; verify?: string[] } | null;
   output_key?: string | null;
   request_template?: string;
+  /** GitHub repositories (`owner/name` or `name`) the jobs' GitHub token is narrowed to. */
+  github_repositories?: string[];
+  /** Workflow state key → template, copied out of the step's result. */
+  output_mapping?: Record<string, string>;
   /** Slack addon: open decisions (plan, rearrange, questions) go to Slack with Approve / Reject. */
   slack_notifications?: boolean;
   /** Channel id; empty = carrier's default approvals channel. */
@@ -923,7 +929,9 @@ export type ApiStepType =
   | "gbrain_maintenance"
   | "gbrain_call"
   | "gbrain_events"
-  | "gbrain_next_item";
+  | "gbrain_next_item"
+  | "github"
+  | "github_trigger";
 
 /**
  * Config of the three gbrain nodes as the editor holds it. Only the fields of
@@ -998,6 +1006,12 @@ export interface EditableNodeConfig {
   description?: string;
   // ── dynamic: the step's whole config, passed through as-is ─────────────────
   dynamic?: DynamicStepConfig;
+  /**
+   * Step types this editor has no dedicated fields for (github, github_trigger,
+   * dynamic_gate, ...): every field of the API step except id/type/name/
+   * description and the routing, kept so a save does not drop them.
+   */
+  passthrough?: Record<string, unknown>;
   success_criteria?: string;
   fail_criteria?: string;
   // ── llm + llm_structured ──────────────────────────────────────────────────
