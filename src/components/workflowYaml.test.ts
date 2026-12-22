@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { apiWorkflowToEditable, workflowToYaml, yamlToWorkflow } from "./WorkflowEditor";
+import { apiWorkflowToEditable, editableToApiPayload, workflowToYaml, yamlToWorkflow } from "./WorkflowEditor";
 
 const fallback = { id: "workflow", name: "Workflow" };
 
@@ -39,6 +39,48 @@ steps:
 
   it.each(["", "  \n# comment only\n"])("reports a missing mapping for an empty stream", (text) => {
     expect(() => yamlToWorkflow(text, fallback)).toThrow("Invalid YAML: expected a mapping");
+  });
+
+  it("preserves v4 integer and string types from YAML import to the save payload", () => {
+    const workflow = yamlToWorkflow(`
+steps:
+  - id: read
+    type: data_source
+    source: example
+    operation: read
+    params:
+      binary: 0b1010
+      signed_binary: -0b1010
+      octal: +0o12
+      hex: -0xA
+      quoted_binary: "0b1010"
+      quoted_octal: '+0o12'
+      quoted_hex: "-0xA"
+      leading_zero: 012
+      invalid_binary: 0b102
+      underscored_binary: 0b10_10
+`, fallback);
+    const expected = {
+      binary: 10,
+      signed_binary: -10,
+      octal: 10,
+      hex: -10,
+      quoted_binary: "0b1010",
+      quoted_octal: "+0o12",
+      quoted_hex: "-0xA",
+      leading_zero: 12,
+      invalid_binary: "0b102",
+      underscored_binary: "0b10_10",
+    };
+
+    const payload = editableToApiPayload(workflow);
+    expect(payload.steps[0].params).toEqual(expected);
+
+    const reimported = yamlToWorkflow(workflowToYaml(workflow), fallback);
+    expect(editableToApiPayload(reimported).steps[0].params).toEqual(expected);
+
+    const fromApi = apiWorkflowToEditable(payload);
+    expect(editableToApiPayload(fromApi).steps[0].params).toEqual(expected);
   });
 
   it("rejects multiple workflow documents", () => {

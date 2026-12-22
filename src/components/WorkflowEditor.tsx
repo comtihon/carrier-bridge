@@ -17,8 +17,12 @@ import "@xyflow/react/dist/style.css";
 import { X, Plus, Trash2, Save, ArrowLeft, AlertTriangle, ChevronDown, ChevronUp, Lock, Code, Pin, Bot, Pencil, Database, Radio, Eye, EyeOff, Play, Loader2, Download, Upload, Search } from "lucide-react";
 import {
   CORE_SCHEMA,
+  DUMP_SCHEMA,
+  NOT_RESOLVED,
   binaryTag,
   dump as yamlDump,
+  intCoreTag,
+  intYaml11Tag,
   legacyMapTag,
   loadAll as yamlLoadAll,
   mergeTag,
@@ -811,9 +815,13 @@ export function editableToApiPayload(wf: EditableWorkflowDefinition) {
 
 // ─── YAML round-trip helpers ──────────────────────────────────────────────────
 
-// Preserve the v4 workflow schema: Core scalar rules, merge keys, and legacy tags.
+// The v5 explicit integer syntax includes v4's binary and signed base-prefixed forms.
+const resolveWorkflowInteger = (source: string) => intCoreTag.resolve(source, true, intCoreTag.tagName);
+
+// Preserve the v4 workflow schema: v4 integers, Core booleans, merge keys, and legacy tags.
 const workflowLoadSchema = CORE_SCHEMA.withTags(
   legacyMapTag, mergeTag, timestampTag, binaryTag, omapTag, pairsTag,
+  { ...intCoreTag, resolve: resolveWorkflowInteger },
   {
     ...legacyMapTag,
     tagName: setTag.tagName,
@@ -824,10 +832,19 @@ const workflowLoadSchema = CORE_SCHEMA.withTags(
   },
 );
 
+// Quote strings that the workflow loader would interpret as integers.
+const workflowDumpSchema = DUMP_SCHEMA.withTags({
+  ...intYaml11Tag,
+  checkPattern: (source) =>
+    intYaml11Tag.checkPattern(source) ||
+    intCoreTag.checkPattern(source) ||
+    resolveWorkflowInteger(source) !== NOT_RESOLVED,
+});
+
 /** Serialize the current workflow to a YAML string (same format as the backend). */
 export function workflowToYaml(wf: EditableWorkflowDefinition): string {
   const payload = editableToApiPayload(wf);
-  return yamlDump(payload, { indent: 2, lineWidth: -1, noRefs: true });
+  return yamlDump(payload, { schema: workflowDumpSchema, indent: 2, lineWidth: -1, noRefs: true });
 }
 
 /** Parse a YAML string back into an EditableWorkflowDefinition.
@@ -975,7 +992,7 @@ export function apiWorkflowToEditable(
     description: wf.description,
     steps:       rawSteps,
     ui:          wf.ui,
-  });
+  }, { schema: workflowDumpSchema });
   return yamlToWorkflow(yamlText, {
     id:          String(wf.id   ?? ""),
     name:        String(wf.name ?? ""),
