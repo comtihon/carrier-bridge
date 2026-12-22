@@ -8,7 +8,8 @@ Background: `README.md` (setup, runtime config, deployment).
 Next.js 15 (App Router, **static export**: `output: "export"`; no server
 code, no API routes, no SSR data fetching), React 18, TypeScript `strict`,
 Tailwind, SWR, `@xyflow/react` for the workflow canvas, `oidc-client-ts`
-(Zitadel), Vitest + Testing Library on jsdom. CI uses Node 22. It talks to the
+(Zitadel), Vitest + Testing Library on jsdom. Use the Node 22 version in
+`.nvmrc` for local development and CI. It talks to the
 carrier backend (`ai-agents-carrier`) over `/api/v1`.
 
 ## Commands

@@ -9,10 +9,11 @@ Built with Next.js (static export), React and Tailwind.
 
 ## Development
 
-Use Node.js 22.12 or later in the Node 22 line to match CI. The
-`engines` field lists the other Node.js versions supported by the test tooling.
+Use the Node.js version in `.nvmrc`. jsdom requires Node.js 22.22.2 or newer
+on the Node.js 22 release line.
 
 ```bash
+nvm install && nvm use             # if using nvm
 npm install
 cp .env.local.example .env.local   # point BACKEND_URL at your backend
 npm run dev                        # http://localhost:3000
