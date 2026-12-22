@@ -15,7 +15,18 @@ import {
 } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import { X, Plus, Trash2, Save, ArrowLeft, AlertTriangle, ChevronDown, ChevronUp, Lock, Code, Pin, Bot, Pencil, Database, Radio, Eye, EyeOff, Play, Loader2, Download, Upload, Search } from "lucide-react";
-import { dump as yamlDump, load as yamlLoad } from "js-yaml";
+import {
+  CORE_SCHEMA,
+  binaryTag,
+  dump as yamlDump,
+  legacyMapTag,
+  loadAll as yamlLoadAll,
+  mergeTag,
+  omapTag,
+  pairsTag,
+  setTag,
+  timestampTag,
+} from "js-yaml";
 import { clsx } from "clsx";
 import { deriveEdges, END_MARKER } from "@/lib/graphEdges";
 import type {
@@ -800,6 +811,19 @@ export function editableToApiPayload(wf: EditableWorkflowDefinition) {
 
 // ─── YAML round-trip helpers ──────────────────────────────────────────────────
 
+// Preserve the v4 workflow schema: Core scalar rules, merge keys, and legacy tags.
+const workflowLoadSchema = CORE_SCHEMA.withTags(
+  legacyMapTag, mergeTag, timestampTag, binaryTag, omapTag, pairsTag,
+  {
+    ...legacyMapTag,
+    tagName: setTag.tagName,
+    identify: () => false,
+    addPair: (record, key, value) => value === null
+      ? legacyMapTag.addPair(record, key, value)
+      : "cannot resolve a set item",
+  },
+);
+
 /** Serialize the current workflow to a YAML string (same format as the backend). */
 export function workflowToYaml(wf: EditableWorkflowDefinition): string {
   const payload = editableToApiPayload(wf);
@@ -812,7 +836,12 @@ export function yamlToWorkflow(
   text: string,
   fallback: Pick<EditableWorkflowDefinition, "id" | "name" | "description" | "isNew">,
 ): EditableWorkflowDefinition {
-  const parsed = yamlLoad(text);
+  // load() now throws for empty streams. Keep the editor's mapping error for them.
+  const documents = yamlLoadAll(text, { schema: workflowLoadSchema });
+  if (documents.length > 1) {
+    throw new Error("expected a single document in the stream, but found more");
+  }
+  const [parsed] = documents;
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new Error("Invalid YAML: expected a mapping");
   }

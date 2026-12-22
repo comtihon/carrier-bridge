@@ -15,7 +15,6 @@
     "@copilotkit/react-core": "^1.93.0",
     "@copilotkit/react-ui": "^1.93.0",
     "@sentry/react": "^11.28.0",
-    "@types/js-yaml": "^4.0.9",
     "@types/prismjs": "^1.26.6",
     "@xyflow/react": "^12.3.6",
     "clsx": "^2.1.1",
