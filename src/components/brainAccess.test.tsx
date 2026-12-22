@@ -14,7 +14,6 @@ class ResizeObserverStub {
   disconnect() {}
 }
 vi.stubGlobal("ResizeObserver", ResizeObserverStub);
-vi.stubGlobal("DOMMatrixReadOnly", class { m22 = 1; constructor(_t?: string) {} });
 
 vi.mock("@/lib/oidc", () => ({ getAccessToken: vi.fn(async () => undefined) }));
 vi.mock("@/hooks/useLlmProviders", () => ({
@@ -56,7 +55,6 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.stubGlobal("ResizeObserver", ResizeObserverStub);
-  vi.stubGlobal("DOMMatrixReadOnly", class { m22 = 1; constructor(_t?: string) {} });
   vi.useRealTimers();
 });
 
