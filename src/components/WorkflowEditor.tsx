@@ -21,6 +21,7 @@ import {
   NOT_RESOLVED,
   binaryTag,
   dump as yamlDump,
+  floatCoreTag,
   intCoreTag,
   intYaml11Tag,
   legacyMapTag,
@@ -822,6 +823,13 @@ const resolveWorkflowInteger = (source: string) => intCoreTag.resolve(source, tr
 const workflowLoadSchema = CORE_SCHEMA.withTags(
   legacyMapTag, mergeTag, timestampTag, binaryTag, omapTag, pairsTag,
   { ...intCoreTag, resolve: resolveWorkflowInteger },
+  {
+    ...floatCoreTag,
+    // v4 accepts .5 and signed .inf, but leaves signed leading-dot decimals as strings.
+    resolve: (source, explicit, tagName) => /^[+-]\.[0-9]/.test(source)
+      ? NOT_RESOLVED
+      : floatCoreTag.resolve(source, explicit, tagName),
+  },
   {
     ...legacyMapTag,
     tagName: setTag.tagName,

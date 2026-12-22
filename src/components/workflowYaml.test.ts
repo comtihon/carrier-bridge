@@ -83,6 +83,36 @@ steps:
     expect(editableToApiPayload(fromApi).steps[0].params).toEqual(expected);
   });
 
+  it("preserves v4 leading-dot float types from YAML import to the save payload", () => {
+    const workflow = yamlToWorkflow(`
+steps:
+  - id: read
+    type: data_source
+    source: example
+    operation: read
+    params:
+      positive: +.5
+      negative: -.5
+      unsigned: .5
+      signed_exponent: -.5e2
+      quoted_unsigned: ".5"
+`, fallback);
+    const expected = {
+      positive: "+.5",
+      negative: "-.5",
+      unsigned: 0.5,
+      signed_exponent: "-.5e2",
+      quoted_unsigned: ".5",
+    };
+
+    const payload = editableToApiPayload(workflow);
+    expect(payload.steps[0].params).toEqual(expected);
+
+    const reimported = yamlToWorkflow(workflowToYaml(workflow), fallback);
+    expect(editableToApiPayload(reimported).steps[0].params).toEqual(expected);
+    expect(editableToApiPayload(apiWorkflowToEditable(payload)).steps[0].params).toEqual(expected);
+  });
+
   it("rejects multiple workflow documents", () => {
     expect(() => yamlToWorkflow("steps: []\n---\nsteps: []", fallback))
       .toThrow("expected a single document");
