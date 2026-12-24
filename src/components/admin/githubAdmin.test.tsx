@@ -98,6 +98,16 @@ describe("GitHub settings", () => {
     expect(update.app_id).toBe("1234");
   });
 
+  it("keeps the line breaks of a pasted private key", async () => {
+    const pem = "-----BEGIN KEY-----\nunit\n-----END KEY-----";
+    vi.mocked(api.saveGitHubSettings).mockResolvedValue(SETTINGS);
+    renderAdmin();
+    fireEvent.change(await screen.findByLabelText("Private key (PEM)"), { target: { value: `${pem}\n` } });
+    fireEvent.click(screen.getByRole("button", { name: /^save$/i }));
+    await waitFor(() => expect(api.saveGitHubSettings).toHaveBeenCalled());
+    expect(vi.mocked(api.saveGitHubSettings).mock.calls[0][0].private_key).toEqual({ value: pem });
+  });
+
   it("runs the connection test", async () => {
     vi.mocked(api.testGitHubConnection).mockResolvedValue({ status: "unavailable", detail: "GitHub rejected the App JWT" });
     renderAdmin();

@@ -251,6 +251,7 @@ function GitHubSettingsView({ settings, setupStatus, onSaved, reload }: {
               ? "The GitHub API host changed: re-enter this secret (its ciphertext is bound to the old host)."
               : "Overriding the deployment's configuration: enter this secret too (deployment secrets are never copied)."}
             allowClear={SECRET_META[field].allowClear}
+            multiline={field === "private_key"}
             testId={`github-${field}`}
           />
         ))}
