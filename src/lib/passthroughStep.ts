@@ -30,4 +30,7 @@ export function pickPassthrough(step: Record<string, unknown>): Record<string, u
 }
 
 /** GitHub operations known across backend versions; the field also takes any other value. */
-export const GITHUB_OPERATIONS = ["get_issue", "comment", "add_labels", "remove_labels", "check_pr_open", "merge"] as const;
+export const GITHUB_OPERATIONS = [
+  "get_issue", "comment", "add_labels", "remove_labels", "check_pr_open", "merge",
+  "sync_branch", "check_mergeable", "check_change", "commit_change",
+] as const;

@@ -3309,6 +3309,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
         {/* ── GitHub and other types without dedicated fields ────────── */}
         {config.type === "github" && (
           <GithubStepFields
+            key={node.id}
             value={config.passthrough ?? {}}
             readonly={readonly}
             onChange={(passthrough) => onChange(node.id, { passthrough })}
