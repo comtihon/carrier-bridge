@@ -24,7 +24,6 @@ import {
   type Node,
   type NodeProps,
 } from "@xyflow/react";
-import "@xyflow/react/dist/style.css";
 import { clsx } from "clsx";
 import { Bot, MessageCircleQuestion, RotateCcw, X, Send, Loader2, ShieldCheck, ListChecks } from "lucide-react";
 import type {
@@ -166,7 +165,7 @@ function DagCanvas({ state, liveByJob, selectedJob, onSelect }: {
   const { fitView } = useReactFlow();
   const jobCount = state.jobs.length;
   useEffect(() => {
-    const t = setTimeout(() => fitView({ padding: 0.2, duration: 200 }), 50);
+    const t = setTimeout(() => fitView({ padding: "8.33%", duration: 200 }), 50);
     return () => clearTimeout(t);
   }, [jobCount, fitView]);
 
@@ -179,11 +178,13 @@ function DagCanvas({ state, liveByJob, selectedJob, onSelect }: {
       onPaneClick={() => onSelect(null)}
       nodesConnectable={false}
       fitView
+      fitViewOptions={{ padding: "4.55%" }}
+      elevateEdgesOnSelect={false}
       proOptions={{ hideAttribution: true }}
-      colorMode="dark"
+      forceColorMode="dark"
     >
       <Background variant={BackgroundVariant.Dots} gap={18} size={1} color="#1e293b" />
-      <Controls showInteractive={false} />
+      <Controls showInteractive={false} fitViewOptions={{ padding: "4.55%" }} />
     </ReactFlow>
   );
 }
