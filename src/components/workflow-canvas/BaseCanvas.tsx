@@ -1,6 +1,6 @@
 "use client";
 
-import React, { type ReactNode } from "react";
+import type { ReactNode } from "react";
 import {
   ReactFlow,
   Background,
@@ -16,9 +16,9 @@ import {
   type IsValidConnection,
   type FitViewOptions,
   type NodeMouseHandler,
+  type EdgeMouseHandler,
   type OnNodeDrag,
 } from "@xyflow/react";
-import "@xyflow/react/dist/style.css";
 import { ReadonlyContext } from "./ReadonlyContext";
 import { EditableEdge } from "./edges/EditableEdge";
 import { WorkflowStepNode, SharedParallelNode, SharedSwitchNode, SharedJoinNode } from "./nodes";
@@ -27,9 +27,6 @@ import { PvcAddonNode } from "./nodes/PvcAddonNode";
 import { McpAddonNode } from "./nodes/McpAddonNode";
 import { ToolsAddonNode } from "./nodes/ToolsAddonNode";
 import { S3AddonNode } from "./nodes/S3AddonNode";
-
-// EdgeMouseHandler is not exported from @xyflow/react; define locally
-type EdgeMouseHandler = (event: React.MouseEvent, edge: Edge) => void;
 
 const BASE_NODE_TYPES: NodeTypes = {
   editorNode: WorkflowStepNode,
@@ -84,7 +81,7 @@ export function BaseCanvas({
   isValidConnection,
   readonly = false,
   fitView = true,
-  fitViewOptions = { padding: 0.3 },
+  fitViewOptions = { padding: "11.54%" },
   extraNodeTypes,
   children,
 }: BaseCanvasProps) {
@@ -117,6 +114,8 @@ export function BaseCanvas({
         isValidConnection={isValidConnection}
         fitView={fitView}
         fitViewOptions={fitViewOptions}
+        forceColorMode="light"
+        elevateEdgesOnSelect={false}
         panOnScroll
         minZoom={0.2}
         maxZoom={2}
@@ -125,6 +124,7 @@ export function BaseCanvas({
         <Background variant={BackgroundVariant.Dots} gap={16} size={1} color="#1e293b" />
         <Controls
           showInteractive={false}
+          fitViewOptions={{ padding: "4.55%" }}
           className="[&>button]:bg-slate-800 [&>button]:border-slate-700 [&>button]:text-slate-300 [&>button:hover]:bg-slate-700"
         />
         {children}
