@@ -432,8 +432,10 @@ export interface DynamicStepConfig {
     max_delegations?: number;
     max_replans?: number;
     max_parallel?: number;
+    /** Tokens all runs for the same pull request may use together; absent = no limit. */
+    token_budget?: number | null;
     /** Other limits a newer backend knows (e.g. max_retries, max_review_rounds) round-trip as-is. */
-    [limit: string]: number | undefined;
+    [limit: string]: number | null | undefined;
   };
   dispatcher_provider?: string | null;
   dispatcher_model?: string | null;
@@ -513,6 +515,25 @@ export interface DynamicRunState {
   usage: Record<string, number>;
 }
 
+export interface DynamicTokensUsed {
+  /** Cached input included. */
+  input?: number;
+  cached_input?: number;
+  output?: number;
+  total?: number;
+}
+
+/** What a dynamic step's result says about tokens and blockers (all absent on older backends). */
+export interface DynamicStepResultUsage {
+  tokens_used?: DynamicTokensUsed | null;
+  token_budget?: number | null;
+  budget_exceeded?: boolean;
+  /** Jobs that did not report their usage: a count or their ids. */
+  usage_unknown_jobs?: unknown;
+  /** Why the repository, not the change, blocks the pull request: a flag, a reason or a list. */
+  blocked_by_repository?: unknown;
+}
+
 export interface DynamicJobRunSummary {
   status: WorkflowStatus;
   job_id: string;
@@ -556,6 +577,15 @@ export function effectiveStatus(run: Pick<WorkflowRun, "status" | "interrupt_pay
     return "asking_context";
   }
   return run.status;
+}
+
+/**
+ * Whether an agent of the run waits for an answer. The question alone says so:
+ * the run's status may stay `running` meanwhile. One left on an ended run is
+ * out of date.
+ */
+export function hasPendingQuestion(run: Pick<WorkflowRun, "status" | "pending_question">): boolean {
+  return !!run.pending_question && !["completed", "failed", "cancelled"].includes(run.status);
 }
 
 // ─── API Request/Response ────────────────────────────────────────────────────

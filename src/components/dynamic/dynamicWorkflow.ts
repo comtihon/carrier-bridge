@@ -84,6 +84,20 @@ export function pickDynamicConfig(step: Record<string, unknown>): DynamicStepCon
   return { agent_pool: [], ...(rest as Partial<DynamicStepConfig>) } as DynamicStepConfig;
 }
 
+export const TOKEN_BUDGET_PROBLEM = "Token budget must be a whole number of at least 1.";
+
+export function isTokenBudget(v: number): boolean {
+  return Number.isSafeInteger(v) && v >= 1;
+}
+
+/** Empty = no budget. Anything but a whole number becomes 0, which is refused, rather than no limit. */
+export function parseTokenBudget(text: string): number | undefined {
+  const t = text.trim();
+  if (!t) return undefined;
+  const n = /^\d+$/.test(t) ? Number(t) : 0;
+  return Number.isSafeInteger(n) ? n : 0;
+}
+
 /** Problems that would make the backend refuse the config (mirrors validate_dynamic_steps). */
 export function dynamicConfigProblems(cfg: DynamicStepConfig): string[] {
   const problems: string[] = [];
@@ -97,6 +111,8 @@ export function dynamicConfigProblems(cfg: DynamicStepConfig): string[] {
     if (slot && slot.min > slot.max) problems.push(`${CATEGORY_LABELS[cat as JobCategory]}: min exceeds max.`);
   }
   if ((cfg.jobs?.execution?.min ?? 1) < 1) problems.push("At least one execution job is required (execution min ≥ 1).");
+  const budget = cfg.limits?.token_budget;
+  if (budget != null && !isTokenBudget(budget)) problems.push(TOKEN_BUDGET_PROBLEM);
   if (cfg.repo && !cfg.repo.url.trim()) problems.push("Repository URL is empty.");
   return problems;
 }
