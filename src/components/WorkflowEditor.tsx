@@ -7587,8 +7587,11 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
 
 export function WorkflowEditor(props: WorkflowEditorProps) {
   // A dynamic workflow has no graph to draw: its agents are chosen at run
-  // time. The designer shows the orchestration config instead.
-  if (isDynamicWorkflow(props.workflow)) {
+  // time. The designer shows the orchestration config instead. Decided when the
+  // workflow is opened: adding a dynamic step first saves a workflow that has
+  // nothing else yet, and the canvas must not disappear under its author.
+  const [dynamic] = useState(() => isDynamicWorkflow(props.workflow));
+  if (dynamic) {
     return <DynamicWorkflowEditor {...props} />;
   }
   return (
