@@ -34,7 +34,7 @@ import { RunDataPanel } from "./RunDataPanel";
 import { StoredOutputRef } from "./StoredOutputRef";
 import { isOutputRef } from "@/lib/outputRef";
 import { CombinedPartsList } from "./workflow-canvas/nodes/CombinedPartsList";
-import { effectiveStatus } from "@/lib/types";
+import { effectiveStatus, hasPendingQuestion } from "@/lib/types";
 import { MarkdownView } from "./Markdown";
 import { StepWaitNotice } from "./StepWaitNotice";
 import { retryWorkflowRun, restartFromStep, agentReply, getWorkflowDefinition, terminateWorkflowRun, listS3AddonFiles, getS3SignedUrl } from "@/lib/api";
@@ -504,7 +504,7 @@ function StepDetail({
         )}
 
         {/* Embedded agent clarification when this is the active waiting agent step */}
-        {run.current_step === stepId && run.status === "waiting_agent" && run.pending_question && (
+        {run.current_step === stepId && hasPendingQuestion(run) && (
           <div className="border-t border-slate-700 pt-3 mt-3">
             <AgentQuestionCard run={run} onUpdate={(r) => onUpdate?.(r)} />
           </div>
@@ -903,7 +903,7 @@ export function WorkflowDetail({ run, onUpdate, onRefresh }: Props) {
         {effectiveStatus(run) !== "asking_context" && (run.status === "waiting_approval" || run.approval_status === "pending" || (run.approval_gates ?? []).length > 0) && (
           <ActionIndicator color="amber" label="Approval Required" onClick={() => setApprovalOpen(true)} />
         )}
-        {run.status === "waiting_agent" && run.pending_question && (
+        {hasPendingQuestion(run) && (
           <ActionIndicator color="sky" label="Agent needs clarification" onClick={() => setQuestionOpen(true)} />
         )}
         {run.waiting_transition && (

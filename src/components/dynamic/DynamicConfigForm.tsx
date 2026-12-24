@@ -20,6 +20,7 @@ import { McpAccessNarrowing } from "../McpAccessEditor";
 import { PRESET_LABELS, agentSetting, enabledServers, serverEnabled, serverPreset } from "@/lib/mcpAccess";
 import { isBuiltinAgent, isRoleAgent, mergeAddons } from "@/lib/agentUsage";
 import { VisibilityBadge, scopeConflict, useUsageScope } from "../Visibility";
+import { TokenBudgetField } from "./TokenBudgetField";
 import {
   AUTOMATION_MODES,
   CATEGORY_LABELS,
@@ -308,11 +309,11 @@ export function DynamicConfigForm({ value, onChange, readonly, compact, outputKe
   }, [workflowId]);
 
   const slots = { ...DEFAULT_SLOTS, ...(cfg.jobs ?? {}) };
-  const limits: Record<string, number | undefined> = { ...DEFAULT_LIMITS, ...(cfg.limits ?? {}) };
+  const limits: NonNullable<DynamicStepConfig["limits"]> = { ...DEFAULT_LIMITS, ...(cfg.limits ?? {}) };
   // Limits a newer backend knows (max_retries, max_review_rounds, ...) stay visible and editable.
   const limitKeys = [
     ...Object.keys(LIMIT_LABELS),
-    ...Object.keys(cfg.limits ?? {}).filter((k) => !(k in LIMIT_LABELS) && typeof cfg.limits?.[k] === "number"),
+    ...Object.keys(cfg.limits ?? {}).filter((k) => k !== "token_budget" && !(k in LIMIT_LABELS) && typeof cfg.limits?.[k] === "number"),
   ];
   const poolById = useMemo(() => new Map(cfg.agent_pool.map((p) => [p.agent_id, p])), [cfg.agent_pool]);
   // Agents in the pool that no longer exist (deleted since) stay visible so they can be removed.
@@ -338,6 +339,12 @@ export function DynamicConfigForm({ value, onChange, readonly, compact, outputKe
   const updatePool = (next: PoolAgent) => setPool(cfg.agent_pool.map((p) => (p.agent_id === next.agent_id ? next : p)));
   const setSlot = (cat: JobCategory, key: "min" | "max", v: number) =>
     patch({ jobs: { ...slots, [cat]: { ...slots[cat], [key]: v } } });
+
+  const setTokenBudget = (token_budget: number | undefined) => {
+    const next = { ...cfg.limits, token_budget };
+    if (token_budget === undefined) delete next.token_budget;
+    patch({ limits: next });
+  };
 
   const automation = AUTOMATION_MODES.find((m) => m.value === (cfg.automation ?? "plan")) ?? AUTOMATION_MODES[1];
 
@@ -485,6 +492,7 @@ export function DynamicConfigForm({ value, onChange, readonly, compact, outputKe
             </div>
           ))}
         </div>
+        <TokenBudgetField value={cfg.limits?.token_budget} disabled={readonly} onChange={setTokenBudget} />
       </Section>
 
       <Section title="Workspace" hint="How parallel jobs share and hand over their work.">

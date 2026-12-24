@@ -38,6 +38,7 @@ import { ValueView } from "../ValueView";
 import { CATEGORY_LABELS } from "./dynamicWorkflow";
 import { layoutDag, latestChildRunId } from "./dagLayout";
 import { DynamicDecisionPanel } from "./DynamicDecisionPanel";
+import { DynamicUsage } from "./DynamicUsage";
 
 const CATEGORY_CLS: Record<JobCategory, string> = {
   planning: "text-sky-300 border-sky-700/60 bg-sky-950/40",
@@ -355,6 +356,9 @@ function StepDag({ run, state, onUpdate }: { run: WorkflowRun; state: DynamicRun
               <ShieldCheck className="w-3.5 h-3.5" />{open.length} decision{open.length > 1 ? "s" : ""} to review
             </button>
           )}
+        </div>
+        <div className="absolute top-10 left-3 right-3 z-10 pointer-events-none">
+          <DynamicUsage run={run} stepId={state.step_id} />
         </div>
 
         {state.jobs.length === 0 ? (
