@@ -89,7 +89,7 @@ export function GitHubCreateApp({ settings, replace = false }: { settings: GitHu
       )}
       {!available && (
         <p className="text-[11px] text-amber-300" data-testid="github-create-app-unavailable">
-          Needs a KMS key on the backend (GITHUB_SECRET_KMS_KEY / INTEGRATION_SECRET_KMS_KEY) to store the App&apos;s
+          Needs INTEGRATION_SECRET_LOCAL_KEY or a KMS key (GITHUB_SECRET_KMS_KEY / INTEGRATION_SECRET_KMS_KEY) on the backend to store the App&apos;s
           private key. Create the App by hand instead and fill in the settings below.
         </p>
       )}

@@ -2673,7 +2673,7 @@ export interface SentrySettings {
   client_secret: SentrySecretKind;
   auth_token_ref: string | null;
   client_secret_ref: string | null;
-  /** Whether the backend can KMS-encrypt a typed-in secret. */
+  /** Whether the backend can encrypt (with KMS or a local key) a typed-in secret. */
   kms_available: boolean;
   /** Paste into the Sentry internal integration's webhook URL. */
   webhook_url: string;

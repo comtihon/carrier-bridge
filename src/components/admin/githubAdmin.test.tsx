@@ -83,7 +83,7 @@ describe("GitHub settings", () => {
     expect(screen.getByTestId("github-status")).toHaveTextContent("Connected");
     expect(screen.getByLabelText("Webhook URL")).toHaveValue(SETTINGS.webhook_url);
     expect(screen.getByLabelText("Setup URL")).toHaveValue(SETTINGS.setup_url);
-    expect(screen.getByTestId("github-webhook_secret-kind")).toHaveTextContent("stored KMS-encrypted");
+    expect(screen.getByTestId("github-webhook_secret-kind")).toHaveTextContent("stored encrypted");
     expect(screen.getByLabelText("Webhook secret")).toHaveValue("");
   });
 

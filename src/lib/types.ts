@@ -665,7 +665,7 @@ export interface ItemSource {
 
 export type DefinitionRepoAuthKind = "none" | "token" | "ssh";
 
-/** A write-only secret: typed (KMS-encrypted by carrier), a Secret Manager reference, or a backend config key. */
+/** A write-only secret: typed (encrypted by carrier), a Secret Manager reference, or a backend config key. */
 export type DefinitionRepoSecretInput =
   | { value: string }
   | { secret_ref: string }

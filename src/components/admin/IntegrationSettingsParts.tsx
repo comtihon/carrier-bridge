@@ -21,7 +21,7 @@ export type SecretKind = "deployment" | "encrypted" | "secret_ref" | null;
 export type IntegrationSource = "env" | "ui" | null;
 export type IntegrationStatus = "not_configured" | "unavailable" | "ok";
 
-/** A secret change: a typed value (KMS-encrypted by the backend), a Secret Manager reference, or a clear. */
+/** A secret change: a typed value (encrypted by the backend), a Secret Manager reference, or a clear. */
 export type SecretInput = { value: string } | { secret_ref: string };
 
 export type SecretMode = "value" | "secret_ref" | "clear";
@@ -34,7 +34,7 @@ export interface SecretDraft {
 
 const KIND_LABEL: Record<Exclude<SecretKind, null>, string> = {
   deployment: "set by the deployment",
-  encrypted: "stored KMS-encrypted",
+  encrypted: "stored encrypted",
   secret_ref: "Secret Manager reference",
 };
 

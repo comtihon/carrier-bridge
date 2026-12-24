@@ -23,7 +23,7 @@ type PlainField = "app_id" | "app_slug" | "kms_key_version" | "client_id" | "api
 const SECRET_META: Record<SecretField, { label: string; hint: string; refPlaceholder: string; allowClear: boolean }> = {
   private_key: {
     label: "Private key (PEM)",
-    hint: "Only when the App key is not in Cloud KMS. Paste the whole .pem; it is stored KMS-encrypted.",
+    hint: "Only when the App key is not in Cloud KMS. Paste the whole .pem; it is stored encrypted.",
     refPlaceholder: "github-app-private-key[#prop][@version]",
     allowClear: true,
   },
@@ -245,7 +245,7 @@ function GitHubSettingsView({ settings, setupStatus, onSaved, reload }: {
             draft={secrets[field]}
             onChange={(d) => setSecrets((prev) => ({ ...prev, [field]: d }))}
             kmsAvailable={settings.kms_available}
-            kmsHint="No KMS key on this backend (GITHUB_SECRET_KMS_KEY / INTEGRATION_SECRET_KMS_KEY / DATASOURCE_SECRET_KMS_KEY): typed values cannot be stored. Use a Secret Manager reference bound to the GitHub API host in SECRET_HOST_BINDINGS, or the Helm values."
+            kmsHint="No key to encrypt secrets with on this backend (INTEGRATION_SECRET_LOCAL_KEY / GITHUB_SECRET_KMS_KEY / INTEGRATION_SECRET_KMS_KEY / DATASOURCE_SECRET_KMS_KEY): typed values cannot be stored. Use a Secret Manager reference bound to the GitHub API host in SECRET_HOST_BINDINGS, or the Helm values."
             refPlaceholder={SECRET_META[field].refPlaceholder}
             mustReenter={(hostChanged && settings[field] === "encrypted") || (dirty && missing(field))}
             reentryReason={hostChanged && settings[field] === "encrypted"

@@ -38,7 +38,7 @@ export function setupMessage(status: GitHubSetupStatus): { text: string; ok: boo
     case "updated":
       return { text: "Installation updated from GitHub.", ok: true };
     case "app_created":
-      return { text: "GitHub App created and its credentials stored (private key and secrets KMS-encrypted). Next step: Install on GitHub, below; an additional App has its own Install link.", ok: true };
+      return { text: "GitHub App created and its credentials stored (private key and secrets encrypted). Next step: Install on GitHub, below; an additional App has its own Install link.", ok: true };
     case "app_error":
       return { text: "GitHub sent you back, but carrier could not store the new App (the link expired, was used twice, or an App was configured meanwhile). If GitHub created the App, delete it there and create it again.", ok: false };
     case "requested":

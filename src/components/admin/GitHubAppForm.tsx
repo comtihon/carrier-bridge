@@ -28,7 +28,7 @@ export function GitHubAppForm({ app, taken = [], kmsAvailable, onSaved, onCancel
 
   const nameProblem = app ? null : appNameProblem(name, taken);
   const idProblem = /^\d+$/.test(appId.trim()) ? null : "The App ID is a number.";
-  // Without a KMS key, an override needs the deployment's key typed again.
+  // Without a key to encrypt it with, an override needs the deployment's key typed again.
   const missingKey = app !== undefined && kmsKey.trim() === "" && needsReentry(app.source, app.private_key, key);
   const typedKey = secretInputOf(key);
   const hasKey = kmsKey.trim() !== ""
@@ -62,13 +62,13 @@ export function GitHubAppForm({ app, taken = [], kmsAvailable, onSaved, onCancel
       </Field>
       <SecretFieldEditor
         label={app ? `Private key of ${app.name}` : "Private key of the additional App"}
-        hint="Paste the whole .pem; it is stored KMS-encrypted and not shown again."
+        hint="Paste the whole .pem; it is stored encrypted and not shown again."
         kind={app?.private_key ?? null}
         secretRef={app?.private_key_ref ?? null}
         draft={key}
         onChange={setKey}
         kmsAvailable={kmsAvailable}
-        kmsHint="No KMS key on this backend: a typed key cannot be stored. Use a Secret Manager reference or a Cloud KMS key version."
+        kmsHint="No key to encrypt secrets with on this backend (INTEGRATION_SECRET_LOCAL_KEY or a KMS key): a typed key cannot be stored. Use a Secret Manager reference or a Cloud KMS key version."
         refPlaceholder="github-app-private-key[#prop][@version]"
         mustReenter={missingKey}
         reentryReason="Overriding the deployment's App: enter its key too (deployment secrets are never copied)."

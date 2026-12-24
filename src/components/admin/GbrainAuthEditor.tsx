@@ -95,7 +95,7 @@ export function GbrainAuthEditor({ settings, draft, onChange, wake, onWakeChange
   const set = <K extends keyof GbrainAuthDraft>(k: K, v: GbrainAuthDraft[K]) => onChange({ ...draft, [k]: v });
   const stored = settings.auth?.type === "client_credentials" ? settings.auth : null;
   const problem = authProblem(settings, draft);
-  const kmsHint = "No KMS key on this backend: typed values cannot be stored. Use a Secret Manager reference.";
+  const kmsHint = "No key to encrypt secrets with on this backend: typed values cannot be stored. Use a Secret Manager reference.";
   return (
     <section className="space-y-3" aria-label="Authentication" data-testid={`${testPrefix}-auth`}>
       <h3 className="text-[11px] font-bold uppercase tracking-wide text-slate-400">Authentication</h3>

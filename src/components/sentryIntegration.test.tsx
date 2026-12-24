@@ -114,7 +114,7 @@ describe("Sentry settings screen", () => {
     });
     // After saving, the fields are empty again and only the storage kind is shown.
     await waitFor(() => expect(screen.getByLabelText("Auth token")).toHaveValue(""));
-    expect(screen.getByTestId("sentry-auth_token-kind").textContent).toMatch(/KMS-encrypted/);
+    expect(screen.getByTestId("sentry-auth_token-kind").textContent).toMatch(/stored encrypted/);
     expect(document.body.textContent).not.toContain("sntrys_secret");
     // The dock icon and palette are told right away.
     expect(health).toHaveBeenCalled();
@@ -138,7 +138,7 @@ describe("Sentry settings screen", () => {
     render(<SentryAdmin />);
     const source = await screen.findByLabelText("Auth token source");
     expect(source).toHaveValue("secret_ref");
-    expect(screen.getAllByText(/No KMS key on this backend/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/No key to encrypt secrets with on this backend/).length).toBeGreaterThan(0);
     fireEvent.change(screen.getByLabelText("Organization slug"), { target: { value: "acme" } });
     fireEvent.change(screen.getByLabelText("Auth token"), { target: { value: "sentry-auth-token" } });
     fireEvent.click(screen.getByRole("button", { name: /Save/ }));

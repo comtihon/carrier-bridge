@@ -118,7 +118,7 @@ describe("gbrain settings screen", () => {
     await waitFor(() => expect(api.saveGbrainSettings).toHaveBeenCalled());
     expect(vi.mocked(api.saveGbrainSettings).mock.calls[0][0].api_key).toEqual({ value: "gbrain-secret" });
     await waitFor(() => expect(screen.getByLabelText("API key")).toHaveValue(""));
-    expect(screen.getByTestId("gbrain-api_key-kind").textContent).toMatch(/KMS-encrypted/);
+    expect(screen.getByTestId("gbrain-api_key-kind").textContent).toMatch(/stored encrypted/);
     expect(document.body.textContent).not.toContain("gbrain-secret");
   });
 
@@ -251,7 +251,7 @@ describe("gbrain executor authentication", () => {
     expect(sent.wake_secret).toEqual({ value: "wake-s3cret" });
     // After the save the secrets are shown only as how they are held.
     await waitFor(() => expect(ed.getByLabelText("Client secret")).toHaveValue(""));
-    expect(ed.getByTestId("gbrain-client_secret-kind")).toHaveTextContent(/KMS-encrypted/);
+    expect(ed.getByTestId("gbrain-client_secret-kind")).toHaveTextContent(/stored encrypted/);
   });
 
   it("keeps a stored client secret when only the scope changes", async () => {

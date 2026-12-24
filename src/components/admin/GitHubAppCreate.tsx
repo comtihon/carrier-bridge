@@ -88,7 +88,7 @@ export function GitHubAppCreate({ available, mainSlug, taken, onCancel }: {
       )}
       {!available && (
         <p className="text-[11px] text-amber-300">
-          Needs a KMS key on the backend to store the App&apos;s private key. Create the App by hand and use an existing App instead.
+          Needs INTEGRATION_SECRET_LOCAL_KEY or a KMS key on the backend to store the App&apos;s private key. Create the App by hand and use an existing App instead.
         </p>
       )}
       <div className="flex items-center gap-2">

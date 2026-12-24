@@ -406,7 +406,7 @@ export function GbrainConfigEditor({
           draft={apiKey}
           onChange={setApiKey}
           kmsAvailable={settings.kms_available}
-          kmsHint={`No KMS key on this backend (INTEGRATION_SECRET_KMS_KEY / DATASOURCE_SECRET_KMS_KEY): typed values cannot be stored. Use a Secret Manager reference bound to the gbrain host in SECRET_HOST_BINDINGS, or the deployment (${envVars}).`}
+          kmsHint={`No key to encrypt secrets with on this backend (INTEGRATION_SECRET_LOCAL_KEY / INTEGRATION_SECRET_KMS_KEY / DATASOURCE_SECRET_KMS_KEY): typed values cannot be stored. Use a Secret Manager reference bound to the gbrain host in SECRET_HOST_BINDINGS, or the deployment (${envVars}).`}
           refPlaceholder="gbrain-api-key[#prop][@version]"
           mustReenter={(hostChanged && settings.api_key === "encrypted") || (dirty && keyMissing)}
           reentryReason={hostChanged && settings.api_key === "encrypted"
