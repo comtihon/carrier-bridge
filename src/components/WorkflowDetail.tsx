@@ -28,6 +28,7 @@ import { isDynamicWorkflow } from "./dynamic/dynamicWorkflow";
 import type { EditableNodeConfig, EditableWorkflowDefinition } from "@/lib/types";
 import { ApprovalPanel } from "./ApprovalPanel";
 import { RunStatusBadge } from "./StatusBadge";
+import { StepChange } from "./StepChange";
 import { StepStatusReason } from "./StepStatusReason";
 import { TracePanel } from "./TracePanel";
 import { RunDataPanel } from "./RunDataPanel";
@@ -449,6 +450,7 @@ function StepDetail({
                   {showKey && (
                     <p className="text-[10px] text-slate-500 font-mono mb-1">{displayKey}</p>
                   )}
+                  <StepChange value={value} />
                   {renderValue(value)}
                 </div>
               );
