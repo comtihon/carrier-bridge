@@ -41,3 +41,15 @@ describe("getCurrentUser", () => {
     await expect(getCurrentUser()).resolves.toBeNull();
   });
 });
+
+describe("validation errors", () => {
+  it("joins FastAPI's 422 detail list into one message", async () => {
+    respond(422, JSON.stringify({ detail: [
+      { loc: ["body", "addons", 0, "servers", "github", "permissions", "contents"], msg: "Input should be 'read' or 'write'" },
+      { loc: ["body", "name"], msg: "Field required" },
+    ] }));
+    await expect(updateScript("s", { name: "s", code: "" })).rejects.toThrow(
+      /^addons\.0\.servers\.github\.permissions\.contents: Input should be 'read' or 'write'; name: Field required$/,
+    );
+  });
+});

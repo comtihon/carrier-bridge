@@ -28,6 +28,9 @@ export const TYPE_ICONS: Record<string, string> = {
   gbrain_maintenance:"🧠",
   gbrain_call:       "🧠",
   gbrain_next_item:  "🧠",
+  dynamic:           "🕸️",
+  github:            "🐙",
+  github_trigger:    "🐙",
   // Run-canvas extra keys
   fetch:             "📡",
   approval:          "✋",

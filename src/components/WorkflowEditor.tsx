@@ -32,6 +32,8 @@ import { DatasourceParamsEditor } from "@/components/DatasourceParamsEditor";
 import { agentDisplayName, autoUpdateOf, proxyUpdateText } from "@/lib/runners";
 import { RuntimeSelect } from "./RuntimeSelect";
 import { AddonsEditor } from "./AddonsEditor";
+import { AgentStepMcpAccess } from "./McpAccessEditor";
+import { applyServerToggles } from "@/lib/mcpAccess";
 import { roleAgents, type RuntimeSelection } from "@/lib/agentUsage";
 import { fetchWorkflows, listRunners, updateRunner, listRuntimePools, type RuntimePool, type AgentRuntime, type Runner, listAgents, getAgent, createAgent, updateAgent, updateAgentAddons, deleteAgent, listMcpIntegrations, listAgentTools, type AgentToolInfo, type AgentDefinition, type McpIntegration, listDatasources, createDatasource, updateDatasource, deleteDatasource, probeDatasource, tryDatasourceOperation, fetchDatasourceSchema, uploadDatasourceSchema, listConfigKeys, listServiceIdentities, getGoogleSheetsTemplate, DATASOURCE_SECRET_REDACTED, type GoogleSheetsTemplate, type DataSourceDefinition, type DataSourceKind, type DataSourceAuth, type DataSourceAuthWrite, type ServiceIdentitiesResponse, type DataSourceOperation, type DataSourceParamSpec, type DiscoveredSchema, type SchemaImportResult, type TryOperationDestructivePlan, listEvents, createEvent, updateEvent, deleteEvent, EventNameConflictError, type EventDefinition } from "@/lib/api";
 import { BACKEND_URL } from "@/lib/config";
@@ -71,7 +73,10 @@ import { DatasourceAddonNode } from "./workflow-canvas/nodes/DatasourceAddonNode
 import { TYPE_COLORS as SHARED_TYPE_COLORS } from "./workflow-canvas/constants";
 
 import { BaseCanvas } from "./workflow-canvas/BaseCanvas";
-import { isDynamicWorkflow, pickDynamicConfig } from "./dynamic/dynamicWorkflow";
+import { defaultDynamicConfig, isDynamicWorkflow, pickDynamicConfig } from "./dynamic/dynamicWorkflow";
+import { DynamicStepFields } from "./dynamic/DynamicStepFields";
+import { GithubStepFields, PassthroughStepFields } from "./GithubStepFields";
+import { isPassthroughStepType, pickPassthrough } from "@/lib/passthroughStep";
 import { DynamicWorkflowEditor } from "./dynamic/DynamicWorkflowEditor";
 import { configToRFNode, snakePosition, rfNodeToConfig, isAddonNodeType, stepDisplayLabel } from "./workflow-canvas/utils/nodeUtils";
 
@@ -105,6 +110,9 @@ export const TYPE_LABELS: Record<string, string> = {
   proceed_or:       "Proceed (Or)",
   storage:          "Storage",
   slack:            "Slack",
+  dynamic:          "Dynamic",
+  github:           "GitHub",
+  github_trigger:   "GitHub Trigger",
   ...GBRAIN_STEP_LABELS,
 };
 
@@ -140,6 +148,7 @@ const PALETTE_GROUPS: Array<{ label: string; items: Array<{ type: ApiStepType; l
       { type: "data",      label: "Data"         },
       { type: "combined_datasource", label: "Combined Datasource" },
       { type: "workflow",  label: "Sub-Workflow" },
+      { type: "dynamic",   label: "Dynamic"      },
     ],
   },
 ];
@@ -323,6 +332,8 @@ export function configToApiStep(config: EditableNodeConfig): Record<string, unkn
       if (config.runtime && config.runtime.kind !== "default") step.runtime = config.runtime;
       else if (config.runtime_override) step.runtime_override = config.runtime_override;
       if (config.addons && config.addons.length > 0) step.addons = config.addons;
+      // Narrows the agent's MCP access for this step only; absent = inherit.
+      if (config.mcp_access && Object.keys(config.mcp_access).length > 0) step.mcp_access = config.mcp_access;
       if (config.image)            step.image            = config.image;
       if (config.helm_chart)       step.helm_chart       = config.helm_chart;
       if (config.output_mapping && Object.keys(config.output_mapping).length > 0) step.output_mapping = config.output_mapping;
@@ -432,6 +443,10 @@ export function configToApiStep(config: EditableNodeConfig): Record<string, unkn
       if (config.output_key) step.output_key = config.output_key;
       if (config.ignore_errors) step.ignore_errors = true;
       break;
+    default:
+      // A type without dedicated fields (github, ...): its fields as loaded or edited.
+      if (config.passthrough) Object.assign(step, config.passthrough);
+      break;
   }
   if (config.max_loops !== undefined) step.max_loops = config.max_loops;
   if (config.success_criteria) step.success_criteria = config.success_criteria;
@@ -441,6 +456,10 @@ export function configToApiStep(config: EditableNodeConfig): Record<string, unkn
 }
 
 /** A string list from the API: an array, or a comma-separated string (hand-written YAML). */
+function isPlainRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
 function listOf(v: unknown): string[] | undefined {
   const items = Array.isArray(v) ? v.map(String) : typeof v === "string" ? v.split(",") : [];
   const out = items.map((s) => s.trim()).filter(Boolean);
@@ -513,6 +532,7 @@ export function apiStepToConfig(step: Record<string, unknown>): EditableNodeConf
     runtime:              (step.runtime as RuntimeSelection | undefined)
       ?? (step.runtime_override ? { kind: step.runtime_override as RuntimeSelection["kind"] } : undefined),
     addons:               step.addons as import("@/lib/api").AgentAddonEntry[] | undefined,
+    mcp_access:           isPlainRecord(step.mcp_access) ? step.mcp_access as EditableNodeConfig["mcp_access"] : undefined,
     image:                step.image as string | undefined,
     helm_chart:           step.helm_chart as string | undefined,
     compression_level:    (step.compression_level as "none" | "lite" | "full" | "ultra" | undefined) ?? "none",
@@ -549,6 +569,7 @@ export function apiStepToConfig(step: Record<string, unknown>): EditableNodeConf
     assignee:             step.assignee as string | undefined,
     pr_url:               step.pr_url as string | undefined,
     dynamic:              step.type === "dynamic" ? pickDynamicConfig(step) : undefined,
+    passthrough:          pickPassthrough(step),
     gbrain:               gbrainConfigFromApi(step),
     brain_write_prefixes: Array.isArray(step.brain_write_prefixes) || typeof step.brain_write_prefixes === "string"
       ? step.brain_write_prefixes as string[] | string : undefined,
@@ -2155,7 +2176,8 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
   );
 
   return (
-    <div className="w-72 shrink-0 border-l border-slate-800 bg-slate-900/40 flex flex-col overflow-hidden">
+    // The dynamic config (agent pool cards, job table) needs more room than a field list.
+    <div className={clsx(config.type === "dynamic" ? "w-[26rem]" : "w-72", "shrink-0 border-l border-slate-800 bg-slate-900/40 flex flex-col overflow-hidden")}>
       {/* Header */}
       <div className="px-4 py-3 flex items-center gap-2.5"
         style={{
@@ -2681,6 +2703,15 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                 onChange={(addons) => onChange(node.id, { addons: addons.length ? addons : undefined })}
               />
             </PropField>
+            <PropField label="GitHub/MCP access (narrow for this step)" hint="Cannot grant more than the agent has">
+              <AgentStepMcpAccess
+                agentId={config.agent_id}
+                overrides={config.addons}
+                value={config.mcp_access}
+                disabled={!!readonly}
+                onChange={(mcp_access) => onChange(node.id, { mcp_access })}
+              />
+            </PropField>
             {config.runtime_override === "docker" && (
               <PropField label="Image">
                 <input type="text" value={config.image ?? ""}
@@ -3201,6 +3232,38 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
           </>,
         )}
 
+        {/* ── Dynamic ────────────────────────────────────────────────── */}
+        {config.type === "dynamic" && (
+          <>
+            <DynamicStepFields
+              key={node.id}
+              stepId={node.id}
+              value={config.dynamic}
+              readonly={readonly}
+              onChange={(dynamic) => onChange(node.id, { dynamic })}
+            />
+            {renderRoutesEditor(
+              <>
+                Drag from the amber handle to add routes. A condition reads the step&apos;s
+                result under its output key, e.g. <span className="font-mono text-amber-400/80">{node.id}.status</span>;
+                a route without a condition is the default.
+              </>,
+            )}
+          </>
+        )}
+
+        {/* ── GitHub and other types without dedicated fields ────────── */}
+        {config.type === "github" && (
+          <GithubStepFields
+            value={config.passthrough ?? {}}
+            readonly={readonly}
+            onChange={(passthrough) => onChange(node.id, { passthrough })}
+          />
+        )}
+        {config.type !== "github" && isPassthroughStepType(config.type) && !isAddonNodeType(config.type) && (
+          <PassthroughStepFields value={config.passthrough ?? {}} />
+        )}
+
         {/* ── Slack add-on ───────────────────────────────────────────── */}
         {(node.type as string) === "slack-addon" && (
           <div className="space-y-3">
@@ -3353,9 +3416,11 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                   // Merge with existing addons — never replace the whole list.
                   getAgent(agentId).then((agentDef) => {
                     const existing = (agentDef?.addons ?? []) as import("@/lib/api").AgentAddonEntry[];
+                    const stored = existing.find((a) => a.type === "mcp");
+                    // Only on/off comes from this node: each server's access level stays.
                     const merged: import("@/lib/api").AgentAddonEntry[] = [
                       ...existing.filter((a) => a.type !== "mcp"),
-                      { type: "mcp", servers },
+                      { type: "mcp", servers: applyServerToggles(stored?.type === "mcp" ? stored.servers : undefined, servers) },
                     ];
                     updateAgentAddons(agentId, merged).catch(() => {/* ignore */});
                   }).catch(() => {/* ignore */});
@@ -6452,7 +6517,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
       const src = nodes.find((n) => n.id === conn.source);
       if (!src) return false;
       const srcType = (src.data as unknown as EditableNodeConfig).type;
-      const multiOutputTypes = new Set(["llm_structured", "parallel", "switch", "langgraph-agent"]);
+      const multiOutputTypes = new Set(["llm_structured", "parallel", "switch", "langgraph-agent", "dynamic"]);
       if (!multiOutputTypes.has(srcType)) {
         if (edges.some((e) => e.source === conn.source)) return false;
       }
@@ -6587,6 +6652,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
         ...(type === "sentry_trigger" ? { sentry_actions: ["created"], output_key: "sentry_issue" } : {}),
         ...(type === "sentry" ? { operation: "link_pr" } : {}),
         ...(isGbrainStep(type) ? { gbrain: defaultGbrainConfig(type) } : {}),
+        ...(type === "dynamic" ? { dynamic: defaultDynamicConfig() } : {}),
       };
       setNodes((nds) => [...nds, configToRFNode(config, viewportCenter(), readonly ? undefined : deleteNodeCb)]);
       setSelectedNodeId(id);

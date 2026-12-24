@@ -9,7 +9,6 @@ class ResizeObserverStub {
   disconnect() {}
 }
 vi.stubGlobal("ResizeObserver", ResizeObserverStub);
-vi.stubGlobal("DOMMatrixReadOnly", class { m22 = 1; constructor(_t?: string) {} });
 
 // Hoisted: vi.mock's factory is lifted above the module body.
 const { listEvents } = vi.hoisted(() => ({ listEvents: vi.fn(async () => [] as unknown[]) }));
