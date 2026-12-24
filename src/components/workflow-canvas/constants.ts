@@ -31,6 +31,9 @@ export const TYPE_COLORS: Record<string, { border: string; bg: string; text: str
   proceed_or:       { border: "#d97706", bg: "bg-amber-900/50",   text: "text-amber-200"   },
   storage:          { border: "#0d9488", bg: "bg-teal-900/50",    text: "text-teal-200"    },
   slack:            { border: "#a3e635", bg: "bg-lime-900/50",    text: "text-lime-200"    },
+  dynamic:          { border: "#a78bfa", bg: "bg-violet-950/60",  text: "text-violet-100"  },
+  github:           { border: "#cbd5e1", bg: "bg-slate-800/70",   text: "text-slate-100"   },
+  github_trigger:   { border: "#cbd5e1", bg: "bg-slate-800/70",   text: "text-slate-100"   },
   // One colour for the three gbrain nodes, so they read as one integration.
   gbrain_events:      { border: "#f9a8d4", bg: "bg-rose-950/60", text: "text-rose-100" },
   gbrain_maintenance: { border: "#f9a8d4", bg: "bg-rose-950/60", text: "text-rose-100" },

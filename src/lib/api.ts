@@ -36,6 +36,8 @@ import type {
   DefinitionRepoStatus,
   DefinitionRepoWebhookSecret,
   DefinitionRepoWrite,
+  McpAccessCatalogue,
+  McpServerSetting,
 } from "./types";
 
 export type { BrainAccess, GrantAccess, GranteeType, Ownership, ResourceGrant, Sharing, Visibility } from "./types";
@@ -90,7 +92,17 @@ export function isApiStatus(err: unknown, status: number): boolean {
 function detailText(text: string): string | null {
   try {
     const parsed = JSON.parse(text);
-    return typeof parsed?.detail === "string" && parsed.detail ? parsed.detail : null;
+    if (typeof parsed?.detail === "string" && parsed.detail) return parsed.detail;
+    // FastAPI's request validation (422): a list of {loc, msg}.
+    if (Array.isArray(parsed?.detail) && parsed.detail.length) {
+      return parsed.detail
+        .map((d: { loc?: unknown[]; msg?: string }) => {
+          const loc = Array.isArray(d?.loc) ? d.loc.filter((p) => p !== "body").join(".") : "";
+          return d?.msg ? (loc ? `${loc}: ${d.msg}` : d.msg) : JSON.stringify(d);
+        })
+        .join("; ");
+    }
+    return null;
   } catch {
     return null;
   }
@@ -645,10 +657,13 @@ export interface McpIntegration {
   /** False when the server is declared but cannot be dialled — no endpoint or
    * command, or a bearer token env var with nothing behind it. */
   configured: boolean;
+  /** How the server authenticates, e.g. "github_app"; absent on older backends. */
+  auth?: string | null;
 }
 
 export type AgentAddonEntry =
-  | { type: "mcp"; servers: Record<string, boolean> }
+  /** Per server: `true`/`false` (legacy, `true` = full) or an access object. */
+  | { type: "mcp"; servers: Record<string, McpServerSetting> }
   | { type: "s3"; bucket: string; path: string }
   | { type: "tools"; tools: Record<string, boolean> }
   /**
@@ -795,6 +810,20 @@ export async function listAgentTools(): Promise<AgentToolInfo[]> {
 
 export async function listMcpIntegrations(): Promise<McpIntegration[]> {
   return request<McpIntegration[]>("/agents/mcp-integrations");
+}
+
+/**
+ * The MCP access catalogue: presets per server and the GitHub App's
+ * permissions. `null` when the backend predates the endpoint (404): callers
+ * then use the built-in copy (`fallbackServerInfo`).
+ */
+export async function listMcpAccessPresets(): Promise<McpAccessCatalogue | null> {
+  try {
+    return await request<McpAccessCatalogue>("/integrations/mcp/access-presets");
+  } catch (e) {
+    if (isApiStatus(e, 404)) return null;
+    throw e;
+  }
 }
 
 export async function createAgent(payload: AgentCreateRequest): Promise<AgentDefinition> {

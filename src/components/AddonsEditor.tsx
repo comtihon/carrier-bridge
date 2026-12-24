@@ -6,6 +6,7 @@ import {
   listAgentTools, listDatasources, listMcpIntegrations,
   type AgentAddonEntry, type AgentToolInfo, type DataSourceDefinition, type McpIntegration,
 } from "@/lib/api";
+import { McpServersEditor } from "./McpAccessEditor";
 
 type AddonType = AgentAddonEntry["type"];
 
@@ -89,10 +90,9 @@ export function AddonsEditor({ value, onChange, disabled, overrides, workflowId 
             </div>
           )}
           {addon.type === "mcp" && (
-            <Checks
-              names={(mcp ?? []).map((m) => m.name)}
-              loading={mcp === null}
-              checked={addon.servers}
+            <McpServersEditor
+              integrations={mcp}
+              value={addon.servers}
               disabled={disabled}
               onChange={(servers) => update(i, { ...addon, servers })}
             />
