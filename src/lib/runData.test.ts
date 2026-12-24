@@ -45,12 +45,12 @@ function fileResponse(body: string): Response {
 
 let fetchMock: ReturnType<typeof vi.fn>;
 let openMock: ReturnType<typeof vi.fn>;
-let clickMock: ReturnType<typeof vi.fn>;
+let clickMock: ReturnType<typeof vi.fn<() => void>>;
 
 beforeEach(() => {
   fetchMock = vi.fn();
   openMock = vi.fn();
-  clickMock = vi.fn();
+  clickMock = vi.fn<() => void>();
   vi.stubGlobal("fetch", fetchMock);
   vi.stubGlobal("open", openMock);
   // jsdom implements neither, and the anchor click is how the blob is saved.
