@@ -14,7 +14,23 @@ import {
   Panel,
 } from "@xyflow/react";
 import { X, Plus, Trash2, Save, ArrowLeft, AlertTriangle, ChevronDown, ChevronUp, Lock, Code, Pin, Bot, Pencil, Database, Radio, Eye, EyeOff, Play, Loader2, Download, Upload, Search } from "lucide-react";
-import { dump as yamlDump, load as yamlLoad } from "js-yaml";
+import {
+  CORE_SCHEMA,
+  DUMP_SCHEMA,
+  NOT_RESOLVED,
+  binaryTag,
+  dump as yamlDump,
+  floatCoreTag,
+  intCoreTag,
+  intYaml11Tag,
+  legacyMapTag,
+  loadAll as yamlLoadAll,
+  mergeTag,
+  omapTag,
+  pairsTag,
+  setTag,
+  timestampTag,
+} from "js-yaml";
 import { clsx } from "clsx";
 import { deriveEdges, END_MARKER } from "@/lib/graphEdges";
 import type {
@@ -820,10 +836,43 @@ export function editableToApiPayload(wf: EditableWorkflowDefinition) {
 
 // ─── YAML round-trip helpers ──────────────────────────────────────────────────
 
+// The v5 explicit integer syntax includes v4's binary and signed base-prefixed forms.
+const resolveWorkflowInteger = (source: string) => intCoreTag.resolve(source, true, intCoreTag.tagName);
+
+// Preserve the v4 workflow schema: v4 integers, Core booleans, merge keys, and legacy tags.
+const workflowLoadSchema = CORE_SCHEMA.withTags(
+  legacyMapTag, mergeTag, timestampTag, binaryTag, omapTag, pairsTag,
+  { ...intCoreTag, resolve: resolveWorkflowInteger },
+  {
+    ...floatCoreTag,
+    // v4 accepts .5 and signed .inf, but leaves signed leading-dot decimals as strings.
+    resolve: (source, explicit, tagName) => /^[+-]\.[0-9]/.test(source)
+      ? NOT_RESOLVED
+      : floatCoreTag.resolve(source, explicit, tagName),
+  },
+  {
+    ...legacyMapTag,
+    tagName: setTag.tagName,
+    identify: () => false,
+    addPair: (record, key, value) => value === null
+      ? legacyMapTag.addPair(record, key, value)
+      : "cannot resolve a set item",
+  },
+);
+
+// Quote strings that the workflow loader would interpret as integers.
+const workflowDumpSchema = DUMP_SCHEMA.withTags({
+  ...intYaml11Tag,
+  checkPattern: (source) =>
+    intYaml11Tag.checkPattern(source) ||
+    intCoreTag.checkPattern(source) ||
+    resolveWorkflowInteger(source) !== NOT_RESOLVED,
+});
+
 /** Serialize the current workflow to a YAML string (same format as the backend). */
 export function workflowToYaml(wf: EditableWorkflowDefinition): string {
   const payload = editableToApiPayload(wf);
-  return yamlDump(payload, { indent: 2, lineWidth: -1, noRefs: true });
+  return yamlDump(payload, { schema: workflowDumpSchema, indent: 2, lineWidth: -1, noRefs: true });
 }
 
 /** Parse a YAML string back into an EditableWorkflowDefinition.
@@ -832,7 +881,12 @@ export function yamlToWorkflow(
   text: string,
   fallback: Pick<EditableWorkflowDefinition, "id" | "name" | "description" | "isNew">,
 ): EditableWorkflowDefinition {
-  const parsed = yamlLoad(text);
+  // load() now throws for empty streams. Keep the editor's mapping error for them.
+  const documents = yamlLoadAll(text, { schema: workflowLoadSchema });
+  if (documents.length > 1) {
+    throw new Error("expected a single document in the stream, but found more");
+  }
+  const [parsed] = documents;
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new Error("Invalid YAML: expected a mapping");
   }
@@ -966,7 +1020,7 @@ export function apiWorkflowToEditable(
     description: wf.description,
     steps:       rawSteps,
     ui:          wf.ui,
-  });
+  }, { schema: workflowDumpSchema });
   return yamlToWorkflow(yamlText, {
     id:          String(wf.id   ?? ""),
     name:        String(wf.name ?? ""),
