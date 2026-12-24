@@ -1,5 +1,6 @@
 import type { RuntimeSelection } from "./agentUsage";
 import type { AgentAddonEntry } from "./api";
+import type { EndRoute } from "./endRoutes";
 // ─── Trace types ─────────────────────────────────────────────────────────────
 
 export interface TraceLlmCall {
@@ -1042,6 +1043,8 @@ export interface EditableNodeConfig {
    * description and the routing, kept so a save does not drop them.
    */
   passthrough?: Record<string, unknown>;
+  /** Routes to `END`, which the canvas draws no edge for (see `endRoutes`). */
+  end_routes?: EndRoute[];
   success_criteria?: string;
   fail_criteria?: string;
   // ── llm + llm_structured ──────────────────────────────────────────────────
