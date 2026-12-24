@@ -22,6 +22,7 @@ vi.mock("@/lib/api", async () => {
     removeGitHubInstallation: vi.fn(),
     getGitHubPolicy: vi.fn(),
     saveGitHubPolicy: vi.fn(),
+    listGitHubApps: vi.fn(async () => null),
   };
 });
 
@@ -264,6 +265,21 @@ describe("setup deep link", () => {
     render(<Probe onOpen={onOpen} />);
     expect(onOpen).toHaveBeenCalledWith("app_created");
     expect(window.location.hash).toBe("");
+  });
+
+  it("opens on #github-app-error, too", () => {
+    window.history.replaceState(null, "", "/#github-app-error");
+    const onOpen = vi.fn();
+    render(<Probe onOpen={onOpen} />);
+    expect(onOpen).toHaveBeenCalledWith("app_error");
+  });
+
+  it.each([
+    ["app_created", /additional App has its own Install link/],
+    ["app_error", /could not store the new App/],
+  ] as const)("says what %s means for the main App and additional ones", async (status, text) => {
+    renderAdmin(status);
+    expect(await screen.findByTestId("github-setup-result")).toHaveTextContent(text);
   });
 });
 

@@ -1475,6 +1475,54 @@ export interface GitHubConnectionResult {
   detail: string | null;
 }
 
+/** A permission level of a GitHub App, as GitHub names it. */
+export type GitHubPermissionLevel = "read" | "write";
+
+/** An App besides the main one. `github` steps name it; agents never get its token. */
+export interface GitHubApp {
+  name: string;
+  /** "ui": stored by carrier; "env": the deployment's. */
+  source: "env" | "ui";
+  app_id: string;
+  app_slug: string;
+  kms_key_version: string;
+  private_key: GitHubSecretKind;
+  private_key_ref?: string | null;
+  status: GitHubStatus;
+  detail: string | null;
+  /** What GitHub reports; empty when it cannot be reached. */
+  permissions: Record<string, string>;
+  installations: { account: string; repository_selection: "all" | "selected" | string; suspended: boolean }[];
+  /** GitHub's page to install the App on repositories. */
+  install_url: string | null;
+  updated_by: string | null;
+  updated_at: string | null;
+}
+
+/** GET /integrations/github/apps. */
+export interface GitHubAppsView {
+  editable: boolean;
+  /** "Create on GitHub" can store the key GitHub hands over. */
+  can_create_app: boolean;
+  apps: GitHubApp[];
+}
+
+/** PUT /integrations/github/apps/{name}: absent = keep. */
+export interface GitHubAppUpdate {
+  app_id?: string;
+  kms_key_version?: string;
+  private_key?: GitHubSecretInput;
+}
+
+/** POST /integrations/github/apps/{name}/manifest: "Create on GitHub". */
+export interface GitHubAppManifestRequest {
+  /** The App's name on GitHub, unique there. */
+  app_name: string;
+  /** Blank: the admin's personal account. */
+  organization?: string;
+  permissions: Record<string, GitHubPermissionLevel>;
+}
+
 /** An installation of the App that carrier acts on. */
 export interface GitHubInstallation {
   installation_id: number;

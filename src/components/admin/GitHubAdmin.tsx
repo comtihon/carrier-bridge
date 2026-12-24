@@ -12,6 +12,7 @@ import {
   OverrideActions, SecretFieldEditor, secretDraftDirty, secretInputOf, SourceNote, StatusPill,
   type SecretDraft,
 } from "./IntegrationSettingsParts";
+import { GitHubApps } from "./GitHubApps";
 import { GitHubCreateApp } from "./GitHubCreateApp";
 import { GitHubInstallations } from "./GitHubInstallations";
 import { GitHubRulesEditor } from "./GitHubRulesEditor";
@@ -291,6 +292,7 @@ function GitHubSettingsView({ settings, setupStatus, onSaved, reload }: {
       )}
 
       {settings.configured && <GitHubInstallations canInstall={settings.can_install} />}
+      <GitHubApps settings={settings} />
       <GitHubRulesEditor />
     </div>
   );
