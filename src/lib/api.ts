@@ -2969,7 +2969,9 @@ function defRepoPath(id: string): string {
 }
 
 export async function listDefinitionRepos(): Promise<DefinitionRepo[]> {
-  return request<DefinitionRepo[]>(DEF_REPOS);
+  // Carrier answers `{"repos": [...]}`; older backends sent the bare list.
+  const body = await request<DefinitionRepo[] | { repos?: DefinitionRepo[] }>(DEF_REPOS);
+  return Array.isArray(body) ? body : body.repos ?? [];
 }
 
 /** One repository, with its status and the items it brought. */
