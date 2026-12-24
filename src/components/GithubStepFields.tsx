@@ -11,7 +11,7 @@
 
 import React from "react";
 import { GITHUB_OPERATIONS } from "@/lib/passthroughStep";
-import { githubStepFields } from "@/lib/githubStep";
+import { githubStepFields, githubStepProblems, withOperation } from "@/lib/githubStep";
 import { LinesField } from "./dynamic/DynamicConfigForm";
 import { GithubAllowField } from "./GithubAllowField";
 import { GithubAppSelect } from "./GithubAppSelect";
@@ -28,7 +28,8 @@ function isTemplate(v: unknown): boolean {
   return typeof v === "string" && v.trim() !== "" && !Number.isFinite(Number(v));
 }
 
-export function GithubStepFields({ value, onChange, readonly }: {
+export function GithubStepFields({ stepId, value, onChange, readonly }: {
+  stepId?: string;
   value: Record<string, unknown>;
   onChange: (next: Record<string, unknown>) => void;
   readonly?: boolean;
@@ -45,6 +46,7 @@ export function GithubStepFields({ value, onChange, readonly }: {
     else set(key, isTemplate(text) ? text : Number(text));
   };
   const fields = githubStepFields(operation);
+  const problems = readonly ? [] : githubStepProblems(value);
   const text = (key: string, label: string, hint?: string, placeholder?: string) => (
     <Field label={label} hint={hint} htmlFor={`github-${key}`}>
       <input id={`github-${key}`} type="text" className={`${inputCls} font-mono`}
@@ -69,9 +71,14 @@ export function GithubStepFields({ value, onChange, readonly }: {
 
   return (
     <div className="space-y-3" data-testid="github-step-fields">
+      {problems.length > 0 && (
+        <div className="rounded-lg border border-amber-700/60 bg-amber-950/30 px-3 py-2 text-xs text-amber-200 space-y-0.5" role="alert">
+          {problems.map((p) => <div key={p}>• {p}</div>)}
+        </div>
+      )}
       <Field label="Operation" htmlFor="github-operation">
         <select id="github-operation" className={inputCls} disabled={readonly} value={operation}
-          onChange={(e) => set("operation", e.target.value)}>
+          onChange={(e) => onChange(withOperation(value, e.target.value))}>
           {GITHUB_OPERATIONS.map((op) => <option key={op} value={op}>{op}</option>)}
           {!(GITHUB_OPERATIONS as readonly string[]).includes(operation) && <option value={operation}>{operation}</option>}
         </select>
@@ -118,7 +125,7 @@ export function GithubStepFields({ value, onChange, readonly }: {
       {fields.change && (
         <>
           {text("change", "Proposed change", "the proposed_change of a dynamic step", "{work.proposed_change}")}
-          {fields.checked && text("checked", "Check result", "the result of the check_change step")}
+          {fields.checked && text("checked", "Check result", "the result of the check_change step", "{check.result}")}
           <Field label="Paths" hint="required; one glob per line" htmlFor="github-paths">
             <LinesField id="github-paths" label="Paths" disabled={readonly} placeholder=".github/workflows/*.yml"
               value={Array.isArray(value.paths) ? value.paths.map(String).join("\n") : str(value.paths)}
@@ -130,7 +137,7 @@ export function GithubStepFields({ value, onChange, readonly }: {
           <GithubAllowField value={value.allow} disabled={readonly} onChange={(allow) => set("allow", allow)} />
         </>
       )}
-      {text("output_key", "Output key", "empty = the step id")}
+      {text("output_key", "Output key", "empty = the step id", stepId)}
       {flag("ignore_errors", <>Continue on a GitHub error (store {"{ok: false, error}"})</>)}
     </div>
   );

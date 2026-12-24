@@ -35,6 +35,55 @@ export function githubStepFields(operation: string): GithubStepFieldSet {
   return (FIELDS as Record<string, GithubStepFieldSet | undefined>)[operation] ?? {};
 }
 
+/** The step fields behind each entry of a field set. */
+const KEYS: Record<keyof GithubStepFieldSet, string[]> = {
+  app: ["app"],
+  fallbackApp: ["fallback_app"],
+  text: ["text"],
+  labels: ["labels"],
+  wait: ["wait_seconds", "poll_seconds"],
+  mergeMethod: ["merge_method"],
+  readiness: ["wait_for_checks", "expected_head_sha"],
+  change: ["change", "paths", "allow"],
+  checked: ["checked"],
+};
+
+/**
+ * The step with another operation. Fields only the old one takes go, as the
+ * backend refuses them; fields and operations this UI does not know are kept.
+ */
+export function withOperation(step: Record<string, unknown>, operation: string): Record<string, unknown> {
+  const next: Record<string, unknown> = { ...step, operation };
+  if (!(operation in FIELDS)) return next;
+  const fields = githubStepFields(operation);
+  for (const [field, keys] of Object.entries(KEYS)) {
+    if (!fields[field as keyof GithubStepFieldSet]) for (const key of keys) delete next[key];
+  }
+  return next;
+}
+
+const items = (v: unknown): string[] =>
+  (Array.isArray(v) ? v.map(String) : typeof v === "string" ? v.split(",") : []).map((s) => s.trim()).filter(Boolean);
+
+const missing = (v: unknown): boolean => v === undefined || v === null || (typeof v === "string" && !v.trim());
+
+/** Problems that would make the backend refuse the step, or fail it when it runs. */
+export function githubStepProblems(step: Record<string, unknown>): string[] {
+  const fields = githubStepFields(String(step.operation ?? "get_issue"));
+  const problems: string[] = [];
+  if (fields.text && missing(step.text)) problems.push("Text is required.");
+  if (fields.labels && !items(step.labels).length) problems.push("At least one label is required.");
+  if (fields.change) {
+    if (missing(step.change)) problems.push("Proposed change is required.");
+    if (fields.checked && missing(step.checked)) problems.push("Check result is required.");
+    const paths = items(step.paths);
+    if (!paths.length) problems.push("At least one path is required.");
+    if (paths.some((path) => /[{}]/.test(path))) problems.push("Paths are fixed: they take no { }.");
+    if (!allowedKinds(step.allow).length) problems.push("Allow at least one kind of edit.");
+  }
+  return problems;
+}
+
 /** Kinds of edits `check_change` and `commit_change` may let through. */
 export const CHANGE_KINDS = [
   { id: "action_versions", label: "Action versions", hint: "the version after @ in uses:", byDefault: true },

@@ -92,6 +92,7 @@ import { BaseCanvas } from "./workflow-canvas/BaseCanvas";
 import { defaultDynamicConfig, isDynamicWorkflow, pickDynamicConfig } from "./dynamic/dynamicWorkflow";
 import { DynamicStepFields } from "./dynamic/DynamicStepFields";
 import { GithubStepFields, PassthroughStepFields } from "./GithubStepFields";
+import { GithubTriggerFields } from "./GithubTriggerFields";
 import { EndRouteField } from "./EndRouteField";
 import { pickEndRoutes, withEndRoutes } from "@/lib/endRoutes";
 import { isPassthroughStepType, pickPassthrough } from "@/lib/passthroughStep";
@@ -192,11 +193,25 @@ const GBRAIN_PALETTE_GROUP: { label: string; items: Array<{ type: ApiStepType; l
   ],
 };
 
+// Offered by the step-type catalogue too: an older backend would refuse them.
+const GITHUB_PALETTE_GROUP: { label: string; items: Array<{ type: ApiStepType; label: string }> } = {
+  label: "GitHub",
+  items: [
+    { type: "github_trigger", label: "GitHub Trigger" },
+    { type: "github",         label: "GitHub"         },
+  ],
+};
+
+/** A group with only the nodes the catalogue offers, or null. */
+function offeredGroup(group: typeof GBRAIN_PALETTE_GROUP, available: ReadonlySet<string> | null) {
+  if (!available) return null;
+  const items = group.items.filter((i) => available.has(i.type));
+  return items.length ? { ...group, items } : null;
+}
+
 /** The gbrain group with only the nodes the catalogue offers, or null. */
 export function gbrainPaletteGroup(available: ReadonlySet<string> | null) {
-  if (!available) return null;
-  const items = GBRAIN_PALETTE_GROUP.items.filter((i) => available.has(i.type));
-  return items.length ? { ...GBRAIN_PALETTE_GROUP, items } : null;
+  return offeredGroup(GBRAIN_PALETTE_GROUP, available);
 }
 
 const PALETTE_ITEMS: Array<{ type: ApiStepType; label: string }> =
@@ -3323,12 +3338,21 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
         {config.type === "github" && (
           <GithubStepFields
             key={node.id}
+            stepId={node.id}
             value={config.passthrough ?? {}}
             readonly={readonly}
             onChange={(passthrough) => onChange(node.id, { passthrough })}
           />
         )}
-        {config.type !== "github" && isPassthroughStepType(config.type) && !isAddonNodeType(config.type) && (
+        {config.type === "github_trigger" && (
+          <GithubTriggerFields
+            key={node.id}
+            value={config.passthrough ?? {}}
+            readonly={readonly}
+            onChange={(passthrough) => onChange(node.id, { passthrough })}
+          />
+        )}
+        {config.type !== "github" && config.type !== "github_trigger" && isPassthroughStepType(config.type) && !isAddonNodeType(config.type) && (
           <PassthroughStepFields value={config.passthrough ?? {}} />
         )}
 
@@ -5941,9 +5965,11 @@ function NodePalette({ onAdd, onAddAgent, onAddDatasource, onAddEvent, onAddAddo
   const { available: catalogue, stepTypes } = useStepTypes();
   const catalogueDescription = (type: string) => stepTypes?.find((t) => t.type === type)?.description;
   const gbrainGroup = gbrainPaletteGroup(catalogue);
+  const githubGroup = offeredGroup(GITHUB_PALETTE_GROUP, catalogue);
   const paletteGroups = [
     ...PALETTE_GROUPS,
     ...(sentryConnected(sentryHealth) ? [SENTRY_PALETTE_GROUP] : []),
+    ...(githubGroup ? [githubGroup] : []),
     ...(gbrainGroup ? [gbrainGroup] : []),
   ];
   // What the workflow being edited may use — the rest stays listed (to edit)
@@ -6719,6 +6745,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
         ...(type === "combined_datasource" ? { parts: [] } : {}),
         ...(type === "sentry_trigger" ? { sentry_actions: ["created"], output_key: "sentry_issue" } : {}),
         ...(type === "sentry" ? { operation: "link_pr" } : {}),
+        ...(type === "github" ? { passthrough: { operation: "get_issue" } } : {}),
         ...(isGbrainStep(type) ? { gbrain: defaultGbrainConfig(type) } : {}),
         ...(type === "dynamic" ? { dynamic: defaultDynamicConfig() } : {}),
       };

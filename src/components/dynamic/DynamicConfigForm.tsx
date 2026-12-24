@@ -568,7 +568,7 @@ export function DynamicConfigForm({ value, onChange, readonly, compact, outputKe
           </div>
           <div>
             <Label>Output key</Label>
-            <input className={dsFieldMonoCls} value={cfg.output_key ?? ""} disabled={readonly} placeholder={outputKeyPlaceholder}
+            <input aria-label="Output key" className={dsFieldMonoCls} value={cfg.output_key ?? ""} disabled={readonly} placeholder={outputKeyPlaceholder}
               onChange={(e) => patch({ output_key: e.target.value || null })} />
           </div>
         </div>
