@@ -4,11 +4,11 @@ import type { GitHubApp, GitHubPermissionLevel } from "./types";
 /** GitHub's own limit for the name of an App. */
 export const APP_NAME_MAX = 34;
 
-const NAME = /^[a-z][a-z0-9-]{0,31}$/;
+const NAME = /^[a-z]([a-z0-9-]{0,30}[a-z0-9])?$/;
 
 /** What the backend would refuse as the name of a new App; null when fine. */
 export function appNameProblem(name: string, taken: string[]): string | null {
-  if (!NAME.test(name)) return "Use lower case letters, digits and dashes, starting with a letter; at most 32 characters.";
+  if (!NAME.test(name)) return "Use lower case letters, digits and dashes, starting with a letter and not ending with a dash; at most 32 characters.";
   if (name === "main") return "“main” is the App configured above.";
   if (taken.includes(name)) return `There is already an App “${name}”.`;
   return null;

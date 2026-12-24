@@ -4,7 +4,7 @@ import { appNameProblem, defaultGitHubAppName, installationsText, permissionsTex
 describe("appNameProblem", () => {
   it("accepts what the backend accepts", () => {
     for (const name of ["workflows", "a", "ci-files2", "a".repeat(32)]) expect(appNameProblem(name, [])).toBeNull();
-    for (const name of ["", "Workflows", "2nd", "a_b", "a".repeat(33)]) expect(appNameProblem(name, [])).toMatch(/lower case/);
+    for (const name of ["", "Workflows", "2nd", "a_b", "ci-", "a".repeat(33)]) expect(appNameProblem(name, [])).toMatch(/lower case/);
     expect(appNameProblem("main", [])).toMatch(/configured above/);
     expect(appNameProblem("workflows", ["workflows"])).toMatch(/already/);
   });
