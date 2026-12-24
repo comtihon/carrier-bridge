@@ -238,7 +238,8 @@ function PoolAgentCard({ agent, entry, readonly, onToggle, onChange, workflowId 
 }
 
 /** Text edited as lines; parsed on every change but shown as typed (blank lines, half-typed entries). */
-function LinesField({ value, parse, label, placeholder, disabled }: {
+export function LinesField({ id, value, parse, label, placeholder, disabled }: {
+  id?: string;
   value: string;
   parse: (text: string) => void;
   label: string;
@@ -248,6 +249,7 @@ function LinesField({ value, parse, label, placeholder, disabled }: {
   const [text, setText] = useState(value);
   return (
     <textarea
+      id={id}
       aria-label={label}
       className={clsx(dsFieldMonoCls, "min-h-[50px]")}
       disabled={disabled}
@@ -566,7 +568,7 @@ export function DynamicConfigForm({ value, onChange, readonly, compact, outputKe
           </div>
           <div>
             <Label>Output key</Label>
-            <input className={dsFieldMonoCls} value={cfg.output_key ?? ""} disabled={readonly} placeholder={outputKeyPlaceholder}
+            <input aria-label="Output key" className={dsFieldMonoCls} value={cfg.output_key ?? ""} disabled={readonly} placeholder={outputKeyPlaceholder}
               onChange={(e) => patch({ output_key: e.target.value || null })} />
           </div>
         </div>

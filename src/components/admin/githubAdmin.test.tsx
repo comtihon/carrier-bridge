@@ -22,6 +22,7 @@ vi.mock("@/lib/api", async () => {
     removeGitHubInstallation: vi.fn(),
     getGitHubPolicy: vi.fn(),
     saveGitHubPolicy: vi.fn(),
+    listGitHubApps: vi.fn(async () => null),
   };
 });
 
@@ -82,7 +83,7 @@ describe("GitHub settings", () => {
     expect(screen.getByTestId("github-status")).toHaveTextContent("Connected");
     expect(screen.getByLabelText("Webhook URL")).toHaveValue(SETTINGS.webhook_url);
     expect(screen.getByLabelText("Setup URL")).toHaveValue(SETTINGS.setup_url);
-    expect(screen.getByTestId("github-webhook_secret-kind")).toHaveTextContent("stored KMS-encrypted");
+    expect(screen.getByTestId("github-webhook_secret-kind")).toHaveTextContent("stored encrypted");
     expect(screen.getByLabelText("Webhook secret")).toHaveValue("");
   });
 
@@ -96,6 +97,16 @@ describe("GitHub settings", () => {
     expect(update.webhook_secret).toEqual({ value: "new-webhook-secret" });
     expect(update.client_secret).toBeUndefined();
     expect(update.app_id).toBe("1234");
+  });
+
+  it("keeps the line breaks of a pasted private key", async () => {
+    const pem = "-----BEGIN KEY-----\nunit\n-----END KEY-----";
+    vi.mocked(api.saveGitHubSettings).mockResolvedValue(SETTINGS);
+    renderAdmin();
+    fireEvent.change(await screen.findByLabelText("Private key (PEM)"), { target: { value: `${pem}\n` } });
+    fireEvent.click(screen.getByRole("button", { name: /^save$/i }));
+    await waitFor(() => expect(api.saveGitHubSettings).toHaveBeenCalled());
+    expect(vi.mocked(api.saveGitHubSettings).mock.calls[0][0].private_key).toEqual({ value: pem });
   });
 
   it("runs the connection test", async () => {
@@ -254,6 +265,21 @@ describe("setup deep link", () => {
     render(<Probe onOpen={onOpen} />);
     expect(onOpen).toHaveBeenCalledWith("app_created");
     expect(window.location.hash).toBe("");
+  });
+
+  it("opens on #github-app-error, too", () => {
+    window.history.replaceState(null, "", "/#github-app-error");
+    const onOpen = vi.fn();
+    render(<Probe onOpen={onOpen} />);
+    expect(onOpen).toHaveBeenCalledWith("app_error");
+  });
+
+  it.each([
+    ["app_created", /additional App has its own Install link/],
+    ["app_error", /could not store the new App/],
+  ] as const)("says what %s means for the main App and additional ones", async (status, text) => {
+    renderAdmin(status);
+    expect(await screen.findByTestId("github-setup-result")).toHaveTextContent(text);
   });
 });
 

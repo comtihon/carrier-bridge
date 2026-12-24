@@ -19,6 +19,10 @@ import type {
   Ownership,
   Visibility,
   BrainAccess,
+  GitHubApp,
+  GitHubAppManifestRequest,
+  GitHubAppsView,
+  GitHubAppUpdate,
   GitHubConnectionResult,
   GitHubInstallation,
   GitHubManifestRequest,
@@ -2669,7 +2673,7 @@ export interface SentrySettings {
   client_secret: SentrySecretKind;
   auth_token_ref: string | null;
   client_secret_ref: string | null;
-  /** Whether the backend can KMS-encrypt a typed-in secret. */
+  /** Whether the backend can encrypt (with KMS or a local key) a typed-in secret. */
   kms_available: boolean;
   /** Paste into the Sentry internal integration's webhook URL. */
   webhook_url: string;
@@ -2754,6 +2758,47 @@ export async function getGitHubPolicy(): Promise<GitHubPolicyView> {
 
 export async function saveGitHubPolicy(policy: GitHubPolicy): Promise<GitHubPolicyView> {
   return request<GitHubPolicyView>(`${GITHUB}/policy`, { method: "PUT", body: JSON.stringify(policy) });
+}
+
+const githubApp = (name: string) => `${GITHUB}/apps/${encodeURIComponent(name)}`;
+
+/** The Apps besides the main one; null on an older backend. */
+export async function listGitHubApps(): Promise<GitHubAppsView | null> {
+  try {
+    return await request<GitHubAppsView>(`${GITHUB}/apps`);
+  } catch (e) {
+    if (isApiStatus(e, 404)) return null;
+    throw e;
+  }
+}
+
+/** Their names, for everyone who edits workflows; null on an older backend. */
+export async function listGitHubAppNames(): Promise<string[] | null> {
+  try {
+    return (await request<{ names: string[] }>(`${GITHUB}/app-names`)).names;
+  } catch (e) {
+    if (isApiStatus(e, 404)) return null;
+    throw e;
+  }
+}
+
+export async function saveGitHubApp(name: string, update: GitHubAppUpdate): Promise<GitHubApp> {
+  return request<GitHubApp>(githubApp(name), { method: "PUT", body: JSON.stringify(update) });
+}
+
+/** Delete what is stored here; an App of the deployment with this name is used again. */
+export async function deleteGitHubApp(name: string): Promise<void> {
+  return request<void>(githubApp(name), { method: "DELETE" });
+}
+
+/** Ask GitHub for the App's status, permissions and installations anew. */
+export async function testGitHubApp(name: string): Promise<GitHubApp> {
+  return request<GitHubApp>(`${githubApp(name)}/test`, { method: "POST" });
+}
+
+/** "Create on GitHub" for a named App; `startGitHubManifest` is the main App's. */
+export async function startGitHubAppManifest(name: string, body: GitHubAppManifestRequest): Promise<GitHubManifestStart> {
+  return request<GitHubManifestStart>(`${githubApp(name)}/manifest`, { method: "POST", body: JSON.stringify(body) });
 }
 
 // ─── gbrain (shared memory) settings ─────────────────────────────────────────

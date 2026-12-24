@@ -21,7 +21,7 @@ export type SecretKind = "deployment" | "encrypted" | "secret_ref" | null;
 export type IntegrationSource = "env" | "ui" | null;
 export type IntegrationStatus = "not_configured" | "unavailable" | "ok";
 
-/** A secret change: a typed value (KMS-encrypted by the backend), a Secret Manager reference, or a clear. */
+/** A secret change: a typed value (encrypted by the backend), a Secret Manager reference, or a clear. */
 export type SecretInput = { value: string } | { secret_ref: string };
 
 export type SecretMode = "value" | "secret_ref" | "clear";
@@ -34,7 +34,7 @@ export interface SecretDraft {
 
 const KIND_LABEL: Record<Exclude<SecretKind, null>, string> = {
   deployment: "set by the deployment",
-  encrypted: "stored KMS-encrypted",
+  encrypted: "stored encrypted",
   secret_ref: "Secret Manager reference",
 };
 
@@ -143,7 +143,7 @@ export function SourceNote({ name, source, envConfigured, envVars, testId }: {
 
 export function SecretFieldEditor({
   label, hint, kind, secretRef, draft, onChange, kmsAvailable, kmsHint, refPlaceholder,
-  mustReenter, reentryReason, allowClear, testId, disabled,
+  mustReenter, reentryReason, allowClear, testId, disabled, multiline = false,
 }: {
   label: string;
   hint?: string;
@@ -160,8 +160,11 @@ export function SecretFieldEditor({
   allowClear: boolean;
   testId: string;
   disabled?: boolean;
+  /** A value of several lines, such as a PEM key: a password input would drop its line breaks. */
+  multiline?: boolean;
 }) {
   const stored = kind ? `${KIND_LABEL[kind]}${kind === "secret_ref" && secretRef ? `: ${secretRef}` : ""}` : "not set";
+  const valuePlaceholder = kind && kind !== "deployment" ? "Leave blank to keep the stored value" : "Paste the value";
   return (
     <div className="space-y-1">
       <div className="flex items-center gap-2">
@@ -176,7 +179,19 @@ export function SecretFieldEditor({
           <option value="secret_ref">Secret Manager ref</option>
           {allowClear && <option value="clear">None</option>}
         </select>
-        {draft.mode !== "clear" && (
+        {draft.mode === "value" && multiline ? (
+          <textarea
+            autoComplete="off"
+            spellCheck={false}
+            rows={3}
+            aria-label={label}
+            value={draft.text}
+            disabled={disabled}
+            onChange={(e) => onChange({ ...draft, text: e.target.value })}
+            placeholder={valuePlaceholder}
+            className={`${dsFieldMonoCls} [-webkit-text-security:disc]`}
+          />
+        ) : draft.mode !== "clear" && (
           <input
             type={draft.mode === "value" ? "password" : "text"}
             autoComplete="new-password"
@@ -184,9 +199,7 @@ export function SecretFieldEditor({
             value={draft.text}
             disabled={disabled}
             onChange={(e) => onChange({ ...draft, text: e.target.value })}
-            placeholder={draft.mode === "secret_ref"
-              ? refPlaceholder
-              : kind && kind !== "deployment" ? "Leave blank to keep the stored value" : "Paste the value"}
+            placeholder={draft.mode === "secret_ref" ? refPlaceholder : valuePlaceholder}
             className={dsFieldMonoCls}
           />
         )}

@@ -92,6 +92,9 @@ import { BaseCanvas } from "./workflow-canvas/BaseCanvas";
 import { defaultDynamicConfig, isDynamicWorkflow, pickDynamicConfig } from "./dynamic/dynamicWorkflow";
 import { DynamicStepFields } from "./dynamic/DynamicStepFields";
 import { GithubStepFields, PassthroughStepFields } from "./GithubStepFields";
+import { GithubTriggerFields } from "./GithubTriggerFields";
+import { EndRouteField } from "./EndRouteField";
+import { pickEndRoutes, withEndRoutes } from "@/lib/endRoutes";
 import { isPassthroughStepType, pickPassthrough } from "@/lib/passthroughStep";
 import { DynamicWorkflowEditor } from "./dynamic/DynamicWorkflowEditor";
 import { configToRFNode, snakePosition, rfNodeToConfig, isAddonNodeType, stepDisplayLabel } from "./workflow-canvas/utils/nodeUtils";
@@ -190,11 +193,25 @@ const GBRAIN_PALETTE_GROUP: { label: string; items: Array<{ type: ApiStepType; l
   ],
 };
 
+// Offered by the step-type catalogue too: an older backend would refuse them.
+const GITHUB_PALETTE_GROUP: { label: string; items: Array<{ type: ApiStepType; label: string }> } = {
+  label: "GitHub",
+  items: [
+    { type: "github_trigger", label: "GitHub Trigger" },
+    { type: "github",         label: "GitHub"         },
+  ],
+};
+
+/** A group with only the nodes the catalogue offers, or null. */
+function offeredGroup(group: typeof GBRAIN_PALETTE_GROUP, available: ReadonlySet<string> | null) {
+  if (!available) return null;
+  const items = group.items.filter((i) => available.has(i.type));
+  return items.length ? { ...group, items } : null;
+}
+
 /** The gbrain group with only the nodes the catalogue offers, or null. */
 export function gbrainPaletteGroup(available: ReadonlySet<string> | null) {
-  if (!available) return null;
-  const items = GBRAIN_PALETTE_GROUP.items.filter((i) => available.has(i.type));
-  return items.length ? { ...GBRAIN_PALETTE_GROUP, items } : null;
+  return offeredGroup(GBRAIN_PALETTE_GROUP, available);
 }
 
 const PALETTE_ITEMS: Array<{ type: ApiStepType; label: string }> =
@@ -586,6 +603,7 @@ export function apiStepToConfig(step: Record<string, unknown>): EditableNodeConf
     pr_url:               step.pr_url as string | undefined,
     dynamic:              step.type === "dynamic" ? pickDynamicConfig(step) : undefined,
     passthrough:          pickPassthrough(step),
+    end_routes:           pickEndRoutes(step),
     gbrain:               gbrainConfigFromApi(step),
     brain_write_prefixes: Array.isArray(step.brain_write_prefixes) || typeof step.brain_write_prefixes === "string"
       ? step.brain_write_prefixes as string[] | string : undefined,
@@ -687,8 +705,10 @@ export function editableToApiPayload(wf: EditableWorkflowDefinition) {
     const step = configToApiStep(node);
     const out = wf.edges.filter((e) => e.source === node.id);
     // Force `routes:` form (instead of `next:`) whenever any outgoing edge
-    // carries a wait — `next:` has no place to put it.
-    const anyWait = out.some((e) => typeof e.data?.wait_seconds === "number" && e.data.wait_seconds > 0);
+    // carries a condition or a wait — `next:` has no place to put them, and a
+    // dropped condition would let the run pass where it must not.
+    const needsRoutes = !!node.end_routes?.length || out.some((e) =>
+      !!e.data?.condition || (typeof e.data?.wait_seconds === "number" && e.data.wait_seconds > 0));
     if (node.type === "parallel") {
       if (out.length > 0) step.targets = out.map((e) => e.target);
     } else if (out.length === 0) {
@@ -698,17 +718,17 @@ export function editableToApiPayload(wf: EditableWorkflowDefinition) {
       // a branch nobody connected it to and looped the tail of the graph. On a
       // canvas an unconnected output is a terminus; this is what writes that down.
       step.next = END_MARKER;
-    } else if (out.length === 1 && !anyWait) {
+    } else if (out.length === 1 && !needsRoutes) {
       step.next = out[0].target;
     } else if (out.length >= 1) {
-      step.routes = out.map((e) => {
+      step.routes = withEndRoutes(out.map((e) => {
         const r: Record<string, string | number> = { next: e.target };
         const cond = e.data?.condition;
         if (cond) r.when = cond;
         const wait = e.data?.wait_seconds;
         if (typeof wait === "number" && wait > 0) r.wait_seconds = wait;
         return r;
-      });
+      }), node.end_routes);
     }
     return step;
   });
@@ -2225,6 +2245,12 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
             No routes yet. Drag from the amber ● handle on the node to connect targets.
           </p>
         )}
+        <EndRouteField
+          value={config.end_routes}
+          conditions={(edges ?? []).filter((e) => e.source === node.id).map((e) => e.data?.condition)}
+          disabled={readonly}
+          onChange={(end_routes) => onChange(node.id, { end_routes })}
+        />
       </div>
     </PropField>
   );
@@ -3282,7 +3308,9 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
         {config.type === "switch" && renderRoutesEditor(
           <>
             Drag from the amber handle to add routes. Conditions support Python expressions:
-            <span className="font-mono text-amber-400/80"> score &gt; 4 &amp;&amp; status != &apos;skip&apos;</span>
+            <span className="font-mono text-amber-400/80"> score &gt; 4 &amp;&amp; status != &apos;skip&apos;</span>.
+            Read the fields of a result with brackets:
+            <span className="font-mono text-amber-400/80"> check[&apos;result&apos;][&apos;status&apos;] == &apos;allowed&apos;</span>
           </>,
         )}
 
@@ -3299,7 +3327,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
             {renderRoutesEditor(
               <>
                 Drag from the amber handle to add routes. A condition reads the step&apos;s
-                result under its output key, e.g. <span className="font-mono text-amber-400/80">{node.id}.status</span>;
+                result under its output key, e.g. <span className="font-mono text-amber-400/80">{config.dynamic?.output_key || node.id}[&apos;status&apos;]</span>;
                 a route without a condition is the default.
               </>,
             )}
@@ -3309,12 +3337,22 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
         {/* ── GitHub and other types without dedicated fields ────────── */}
         {config.type === "github" && (
           <GithubStepFields
+            key={node.id}
+            stepId={node.id}
             value={config.passthrough ?? {}}
             readonly={readonly}
             onChange={(passthrough) => onChange(node.id, { passthrough })}
           />
         )}
-        {config.type !== "github" && isPassthroughStepType(config.type) && !isAddonNodeType(config.type) && (
+        {config.type === "github_trigger" && (
+          <GithubTriggerFields
+            key={node.id}
+            value={config.passthrough ?? {}}
+            readonly={readonly}
+            onChange={(passthrough) => onChange(node.id, { passthrough })}
+          />
+        )}
+        {config.type !== "github" && config.type !== "github_trigger" && isPassthroughStepType(config.type) && !isAddonNodeType(config.type) && (
           <PassthroughStepFields value={config.passthrough ?? {}} />
         )}
 
@@ -5927,9 +5965,11 @@ function NodePalette({ onAdd, onAddAgent, onAddDatasource, onAddEvent, onAddAddo
   const { available: catalogue, stepTypes } = useStepTypes();
   const catalogueDescription = (type: string) => stepTypes?.find((t) => t.type === type)?.description;
   const gbrainGroup = gbrainPaletteGroup(catalogue);
+  const githubGroup = offeredGroup(GITHUB_PALETTE_GROUP, catalogue);
   const paletteGroups = [
     ...PALETTE_GROUPS,
     ...(sentryConnected(sentryHealth) ? [SENTRY_PALETTE_GROUP] : []),
+    ...(githubGroup ? [githubGroup] : []),
     ...(gbrainGroup ? [gbrainGroup] : []),
   ];
   // What the workflow being edited may use — the rest stays listed (to edit)
@@ -6705,6 +6745,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
         ...(type === "combined_datasource" ? { parts: [] } : {}),
         ...(type === "sentry_trigger" ? { sentry_actions: ["created"], output_key: "sentry_issue" } : {}),
         ...(type === "sentry" ? { operation: "link_pr" } : {}),
+        ...(type === "github" ? { passthrough: { operation: "get_issue" } } : {}),
         ...(isGbrainStep(type) ? { gbrain: defaultGbrainConfig(type) } : {}),
         ...(type === "dynamic" ? { dynamic: defaultDynamicConfig() } : {}),
       };
@@ -7573,8 +7614,11 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
 
 export function WorkflowEditor(props: WorkflowEditorProps) {
   // A dynamic workflow has no graph to draw: its agents are chosen at run
-  // time. The designer shows the orchestration config instead.
-  if (isDynamicWorkflow(props.workflow)) {
+  // time. The designer shows the orchestration config instead. Decided when the
+  // workflow is opened: adding a dynamic step first saves a workflow that has
+  // nothing else yet, and the canvas must not disappear under its author.
+  const [dynamic] = useState(() => isDynamicWorkflow(props.workflow));
+  if (dynamic) {
     return <DynamicWorkflowEditor {...props} />;
   }
   return (
