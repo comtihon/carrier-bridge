@@ -11,7 +11,7 @@
 
 import React from "react";
 import { GITHUB_OPERATIONS } from "@/lib/passthroughStep";
-import { githubStepFields, githubStepProblems, withOperation } from "@/lib/githubStep";
+import { githubStepFields, githubStepProblems, REVIEW_VERDICTS, withOperation } from "@/lib/githubStep";
 import { LinesField } from "./dynamic/DynamicConfigForm";
 import { GithubAllowField } from "./GithubAllowField";
 import { GithubAppSelect } from "./GithubAppSelect";
@@ -55,6 +55,13 @@ export function GithubStepFields({ stepId, value, onChange, readonly }: {
         placeholder={placeholder} value={str(value[key])} onChange={(e) => set(key, e.target.value)} />
     </Field>
   );
+  const longText = (key: string, label: string, hint: string) => (
+    <Field label={label} hint={hint} htmlFor={`github-${key}`}>
+      <textarea id={`github-${key}`} rows={4} className={`${inputCls} resize-y`} disabled={readonly}
+        value={str(value[key])} onChange={(e) => set(key, e.target.value)} />
+    </Field>
+  );
+  const verdict = str(value.verdict);
   const number = (key: string, label: string, hint?: string) => (
     <Field label={label} hint={hint} htmlFor={`github-${key}`}>
       <input id={`github-${key}`} type={isTemplate(value[key]) ? "text" : "number"} min={0} className={inputCls} disabled={readonly}
@@ -95,12 +102,18 @@ export function GithubStepFields({ stepId, value, onChange, readonly }: {
           hint="used only when the main App is refused because of workflow files"
           value={str(value.fallback_app)} disabled={readonly} onChange={(name) => set("fallback_app", name)} />
       )}
-      {fields.text && (
-        <Field label="Text" hint="{key} placeholders read workflow state" htmlFor="github-text">
-          <textarea id="github-text" rows={4} className={`${inputCls} resize-y`} disabled={readonly}
-            value={str(value.text)} onChange={(e) => set("text", e.target.value)} />
+      {fields.review && (
+        <Field label="Verdict" hint="required; fixed, not a template" htmlFor="github-verdict">
+          <select id="github-verdict" className={inputCls} disabled={readonly} value={verdict} onChange={(e) => set("verdict", e.target.value)}>
+            <option value="">Choose…</option>
+            {REVIEW_VERDICTS.map((v) => <option key={v} value={v}>{v}</option>)}
+            {verdict && !(REVIEW_VERDICTS as readonly string[]).includes(verdict) && <option value={verdict}>{verdict}</option>}
+          </select>
         </Field>
       )}
+      {fields.text && longText("text", "Text", "{key} placeholders read workflow state")}
+      {fields.review && (verdict === "comment" || value.approve_when_ready !== undefined) && longText("approve_when_ready", "Approve when ready",
+        "optional; carrier approves this commit with this text once its checks are green and it can be merged")}
       {fields.labels && (
         <Field label="Labels" hint="comma-separated" htmlFor="github-labels">
           <input id="github-labels" type="text" className={inputCls} disabled={readonly}
@@ -116,12 +129,15 @@ export function GithubStepFields({ stepId, value, onChange, readonly }: {
         </>
       )}
       {fields.mergeMethod && text("merge_method", "Merge method", "merge | squash | rebase; empty = the policy's")}
-      {fields.readiness && (
-        <>
-          {flag("wait_for_checks", "Wait until all checks are done")}
-          {text("expected_head_sha", "Expected head commit", "optional; another head is not mergeable", "{sync.result.head_sha}")}
-        </>
-      )}
+      {fields.waitForChecks && flag("wait_for_checks", "Wait until all checks are done")}
+      {fields.allReviews && flag("all", "Take back all approvals of carrier, also those for the current commit")}
+      {fields.expectedHead && text("expected_head_sha", "Expected head commit",
+        fields.expectedHead === "required" ? "required; the commit that was reviewed" : "optional; another head is not mergeable",
+        fields.expectedHead === "required" ? "{look.result.head_sha}" : "{sync.result.head_sha}")}
+      {fields.expectedBase && text("expected_base_branch", "Expected base branch",
+        fields.expectedBase === "required" ? "required; the base branch it was reviewed for"
+          : fields.allReviews ? "optional; with another one now, all approvals are taken back" : "optional; another base branch is not mergeable",
+        "{look.result.base_branch}")}
       {fields.change && (
         <>
           {text("change", "Proposed change", "the proposed_change of a dynamic step", "{work.proposed_change}")}

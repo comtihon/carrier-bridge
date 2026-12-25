@@ -1572,6 +1572,18 @@ export interface GitHubRule {
   action: "workflow" | "auto_merge";
   workflow_id: string;
   dedup_window_seconds: number | null;
+  /** Of a rule a setup installed: which one it is, whatever people changed. */
+  origin?: string;
+  /** "pr_head": once per head commit; "": within `dedup_window_seconds`. */
+  dedupe?: string;
+  exclude_labels?: string[];
+  /** Rules, by name or origin, this one makes room for. */
+  yields_to?: string[];
+  catch_up?: boolean;
+  /** Start again when the pull request got a conflict after its run; needs `dedupe: pr_head`. */
+  restart_on_conflict?: boolean;
+  /** Those of `exclude_labels` that do not count then. */
+  restart_ignores_labels?: string[];
 }
 
 /** Guards of the built-in auto-merge; all must hold. main/master are always refused. */
@@ -1587,10 +1599,94 @@ export interface GitHubPolicy {
   auto_merge: GitHubAutoMergePolicy;
   /** Dependabot group name → the largest update type the group allows. */
   dependabot_groups: Record<string, string>;
+  /** Public repositories (globs) whose reviews may use internal documents; absent when there are none. */
+  research_in_public_repos?: string[];
+  /** The version a change was made from: storing it is refused (409) when there is a newer one. Absent on an older backend. */
+  revision?: string;
 }
 
 export interface GitHubPolicyView extends GitHubPolicy {
+  /** What a rule's `events` may name. */
+  known_events?: string[];
   editable: boolean;
   updated_by: string | null;
   updated_at: string | null;
 }
+
+/** Who gets a prerequisite of a setup done: carrier can after a confirmation, or only a person. */
+export type SetupNeedStatus = "done" | "carrier" | "user";
+
+export interface SetupNeed {
+  key: string;
+  /** The repository it is about; null: all of them. */
+  target: string | null;
+  title: string;
+  status: SetupNeedStatus;
+  /** Nothing can be installed before it is done. */
+  required: boolean;
+  detail: string;
+  link: string | null;
+  /** Files to add by hand, or that carrier would propose. */
+  files: { path: string; content: string }[];
+}
+
+/** Who works in a place of a setup's workflows. */
+export interface SetupCasting {
+  roles: string[];
+  agent_id: string | null;
+  shipped: boolean;
+  /** Fitting agents that are not used because others may change them. */
+  passed_over: string[];
+  /** The workflow does without when nobody fits; else it stops there, or asks a person. */
+  optional?: boolean;
+  /** Asked only when the workflow allows it for the case at hand, such as a private repository. */
+  conditional?: boolean;
+  /** The steps this is about; `workflow` is a `default_key`. */
+  steps?: { workflow: string; step: string }[];
+}
+
+export interface IntegrationSetup {
+  key: string;
+  name: string;
+  description: string;
+  includes: string[];
+  installed: boolean;
+  workflows: DefaultWorkflowEntry[];
+  agents: SetupCasting[];
+  needs: SetupNeed[];
+}
+
+/** What an integration ships and offers to set up. */
+export interface IntegrationSetupsView {
+  integration: string;
+  label: string;
+  configured: boolean;
+  skipped: boolean;
+  /** Configured, not skipped, and nothing installed. */
+  suggested: boolean;
+  targets: string[];
+  setups: IntegrationSetup[];
+}
+
+export interface SetupScope {
+  targets: string[];
+  options: Record<string, string>;
+}
+
+export interface SetupSelection extends SetupScope {
+  setups: string[];
+  /** The person agreed that carrier opens pull requests for missing files. */
+  propose_changes: boolean;
+}
+
+export interface AppliedSetups {
+  setups: string[];
+  agents: { id: string; outcome: SetupOutcome }[];
+  workflows: { id: string; outcome: SetupOutcome }[];
+  /** Routing rules added or extended. */
+  rules: string[];
+  proposals: { target: string; url: string | null; detail: string }[];
+  open_needs: SetupNeed[];
+}
+
+export type SetupOutcome = "created" | "kept" | "switched_off";

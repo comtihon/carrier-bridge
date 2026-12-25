@@ -19,6 +19,7 @@ import type {
   Ownership,
   Visibility,
   BrainAccess,
+  AppliedSetups,
   GitHubApp,
   GitHubAppManifestRequest,
   GitHubAppsView,
@@ -31,6 +32,9 @@ import type {
   GitHubPolicyView,
   GitHubSettings,
   GitHubSettingsUpdate,
+  IntegrationSetupsView,
+  SetupScope,
+  SetupSelection,
   StepTypeInfo,
   StepTypeField,
   DefaultWorkflowEntry,
@@ -719,6 +723,10 @@ export interface AgentDefinition extends Ownership, Sharing {
   brain_access?: BrainAccess;
   /** Runs of this agent allowed at once, across every workflow and user; null = unlimited. */
   max_concurrency?: number | null;
+  /** What it may be chosen for in workflows that ask for a role. */
+  roles?: string[];
+  /** `integration:<name>` for an agent an integration shipped: used when no agent of yours fits. */
+  managed_by?: string | null;
 }
 
 export type AgentRuntime = "local" | "docker" | "k8s" | "runner" | "pool";
@@ -740,6 +748,8 @@ export interface AgentCreateRequest {
   brain_access?: BrainAccess;
   /** >= 1; null = unlimited. On update, omitted keeps the stored value. */
   max_concurrency?: number | null;
+  /** On update, omitted keeps the stored ones. */
+  roles?: string[];
   visibility?: Visibility;
 }
 
@@ -759,6 +769,8 @@ export interface AgentUpdateRequest {
   brain_access?: BrainAccess;
   /** >= 1; null = unlimited. On update, omitted keeps the stored value. */
   max_concurrency?: number | null;
+  /** On update, omitted keeps the stored ones. */
+  roles?: string[];
   visibility?: Visibility;
 }
 
@@ -769,7 +781,7 @@ export async function listAgents(workflowId?: string | null): Promise<AgentDefin
 
 /** What a list of agents draws: no `agent_input` (the system prompt), no addons. */
 export type AgentSummary =
-  Pick<AgentDefinition, "id" | "name" | "description" | "default_runtime" | "max_concurrency" | "builtin"> & Ownership & Sharing & {
+  Pick<AgentDefinition, "id" | "name" | "description" | "default_runtime" | "max_concurrency" | "builtin" | "roles" | "managed_by"> & Ownership & Sharing & {
     runner_id?: string | null;
     pool_id?: string | null;
     acp_agent?: string | null;
@@ -2803,6 +2815,34 @@ export async function testGitHubApp(name: string): Promise<GitHubApp> {
 /** "Create on GitHub" for a named App; `startGitHubManifest` is the main App's. */
 export async function startGitHubAppManifest(name: string, body: GitHubAppManifestRequest): Promise<GitHubManifestStart> {
   return request<GitHubManifestStart>(`${githubApp(name)}/manifest`, { method: "POST", body: JSON.stringify(body) });
+}
+
+// ─── Setups integrations ship ────────────────────────────────────────────────
+
+const setupsOf = (integration: string) => `/integrations/${encodeURIComponent(integration)}/setups`;
+
+/** What an integration offers to set up; null when it offers nothing or the backend is older. */
+export async function getIntegrationSetups(integration: string): Promise<IntegrationSetupsView | null> {
+  try {
+    return await request<IntegrationSetupsView>(setupsOf(integration));
+  } catch (e) {
+    if (isApiStatus(e, 404)) return null;
+    throw e;
+  }
+}
+
+/** The same with the prerequisites of the chosen repositories. Changes nothing. */
+export async function checkIntegrationSetups(integration: string, scope: SetupScope): Promise<IntegrationSetupsView> {
+  return request<IntegrationSetupsView>(`${setupsOf(integration)}/check`, { method: "POST", body: JSON.stringify(scope) });
+}
+
+export async function applyIntegrationSetups(integration: string, selection: SetupSelection): Promise<AppliedSetups> {
+  return request<AppliedSetups>(setupsOf(integration), { method: "POST", body: JSON.stringify(selection) });
+}
+
+/** Remember whether the setups are suggested. */
+export async function skipIntegrationSetups(integration: string, skipped: boolean): Promise<void> {
+  await request<{ skipped: boolean }>(`${setupsOf(integration)}/skip`, { method: "POST", body: JSON.stringify({ skipped }) });
 }
 
 // ─── gbrain (shared memory) settings ─────────────────────────────────────────

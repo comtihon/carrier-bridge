@@ -5,7 +5,7 @@ import { CheckCircle2, Copy, Github, Loader2, PlugZap } from "lucide-react";
 import { deleteGitHubSettings, saveGitHubSettings, testGitHubConnection } from "@/lib/api";
 import { parseGitHubSetupHash, setupMessage, type GitHubSetupStatus } from "@/lib/githubIntegration";
 import type { GitHubSettings, GitHubSettingsUpdate } from "@/lib/types";
-import { useGitHubSettings } from "@/hooks/useGitHubIntegration";
+import { useGitHubSettings, useReloadGitHubPolicy } from "@/hooks/useGitHubIntegration";
 import { dsFieldMonoCls } from "../fieldStyles";
 import {
   emptySecretDraft, ErrorLine, Field, formatWhen, hostOf, LoadError, LoadingState, needsReentry,
@@ -16,6 +16,7 @@ import { GitHubApps } from "./GitHubApps";
 import { GitHubCreateApp } from "./GitHubCreateApp";
 import { GitHubInstallations } from "./GitHubInstallations";
 import { GitHubRulesEditor } from "./GitHubRulesEditor";
+import { IntegrationSetups } from "./IntegrationSetups";
 
 type SecretField = "private_key" | "webhook_secret" | "client_secret";
 type PlainField = "app_id" | "app_slug" | "kms_key_version" | "client_id" | "api_url" | "web_url";
@@ -111,6 +112,7 @@ function GitHubSettingsView({ settings, setupStatus, onSaved, reload }: {
   onSaved: (s: GitHubSettings) => Promise<unknown>;
   reload: () => Promise<unknown>;
 }) {
+  const reloadPolicy = useReloadGitHubPolicy();
   const plainOf = useCallback((s: GitHubSettings) =>
     Object.fromEntries(PLAIN_FIELDS.map((f) => [f, s[f] || ""])) as Record<PlainField, string>, []);
   const secretsOf = useCallback((s: GitHubSettings) =>
@@ -292,6 +294,7 @@ function GitHubSettingsView({ settings, setupStatus, onSaved, reload }: {
       )}
 
       {settings.configured && <GitHubInstallations canInstall={settings.can_install} />}
+      {settings.configured && <IntegrationSetups integration="github" onApplied={() => void reloadPolicy()} />}
       <GitHubApps settings={settings} />
       <GitHubRulesEditor />
     </div>

@@ -42,4 +42,5 @@ export function pickPassthrough(step: Record<string, unknown>): Record<string, u
 export const GITHUB_OPERATIONS = [
   "get_issue", "comment", "add_labels", "remove_labels", "check_pr_open", "merge",
   "sync_branch", "check_mergeable", "check_change", "commit_change",
+  "submit_review", "dismiss_reviews",
 ] as const;
