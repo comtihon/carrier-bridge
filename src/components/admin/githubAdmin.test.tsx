@@ -23,6 +23,7 @@ vi.mock("@/lib/api", async () => {
     getGitHubPolicy: vi.fn(),
     saveGitHubPolicy: vi.fn(),
     listGitHubApps: vi.fn(async () => null),
+    getIntegrationSetups: vi.fn(async () => null),
   };
 });
 

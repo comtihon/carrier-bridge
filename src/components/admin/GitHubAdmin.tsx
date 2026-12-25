@@ -16,6 +16,7 @@ import { GitHubApps } from "./GitHubApps";
 import { GitHubCreateApp } from "./GitHubCreateApp";
 import { GitHubInstallations } from "./GitHubInstallations";
 import { GitHubRulesEditor } from "./GitHubRulesEditor";
+import { IntegrationSetups } from "./IntegrationSetups";
 
 type SecretField = "private_key" | "webhook_secret" | "client_secret";
 type PlainField = "app_id" | "app_slug" | "kms_key_version" | "client_id" | "api_url" | "web_url";
@@ -292,6 +293,7 @@ function GitHubSettingsView({ settings, setupStatus, onSaved, reload }: {
       )}
 
       {settings.configured && <GitHubInstallations canInstall={settings.can_install} />}
+      {settings.configured && <IntegrationSetups integration="github" />}
       <GitHubApps settings={settings} />
       <GitHubRulesEditor />
     </div>
