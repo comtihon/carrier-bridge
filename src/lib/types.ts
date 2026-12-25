@@ -1572,6 +1572,18 @@ export interface GitHubRule {
   action: "workflow" | "auto_merge";
   workflow_id: string;
   dedup_window_seconds: number | null;
+  /** Of a rule a setup installed: which one it is, whatever people changed. */
+  origin?: string;
+  /** "pr_head": once per head commit; "": within `dedup_window_seconds`. */
+  dedupe?: string;
+  exclude_labels?: string[];
+  /** Rules, by name or origin, this one makes room for. */
+  yields_to?: string[];
+  catch_up?: boolean;
+  /** Start again when the pull request got a conflict after its run; needs `dedupe: pr_head`. */
+  restart_on_conflict?: boolean;
+  /** Those of `exclude_labels` that do not count then. */
+  restart_ignores_labels?: string[];
 }
 
 /** Guards of the built-in auto-merge; all must hold. main/master are always refused. */
@@ -1587,9 +1599,15 @@ export interface GitHubPolicy {
   auto_merge: GitHubAutoMergePolicy;
   /** Dependabot group name → the largest update type the group allows. */
   dependabot_groups: Record<string, string>;
+  /** Public repositories (globs) whose reviews may use internal documents; absent when there are none. */
+  research_in_public_repos?: string[];
+  /** The version a change was made from: storing it is refused (409) when there is a newer one. Absent on an older backend. */
+  revision?: string;
 }
 
 export interface GitHubPolicyView extends GitHubPolicy {
+  /** What a rule's `events` may name. */
+  known_events?: string[];
   editable: boolean;
   updated_by: string | null;
   updated_at: string | null;
