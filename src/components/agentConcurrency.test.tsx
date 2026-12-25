@@ -72,4 +72,14 @@ describe("agent max concurrency", () => {
       expect.objectContaining({ id: "new-one", max_concurrency: 1 }),
     ));
   });
+
+  it("sends the roles as a list", async () => {
+    const onSave = vi.fn();
+    render(<AgentModal agent={{ ...agent, roles: ["coder"] }} onSave={onSave} onClose={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText(/^Roles/), { target: { value: "coder, developer," } });
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect(api.updateAgent).toHaveBeenCalledWith("pi", expect.objectContaining({ roles: ["coder", "developer"] }));
+  });
 });

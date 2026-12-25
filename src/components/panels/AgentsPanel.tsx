@@ -112,6 +112,12 @@ export function AgentsPanel({
                         built-in
                       </span>
                     ) : <PrivateBadge resource={a} />}
+                    {a.managed_by && (
+                      <span title="Shipped with an integration: it works when no agent of yours has the role. You can edit it."
+                        className="shrink-0 rounded border border-slate-700 bg-slate-800/60 px-1 text-[9px] text-slate-300">
+                        shipped
+                      </span>
+                    )}
                     <SourceBadge source={a.source} />
                     {a.granted_access && (
                       <span
@@ -130,6 +136,7 @@ export function AgentsPanel({
                     {a.max_concurrency != null && (
                       <span title="Most runs of this agent at once; more queue"> · max {a.max_concurrency} at once</span>
                     )}
+                    {!!a.roles?.length && <span title="Roles"> · {a.roles.join(", ")}</span>}
                   </p>
                 </div>
                 {!builtin && canEdit(a) && (

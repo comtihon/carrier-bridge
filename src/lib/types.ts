@@ -1583,3 +1583,75 @@ export interface GitHubPolicyView extends GitHubPolicy {
   updated_by: string | null;
   updated_at: string | null;
 }
+
+/** Who gets a prerequisite of a setup done: carrier can after a confirmation, or only a person. */
+export type SetupNeedStatus = "done" | "carrier" | "user";
+
+export interface SetupNeed {
+  key: string;
+  /** The repository it is about; null: all of them. */
+  target: string | null;
+  title: string;
+  status: SetupNeedStatus;
+  /** Nothing can be installed before it is done. */
+  required: boolean;
+  detail: string;
+  link: string | null;
+  /** Files to add by hand, or that carrier would propose. */
+  files: { path: string; content: string }[];
+}
+
+/** Who works in a place of a setup's workflows. */
+export interface SetupCasting {
+  roles: string[];
+  agent_id: string | null;
+  shipped: boolean;
+  /** Fitting agents that are not used because others may change them. */
+  passed_over: string[];
+}
+
+export interface IntegrationSetup {
+  key: string;
+  name: string;
+  description: string;
+  includes: string[];
+  installed: boolean;
+  workflows: DefaultWorkflowEntry[];
+  agents: SetupCasting[];
+  needs: SetupNeed[];
+}
+
+/** What an integration ships and offers to set up. */
+export interface IntegrationSetupsView {
+  integration: string;
+  label: string;
+  configured: boolean;
+  skipped: boolean;
+  /** Configured, not skipped, and nothing installed. */
+  suggested: boolean;
+  targets: string[];
+  setups: IntegrationSetup[];
+}
+
+export interface SetupScope {
+  targets: string[];
+  options: Record<string, string>;
+}
+
+export interface SetupSelection extends SetupScope {
+  setups: string[];
+  /** The person agreed that carrier opens pull requests for missing files. */
+  propose_changes: boolean;
+}
+
+export interface AppliedSetups {
+  setups: string[];
+  agents: { id: string; outcome: SetupOutcome }[];
+  workflows: { id: string; outcome: SetupOutcome }[];
+  /** Routing rules added or extended. */
+  rules: string[];
+  proposals: { target: string; url: string | null; detail: string }[];
+  open_needs: SetupNeed[];
+}
+
+export type SetupOutcome = "created" | "kept" | "switched_off";

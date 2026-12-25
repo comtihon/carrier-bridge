@@ -3955,6 +3955,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
   const [addons, setAddons]                 = useState<import("@/lib/api").AgentAddonEntry[]>(agent?.addons ?? []);
   // Empty = unlimited.
   const [maxConcurrency, setMaxConcurrency] = useState<number | "">(agent?.max_concurrency ?? "");
+  const [rolesText, setRolesText] = useState((agent?.roles ?? []).join(", "));
   const [runners, setRunners]               = useState<Runner[] | null>(null);
   const [runnersError, setRunnersError]     = useState<string | null>(null);
   const onRunner = defaultRuntime === "runner";
@@ -4053,6 +4054,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
         pool_id: onPool ? poolId : null,
         brain_access: brainAccess,
         max_concurrency: maxConcurrency === "" ? null : maxConcurrency,
+        roles: rolesText.split(",").map((role) => role.trim()).filter(Boolean),
         addons,
         // A repository's agent gets the repository's visibility: none is sent.
         ...(agent?.source ? {} : access.payload),
@@ -4311,6 +4313,20 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
           Addons <span className="text-slate-500 font-normal">— MCP servers, tools, workspace storage and data sources this agent gets everywhere; a workflow can override them per use</span>
         </label>
         <AddonsEditor value={addons} onChange={setAddons} disabled={readOnly} />
+      </div>
+      <div className="space-y-1.5">
+        <label htmlFor="agent-roles" className="text-xs font-medium text-slate-400">
+          Roles <span className="text-slate-500 font-normal">— what workflows that ask for a role may choose this agent for: coder, reviewer, researcher… Yours are chosen before the shipped ones</span>
+        </label>
+        <input
+          id="agent-roles"
+          type="text"
+          value={rolesText}
+          onChange={(e) => setRolesText(e.target.value)}
+          placeholder="reviewer, tester"
+          disabled={readOnly}
+          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500"
+        />
       </div>
       <div className="space-y-1.5">
         <label htmlFor="agent-max-concurrency" className="text-xs font-medium text-slate-400">
