@@ -19,6 +19,8 @@ export interface PolicyDraft {
   rules: RuleDraft[];
   autoMerge: Record<AutoMergeListField, string> & { merge_method: GitHubAutoMergePolicy["merge_method"] };
   groups: string;
+  /** `research_in_public_repos`. */
+  research: string;
 }
 
 function ruleDraft(rule: GitHubRule, key: string): RuleDraft {
@@ -50,12 +52,15 @@ export function toDraft(policy: GitHubPolicy): PolicyDraft {
       merge_method: policy.auto_merge.merge_method,
     },
     groups: groupsText(policy.dependabot_groups),
+    research: listText(policy.research_in_public_repos),
   };
 }
 
-export function ruleOf({ key: _key, lists, ...rest }: RuleDraft): GitHubRule {
+export function ruleOf({ key: _key, lists, restart_ignores_labels, ...rest }: RuleDraft): GitHubRule {
   return {
     ...rest,
+    // Refused without restart_on_conflict; the draft keeps them in case it is switched on again.
+    ...(rest.restart_on_conflict && restart_ignores_labels ? { restart_ignores_labels } : {}),
     name: rest.name.trim(),
     workflow_id: rest.action === "workflow" ? rest.workflow_id.trim() : "",
     ...(Object.fromEntries(RULE_LIST_FIELDS.map((field) => [field, parseList(lists[field])])) as Record<RuleListField, string[]>),
@@ -64,7 +69,8 @@ export function ruleOf({ key: _key, lists, ...rest }: RuleDraft): GitHubRule {
 
 /** What to store: the draft on top of the policy it was made from, whose `revision` goes along. */
 export function fromDraft(draft: PolicyDraft, base: GitHubPolicyView): GitHubPolicy {
-  const { editable: _editable, known_events: _events, updated_by: _by, updated_at: _at, ...stored } = base;
+  const { editable: _editable, known_events: _events, updated_by: _by, updated_at: _at, research_in_public_repos: _research, ...stored } = base;
+  const research = parseList(draft.research);
   return {
     ...stored,
     rules: draft.rules.map(ruleOf),
@@ -76,6 +82,7 @@ export function fromDraft(draft: PolicyDraft, base: GitHubPolicyView): GitHubPol
       merge_method: draft.autoMerge.merge_method,
     },
     dependabot_groups: parseGroups(draft.groups),
+    ...(research.length ? { research_in_public_repos: research } : {}),
   };
 }
 
@@ -153,10 +160,12 @@ export function rebaseDraft(base: PolicyDraft, mine: PolicyDraft, theirs: Policy
 
   const autoMerge = mergeFields(base.autoMerge, mine.autoMerge, theirs.autoMerge);
   if (autoMerge.clash) clashes.push("auto-merge guards");
-  const { value: rest, clash } = mergeFields({ groups: base.groups }, { groups: mine.groups }, { groups: theirs.groups });
-  if (clash) clashes.push("Dependabot groups");
+  const groups = mergeFields({ groups: base.groups }, { groups: mine.groups }, { groups: theirs.groups });
+  if (groups.clash) clashes.push("Dependabot groups");
+  const research = mergeFields({ research: base.research }, { research: mine.research }, { research: theirs.research });
+  if (research.clash) clashes.push("public repositories");
   return {
-    draft: { ...rest, autoMerge: autoMerge.value, rules: order.flatMap((key) => rules.get(key) ?? []) },
+    draft: { ...groups.value, ...research.value, autoMerge: autoMerge.value, rules: order.flatMap((key) => rules.get(key) ?? []) },
     clashes,
   };
 }

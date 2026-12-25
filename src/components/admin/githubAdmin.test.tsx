@@ -309,7 +309,7 @@ describe("rules editor", () => {
     expect(screen.getByRole("button", { name: /save rules/i })).toBeDisabled();
   });
 
-  /** What a newer backend adds, none of which the form shows. */
+  /** What a newer backend adds, most of which the form does not show. */
   const NEWER: GitHubPolicyView = {
     ...POLICY, revision: "r1", known_events: ["check_run"], research_in_public_repos: ["acme/website"],
     rules: [{
@@ -348,6 +348,24 @@ describe("rules editor", () => {
     fireEvent.click(button(/save rules/i));
     await waitFor(() => expect(api.saveGitHubPolicy).toHaveBeenCalled());
     expect(saved()).not.toHaveProperty("revision");
+    expect(screen.queryByLabelText(/internal documents/)).toBeNull();
+  });
+
+  it("edits restarts on a conflict and the public repositories", async () => {
+    vi.mocked(api.getGitHubPolicy).mockResolvedValue(NEWER);
+    vi.mocked(api.saveGitHubPolicy).mockResolvedValue(NEWER);
+    renderAdmin();
+    const repos = await screen.findByLabelText("Public repositories where reviews may use internal documents");
+    expect(repos).toHaveValue("acme/website");
+    fireEvent.change(repos, { target: { value: "website" } });
+    expect(screen.getByRole("status")).toHaveTextContent("not owner/name");
+    fireEvent.change(repos, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "carrier: review restart on conflict" }));
+    fireEvent.click(button(/save rules/i));
+    await waitFor(() => expect(api.saveGitHubPolicy).toHaveBeenCalled());
+    expect(saved()).not.toHaveProperty("research_in_public_repos");
+    expect(saved()?.rules[0]).toMatchObject({ restart_on_conflict: false, origin: "setup:github:review" });
+    expect(saved()?.rules[0]).not.toHaveProperty("restart_ignores_labels");
   });
 
   async function refused() {

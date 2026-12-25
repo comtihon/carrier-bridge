@@ -92,6 +92,8 @@ export function policyProblem(policy: GitHubPolicy): string | null {
   const protectedBase = policy.auto_merge.base_branches.find((b) => PROTECTED_BRANCHES.includes(b.toLowerCase()));
   if (protectedBase) return `Auto-merge into "${protectedBase}" is never allowed.`;
   if (policy.auto_merge.update_types.includes("major")) return "Auto-merge allows only patch and minor updates.";
+  const notARepo = policy.research_in_public_repos?.find((repo) => !repo.includes("/"));
+  if (notARepo) return `Public repositories: "${notARepo}" is not owner/name.`;
   return null;
 }
 

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { newRule } from "./githubIntegration";
-import { addedRule, fromDraft, rebaseDraft, toDraft, type PolicyDraft } from "./githubPolicyDraft";
+import { addedRule, fromDraft, rebaseDraft, ruleOf, toDraft, type PolicyDraft } from "./githubPolicyDraft";
 import type { GitHubPolicyView, GitHubRule } from "./types";
 
 const rule = (name: string, changes: Partial<GitHubRule> = {}): GitHubRule => ({ ...newRule([]), name, workflow_id: "w", ...changes });
@@ -30,7 +30,21 @@ describe("fromDraft", () => {
   });
 });
 
+describe("ruleOf", () => {
+  it("leaves out the labels a restart ignores only while there is none", () => {
+    const [draft] = toDraft(policy({ ...A, restart_on_conflict: true, restart_ignores_labels: ["done"] })).rules;
+    expect(ruleOf({ ...draft, restart_on_conflict: false })).not.toHaveProperty("restart_ignores_labels");
+    expect(ruleOf(draft).restart_ignores_labels).toEqual(["done"]);
+  });
+});
+
 describe("rebaseDraft", () => {
+  it("merges the public repositories", () => {
+    const after = { ...policy(A), research_in_public_repos: ["acme/web"] };
+    expect(rebased(policy(A), after, () => {}).draft.research).toBe("acme/web");
+    expect(rebased(policy(A), after, (d) => { d.research = "acme/api"; })).toMatchObject({ draft: { research: "acme/api" }, clashes: ["public repositories"] });
+  });
+
   it("keeps edits of the same rule that do not touch each other", () => {
     const { draft, clashes } = rebased(policy(A), policy({ ...A, repos: ["acme/api"] }), (d) => { d.rules[0].lists.branches = "main, "; });
     expect(draft.rules[0].lists).toMatchObject({ repos: "acme/api", branches: "main, " });

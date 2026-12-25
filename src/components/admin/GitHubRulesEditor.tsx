@@ -55,6 +55,8 @@ export function GitHubRulesEditor() {
     change({ ...draft, rules });
   };
 
+  // An older backend would not store them, nor say so.
+  const newer = base.revision !== undefined;
   const candidate = fromDraft(draft, base);
   const problem = policyProblem(candidate);
   // While saving, the answer of the save is what is newer.
@@ -104,7 +106,8 @@ export function GitHubRulesEditor() {
         {draft.rules.length === 0 && <p className="text-[11px] text-slate-500">No rules: events are received but nothing happens.</p>}
         {draft.rules.map((rule, i) => (
           <RuleCard key={rule.key} rule={rule} index={i} count={draft.rules.length}
-            onChange={(patch) => setRule(i, patch)}
+            canRestart={newer}
+          onChange={(patch) => setRule(i, patch)}
             onMove={(by) => move(i, by)}
             onRemove={() => change({ ...draft, rules: draft.rules.filter((_, j) => j !== i) })} />
         ))}
@@ -145,6 +148,14 @@ export function GitHubRulesEditor() {
           </Field>
         </div>
 
+        {(newer || draft.research !== "") && (
+          <Field label="Public repositories where reviews may use internal documents"
+            hint="owner/name, globs allowed. Everybody can read what a review says there, so tickets and internal documents are used only in private repositories unless you name one here.">
+            <input aria-label="Public repositories where reviews may use internal documents" className={dsFieldMonoCls}
+              placeholder="acme/website (empty: none)" value={draft.research}
+              onChange={(e) => change({ ...draft, research: e.target.value })} />
+          </Field>
+        )}
       </fieldset>
 
       {stale && (
@@ -186,15 +197,20 @@ export function GitHubRulesEditor() {
   );
 }
 
-function RuleCard({ rule, index, count, onChange, onMove, onRemove }: {
+function RuleCard({ rule, index, count, canRestart, onChange, onMove, onRemove }: {
   rule: RuleDraft;
   index: number;
   count: number;
+  /** The backend knows `restart_on_conflict`. */
+  canRestart: boolean;
   onChange: (patch: Partial<RuleDraft>) => void;
   onMove: (by: number) => void;
   onRemove: () => void;
 }) {
   const summary = ruleSummary(ruleOf(rule));
+  // It counts the runs of a commit, which only these rules do.
+  const showsRestart = rule.action === "workflow" && ((canRestart && rule.dedupe === "pr_head") || rule.restart_on_conflict === true);
+  const ignored = (rule.restart_on_conflict && rule.restart_ignores_labels) || [];
   return (
     <div className="border border-slate-800 rounded-lg p-3 space-y-2" data-testid={`github-rule-${index}`}>
       <div className="flex items-center gap-2">
@@ -240,6 +256,16 @@ function RuleCard({ rule, index, count, onChange, onMove, onRemove }: {
             onChange={(e) => onChange({ workflow_id: e.target.value })} className={`${dsFieldMonoCls} !py-1`} />
         )}
       </div>
+      {showsRestart && (
+        <label className="flex items-start gap-2 text-[11px] text-slate-300">
+          <input type="checkbox" className="mt-0.5" aria-label={`${rule.name} restart on conflict`} checked={rule.restart_on_conflict === true}
+            onChange={(e) => onChange({ restart_on_conflict: e.target.checked })} />
+          <span>
+            Start again when the pull request gets a conflict after its run completed
+            {ignored.length > 0 && <span className="text-slate-500"> (also with the label {ignored.join(", ")})</span>}
+          </span>
+        </label>
+      )}
     </div>
   );
 }
