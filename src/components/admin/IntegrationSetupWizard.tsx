@@ -4,10 +4,14 @@ import { useRef, useState } from "react";
 import { CircleAlert, Loader2 } from "lucide-react";
 import { applyIntegrationSetups, checkIntegrationSetups } from "@/lib/api";
 import { isBlocking, isUnstaffed, needsOf, placesOf, withIncluded } from "@/lib/integrationSetups";
+import {
+  changedOptions, needsTargets, optionsBySetup, refusedOption, type OptionDrafts,
+} from "@/lib/setupOptions";
 import type { AppliedSetups, IntegrationSetup, IntegrationSetupsView, SetupCasting } from "@/lib/types";
 import { dsFieldMonoCls } from "../fieldStyles";
 import { ErrorLine, Field } from "./IntegrationSettingsParts";
 import { SetupNeeds } from "./IntegrationSetupNeeds";
+import { SetupOptions, TargetChecks } from "./IntegrationSetupOptions";
 import { SetupResult } from "./IntegrationSetupResult";
 
 const primaryCls = "flex items-center gap-1 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed";
@@ -39,12 +43,14 @@ function Casting({ casting, workflows }: { casting: SetupCasting; workflows: Int
   );
 }
 
-function SetupChoice({ setup, checked, comesWith, onToggle }: {
+function SetupChoice({ setup, checked, comesWith, onToggle, children }: {
   setup: IntegrationSetup;
   checked: boolean;
   /** Selected through another setup. */
   comesWith: boolean;
   onToggle: () => void;
+  /** Its options. */
+  children?: React.ReactNode;
 }) {
   return (
     <div className="rounded-lg border border-slate-800 p-3 space-y-1">
@@ -60,11 +66,15 @@ function SetupChoice({ setup, checked, comesWith, onToggle }: {
           {setup.agents.map((casting, i) => <Casting key={i} casting={casting} workflows={setup.workflows} />)}
         </ul>
       )}
+      {!checked && setup.installed && !!setup.options?.length && (
+        <p className="text-[11px] text-slate-500">Select it to change its options.</p>
+      )}
+      {checked && children}
     </div>
   );
 }
 
-/** Choose setups and repositories, see what is missing, then install. */
+/** Choose setups, their options and repositories, see what is missing, then install or change them. */
 export function IntegrationSetupWizard({ view, onApplied, onClose, onSkip }: {
   view: IntegrationSetupsView;
   /** Also after a failure, which may have left a part of it. */
@@ -76,6 +86,7 @@ export function IntegrationSetupWizard({ view, onApplied, onClose, onSkip }: {
   const [selected, setSelected] = useState<string[]>([]);
   const [targets, setTargets] = useState<string[]>([]);
   const [ciWorkflow, setCiWorkflow] = useState("");
+  const [drafts, setDrafts] = useState<OptionDrafts>({});
   const [propose, setPropose] = useState(false);
   const [checked, setChecked] = useState<IntegrationSetupsView | null>(null);
   const [busy, setBusy] = useState(false);
@@ -96,8 +107,23 @@ export function IntegrationSetupWizard({ view, onApplied, onClose, onSkip }: {
   const wanted = withIncluded(view.setups, selected);
   const needs = checked ? needsOf(checked.setups, wanted) : [];
   const files = needs.filter((n) => n.status === "carrier");
-  const asksForCi = ciWorkflow !== "" || needs.some((n) => n.key === "merge_workflow" && n.status !== "done");
-  const options: Record<string, string> = ciWorkflow.trim() ? { ci_workflow: ciWorkflow.trim() } : {};
+  // Of the view: it is loaded again after an attempt that may have stored a part.
+  const optionsOf = optionsBySetup(view.setups, wanted);
+  const shownOptions = [...optionsOf.values()].flat();
+  const refused = refusedOption(error, shownOptions);
+  const wantedSetups = view.setups.filter((s) => wanted.includes(s.key));
+  const asksForTargets = wantedSetups.length === 0 || wantedSetups.some(needsTargets);
+  const scopeTargets = asksForTargets ? targets : [];
+  // Backends without options ask for this one only.
+  const withoutOptions = view.setups.every((s) => s.options === undefined);
+  const asksForCi = withoutOptions && (ciWorkflow !== "" || needs.some((n) => n.key === "merge_workflow" && n.status !== "done"));
+  const legacy: Record<string, unknown> = ciWorkflow.trim() ? { ci_workflow: ciWorkflow.trim() } : {};
+  const options = withoutOptions ? legacy : changedOptions(shownOptions, drafts);
+
+  function resetOption(key: string) {
+    setDrafts((d) => Object.fromEntries(Object.entries(d).filter(([k]) => k !== key)));
+    changed();
+  }
 
   async function attempt(work: () => Promise<void>) {
     setBusy(true);
@@ -113,13 +139,13 @@ export function IntegrationSetupWizard({ view, onApplied, onClose, onSkip }: {
 
   const check = () => attempt(async () => {
     const asked = latest.current;
-    const answer = await checkIntegrationSetups(view.integration, { targets, options });
+    const answer = await checkIntegrationSetups(view.integration, { targets: scopeTargets, options });
     if (asked === latest.current) setChecked(answer);
   });
   const apply = () => attempt(async () => {
     try {
       setApplied(await applyIntegrationSetups(view.integration, {
-        setups: selected, targets, options, propose_changes: propose && files.length > 0,
+        setups: selected, targets: scopeTargets, options, propose_changes: propose && files.length > 0,
       }));
     } finally {
       onApplied();
@@ -137,22 +163,23 @@ export function IntegrationSetupWizard({ view, onApplied, onClose, onSkip }: {
         const comesWith = wanted.includes(setup.key) && !selected.includes(setup.key);
         return (
           <SetupChoice key={setup.key} setup={setup} checked={wanted.includes(setup.key)} comesWith={comesWith}
-            onToggle={() => { setSelected((s) => toggled(s, setup.key)); changed(); }} />
+            onToggle={() => { setSelected((s) => toggled(s, setup.key)); changed(); }}>
+            <SetupOptions label={`Options of ${setup.name}`} options={optionsOf.get(setup.key) ?? []} all={shownOptions}
+              drafts={drafts} targets={view.targets} refused={refused} onReset={resetOption}
+              onChange={(key, value) => { setDrafts((d) => ({ ...d, [key]: value })); changed(); }} />
+          </SetupChoice>
         );
       })}
-      <fieldset className="space-y-1">
-        <legend className="text-[11px] font-semibold text-slate-300">Repositories</legend>
-        {view.targets.length === 0 && <p className="text-[11px] text-amber-300">carrier has access to none yet.</p>}
-        <div className="max-h-40 overflow-y-auto space-y-0.5">
-          {view.targets.map((target) => (
-            <label key={target} className="flex items-center gap-2 text-[11px] font-mono text-slate-300">
-              <input type="checkbox" checked={targets.includes(target)}
-                onChange={() => { setTargets((t) => toggled(t, target)); changed(); }} />
-              {target}
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      {asksForTargets ? (
+        <fieldset className="space-y-1">
+          <legend className="text-[11px] font-semibold text-slate-300">Repositories</legend>
+          {view.targets.length === 0 && <p className="text-[11px] text-amber-300">carrier has access to none yet.</p>}
+          <TargetChecks targets={view.targets} selected={targets}
+            onToggle={(target) => { setTargets((t) => toggled(t, target)); changed(); }} />
+        </fieldset>
+      ) : (
+        <p className="text-[11px] text-slate-400">No repositories have to be selected for this.</p>
+      )}
       <SetupNeeds needs={needs} />
       {asksForCi && (
         <Field label="Workflow that has to succeed before a merge" hint="File name in .github/workflows; check again after a change.">
@@ -167,14 +194,14 @@ export function IntegrationSetupWizard({ view, onApplied, onClose, onSkip }: {
           review and merge it.
         </label>
       )}
-      <ErrorLine error={error} />
+      <ErrorLine error={refused ? null : error} />
       <div className="flex items-center gap-2">
         {checked ? (
           <button type="button" onClick={() => void apply()} disabled={busy || needs.some(isBlocking)} className={primaryCls}>
-            {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}Set up
+            {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}{wantedSetups.every((s) => s.installed) ? "Apply changes" : "Set up"}
           </button>
         ) : (
-          <button type="button" onClick={() => void check()} disabled={busy || !selected.length || !targets.length} className={primaryCls}>
+          <button type="button" onClick={() => void check()} disabled={busy || !selected.length || (asksForTargets && !targets.length)} className={primaryCls}>
             {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}Check prerequisites
           </button>
         )}

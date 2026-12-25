@@ -11,13 +11,24 @@ export function withIncluded(setups: IntegrationSetup[], selected: string[]): st
   return setups.filter((s) => wanted.has(s.key)).map((s) => s.key);
 }
 
-/** Every prerequisite of the selected setups once. */
+/**
+ * Every prerequisite of the selected setups once. One setup may have several
+ * rows of a kind without a target. "Done" for everything in general is left
+ * out where another setup, with other targets, found something to do.
+ */
 export function needsOf(setups: IntegrationSetup[], selected: string[]): SetupNeed[] {
-  const seen = new Map<string, SetupNeed>();
+  const seen = new Map<string, SetupNeed[]>();
   for (const setup of setups.filter((s) => selected.includes(s.key))) {
-    for (const need of setup.needs) seen.set(`${need.key} ${need.target ?? ""}`, need);
+    const own = new Map<string, SetupNeed[]>();
+    for (const need of setup.needs) {
+      const id = `${need.key} ${need.target ?? ""}`;
+      own.set(id, [...(own.get(id) ?? []), need]);
+    }
+    own.forEach((rows, id) => seen.set(id, rows));
   }
-  return [...seen.values()];
+  const needs = [...seen.values()].flat();
+  const open = new Set(needs.filter((need) => need.status !== "done").map((need) => need.key));
+  return needs.filter((need) => need.status !== "done" || need.target !== null || !open.has(need.key));
 }
 
 /** Nobody fits where the workflow needs somebody. */

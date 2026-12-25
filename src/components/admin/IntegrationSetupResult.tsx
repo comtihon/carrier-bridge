@@ -6,6 +6,7 @@ import { SetupNeeds } from "./IntegrationSetupNeeds";
 const OUTCOME: Record<SetupOutcome, string> = {
   created: "created",
   kept: "was there already, unchanged",
+  updated: "was there already, its options were changed",
   switched_off: "was there already and is switched off: switch it on yourself",
 };
 
@@ -16,7 +17,7 @@ export function SetupResult({ applied, onClose }: { applied: AppliedSetups; onCl
       <p className="text-xs font-semibold text-emerald-300">Set up</p>
       <ul className="space-y-0.5">
         {[...applied.agents, ...applied.workflows].map((item) => (
-          <li key={item.id}><span className="font-mono">{item.id}</span> {OUTCOME[item.outcome]}</li>
+          <li key={item.id}><span className="font-mono">{item.id}</span> {OUTCOME[item.outcome] ?? item.outcome}</li>
         ))}
         {applied.rules.map((rule) => <li key={rule}>Routing rule &quot;{rule}&quot; added or extended</li>)}
         {applied.proposals.map((proposal) => (

@@ -10,6 +10,7 @@ const STATUS: Record<SetupNeedStatus, { label: string; cls: string; Icon: typeof
 };
 
 /** Nothing to do, but its detail says for each repository what will happen there. */
+const INFORMING = ["researcher", "forks"];
 const TO_KNOW = { label: "Good to know", cls: "text-slate-300", Icon: Info };
 
 /** Links come from other services; anything but https is not opened. */
@@ -22,11 +23,11 @@ export function SetupNeeds({ needs }: { needs: SetupNeed[] }) {
   if (needs.length === 0) return null;
   return (
     <ul aria-label="Prerequisites" className="divide-y divide-slate-800 border border-slate-800 rounded-lg">
-      {needs.map((need) => {
-        const { label, cls, Icon } = need.key === "researcher" && need.status === "done" ? TO_KNOW : STATUS[need.status];
+      {needs.map((need, i) => {
+        const { label, cls, Icon } = INFORMING.includes(need.key) && need.status === "done" ? TO_KNOW : STATUS[need.status];
         const link = safeLink(need.link);
         return (
-          <li key={`${need.key} ${need.target ?? ""}`} data-status={need.status} className="px-3 py-2 space-y-1">
+          <li key={`${need.key} ${need.target ?? ""} ${i}`} data-status={need.status} className="px-3 py-2 space-y-1">
             <div className="flex items-center gap-1.5 text-xs">
               <Icon aria-hidden className={`w-3.5 h-3.5 shrink-0 ${cls}`} />
               <span className="font-semibold text-slate-200">{need.title}</span>

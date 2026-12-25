@@ -47,7 +47,7 @@ export function IntegrationSetups({ integration, onApplied }: {
         {!shown && (
           <button type="button" onClick={() => setOpen(true)}
             className="px-2.5 py-1 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-300 text-xs font-semibold">
-            Set up workflows
+            {view.setups.some((s) => s.installed && s.options?.length) ? "Set up or change workflows" : "Set up workflows"}
           </button>
         )}
       </div>

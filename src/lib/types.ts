@@ -1645,6 +1645,28 @@ export interface SetupCasting {
   steps?: { workflow: string; step: string }[];
 }
 
+export interface SetupChoiceValue {
+  value: string;
+  name: string;
+}
+
+/** Something to choose about a setup, such as when its workflow runs. */
+export interface SetupOption {
+  key: string;
+  name: string;
+  description?: string;
+  /** text, schedule, time_zone, choice, targets or target_settings; a newer backend may have others. */
+  type: string;
+  /** Of a `choice`. */
+  choices?: SetupChoiceValue[];
+  /** Of `target_settings`: what can be set for each target; without choices it is a text. */
+  fields?: { key: string; name: string; choices?: SetupChoiceValue[] }[];
+  /** What is installed unless something else is chosen. */
+  default: unknown;
+  /** What the installed workflow has, else the default; null: nothing is stored. */
+  value: unknown;
+}
+
 export interface IntegrationSetup {
   key: string;
   name: string;
@@ -1653,6 +1675,8 @@ export interface IntegrationSetup {
   installed: boolean;
   workflows: DefaultWorkflowEntry[];
   agents: SetupCasting[];
+  /** Also those of the setups it includes; absent on older backends. */
+  options?: SetupOption[];
   needs: SetupNeed[];
 }
 
@@ -1670,7 +1694,8 @@ export interface IntegrationSetupsView {
 
 export interface SetupScope {
   targets: string[];
-  options: Record<string, string>;
+  /** Only what shall change; the backend keeps the rest. */
+  options: Record<string, unknown>;
 }
 
 export interface SetupSelection extends SetupScope {
@@ -1689,4 +1714,4 @@ export interface AppliedSetups {
   open_needs: SetupNeed[];
 }
 
-export type SetupOutcome = "created" | "kept" | "switched_off";
+export type SetupOutcome = "created" | "kept" | "updated" | "switched_off";
