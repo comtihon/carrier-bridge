@@ -1106,6 +1106,93 @@ export async function denyRunnerEnrollment(id: string, code: string): Promise<vo
   });
 }
 
+// ─── Connected apps ───────────────────────────────────────────────────────────
+
+/** An app such as Immich that starts workflows with a credential of its own. */
+export interface ConnectedApp {
+  id: string;
+  kind: string;
+  name: string;
+  url: string;
+  version: string;
+  /** Workflows it may start. */
+  workflows: string[];
+  /** Agents it may use. */
+  agents: string[];
+  /** False while its connection key was not used yet. */
+  connected: boolean;
+  key_expires_at: string | null;
+  owner_name: string | null;
+  created_at: string | null;
+  last_seen: string | null;
+}
+
+/** An app asking to be connected, as the approver sees it. */
+export interface AppConnection {
+  id: string;
+  kind: string;
+  name: string;
+  url: string;
+  version: string;
+  request_ip: string | null;
+  created_at: string | null;
+  expires_at: string | null;
+}
+
+export interface CreatedAppKey {
+  app: ConnectedApp;
+  /** Shown once: carrier's address and a secret that works once. */
+  key: string;
+}
+
+const APPS = "/apps";
+
+export async function listConnectedApps(): Promise<ConnectedApp[]> {
+  return request<ConnectedApp[]>(APPS);
+}
+
+/** Choose what an app may start and use. */
+export async function updateConnectedApp(
+  id: string, changes: { workflows?: string[]; agents?: string[] },
+): Promise<ConnectedApp> {
+  return request<ConnectedApp>(`${APPS}/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify(changes),
+  });
+}
+
+/** Ends the app's access and removes the agents and workflows made for it. */
+export async function disconnectApp(id: string): Promise<void> {
+  await request<void>(`${APPS}/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export async function lookupAppConnection(id: string, code: string): Promise<AppConnection> {
+  return request<AppConnection>(`${APPS}/connections/lookup`, {
+    method: "POST",
+    body: JSON.stringify({ id, code }),
+  });
+}
+
+export async function approveAppConnection(
+  id: string, payload: { code: string; agents: string[] },
+): Promise<ConnectedApp> {
+  return request<ConnectedApp>(`${APPS}/connections/${encodeURIComponent(id)}/approve`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function denyAppConnection(id: string, code: string): Promise<void> {
+  await request<unknown>(`${APPS}/connections/${encodeURIComponent(id)}/deny`, {
+    method: "POST",
+    body: JSON.stringify({ code }),
+  });
+}
+
+export async function createAppKey(payload: { kind: string; agents: string[] }): Promise<CreatedAppKey> {
+  return request<CreatedAppKey>(`${APPS}/keys`, { method: "POST", body: JSON.stringify(payload) });
+}
+
 // ─── Datasources ──────────────────────────────────────────────────────────────
 
 export type DataSourceAuth =

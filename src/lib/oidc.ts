@@ -27,7 +27,8 @@ export async function getAccessToken(): Promise<string | undefined> {
 
 /**
  * Sign in, coming back to the same `#hash` afterwards — carrier sends people
- * to `<UI>/#approve-runner`, which must survive the round trip.
+ * to `<UI>/#approve-runner` or `#connect-app=<id>.<code>`, which must survive the
+ * round trip.
  */
 export async function login(): Promise<void> {
   const hash = window.location.hash;
@@ -38,5 +39,5 @@ export async function login(): Promise<void> {
 export function returnHash(state: unknown): string {
   const hash = (state as { hash?: unknown } | null | undefined)?.hash;
   // Only a fragment: the callback must never send the browser elsewhere.
-  return typeof hash === "string" && /^#[\w-]+$/.test(hash) ? hash : "";
+  return typeof hash === "string" && /^#[\w=.-]+$/.test(hash) ? hash : "";
 }

@@ -62,6 +62,8 @@ import { RuntimesPanel } from "./panels/RuntimesPanel";
 import { useRunDeepLink } from "@/lib/runDeepLink";
 import { ConcurrencyPanel } from "./panels/ConcurrencyPanel";
 import { ApproveRunnerDialog, ConnectRunnerDialog, useApproveRunnerDeepLink } from "./RunnerDialogs";
+import { ApproveAppDialog, useConnectAppDeepLink } from "./AppDialogs";
+import type { ConnectAppLink } from "@/lib/connectedApps";
 import { ApprovalsPanel } from "./panels/ApprovalsPanel";
 import { ApprovalDetail } from "./ApprovalDetail";
 import { DatasourcesPanel } from "./panels/DatasourcesPanel";
@@ -275,6 +277,8 @@ export function Dashboard() {
   // rather than in the Runners panel so `#approve-runner` works with it closed.
   const [runnerDialog, setRunnerDialog] = useState<"connect" | "approve" | null>(null);
   const [runnersToken, setRunnersToken] = useState(0);
+  // An app (Immich) that sent its admin here to be connected.
+  const [connectApp, setConnectApp] = useState<ConnectAppLink | null>(null);
   const [dsTarget, setDsTarget] = useState<{ datasource: DataSourceDefinition | null } | null>(null);
   const [dsToken, setDsToken] = useState(0);
 
@@ -638,6 +642,8 @@ export function Dashboard() {
     setRunnerDialog("approve");
     openPanel("runners");
   }, [openPanel]));
+
+  useConnectAppDeepLink(setConnectApp);
 
   // ── Datasources ───────────────────────────────────────────────────────────
   const handleOpenDatasource = useCallback(async (id: string) => {
@@ -1053,6 +1059,13 @@ export function Dashboard() {
         <ApproveRunnerDialog
           onClose={() => setRunnerDialog(null)}
           onApproved={() => { setRunnersToken((t) => t + 1); setAgentsToken((t) => t + 1); }}
+        />
+      )}
+      {connectApp && (
+        <ApproveAppDialog
+          link={connectApp}
+          onClose={() => setConnectApp(null)}
+          onApproved={() => setAgentsToken((t) => t + 1)}
         />
       )}
     </div>
