@@ -6,6 +6,7 @@ import type {
   JobCategory,
   JobSlot,
 } from "@/lib/types";
+import { typeFields } from "@/lib/passthroughStep";
 
 /** The step id a dynamic workflow's orchestrator step is saved under. */
 export const DYNAMIC_STEP_ID = "orchestrator";
@@ -79,9 +80,7 @@ export function newDynamicWorkflow(id: string): EditableWorkflowDefinition {
 
 /** Fields of a raw API step that belong to the dynamic config. */
 export function pickDynamicConfig(step: Record<string, unknown>): DynamicStepConfig {
-  const { id: _id, type: _type, name: _name, description: _desc, next: _next, routes: _routes, when: _when, ...rest } = step;
-  void _id; void _type; void _name; void _desc; void _next; void _routes; void _when;
-  return { agent_pool: [], ...(rest as Partial<DynamicStepConfig>) } as DynamicStepConfig;
+  return { agent_pool: [], ...(typeFields(step) as Partial<DynamicStepConfig>) };
 }
 
 export const TOKEN_BUDGET_PROBLEM = "Token budget must be a whole number of at least 1.";
