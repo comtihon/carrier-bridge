@@ -103,12 +103,9 @@ export function optionsBySetup(setups: IntegrationSetup[], wanted: string[]): Ma
   return found;
 }
 
-/**
- * Whether repositories have to be selected for it. The backend does not say it
- * in a field of its own; a setup with an option for its targets asks there.
- */
+/** Whether repositories have to be selected for it. */
 export function needsTargets(setup: IntegrationSetup): boolean {
-  return !(setup.options ?? []).some((option) => option.type === "targets");
+  return setup.needs_targets ?? true;
 }
 
 /** `option 'key': why` is how the backend refuses a value; null for any other message. */

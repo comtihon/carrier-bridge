@@ -47,7 +47,7 @@ function viewWith(changes: Record<string, Partial<SetupOption>> = {}, nightly: P
   return {
     integration: "github", label: "GitHub", configured: true, skipped: false, suggested: true,
     targets: ["acme/api", "acme/web"],
-    setups: [setup("review"), setup("merge", { options: [CI] }), setup("nightly", { options, needs: [need()], ...nightly })],
+    setups: [setup("review"), setup("merge", { options: [CI] }), setup("nightly", { options, needs_targets: false, needs: [need()], ...nightly })],
   };
 }
 

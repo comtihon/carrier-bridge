@@ -1677,6 +1677,8 @@ export interface IntegrationSetup {
   agents: SetupCasting[];
   /** Also those of the setups it includes; absent on older backends. */
   options?: SetupOption[];
+  /** Absent on older backends, where every setup does. */
+  needs_targets?: boolean;
   needs: SetupNeed[];
 }
 

@@ -62,8 +62,8 @@ describe("options", () => {
   });
 
   it("tell whether repositories have to be selected", () => {
-    expect(needsTargets(setup("a", [option("list", "targets", [])]))).toBe(false);
-    expect(needsTargets(setup("a", [option("ci", "text", null)]))).toBe(true);
+    expect(needsTargets({ ...setup("a"), needs_targets: false })).toBe(false);
+    expect(needsTargets({ ...setup("a"), needs_targets: true })).toBe(true);
     expect(needsTargets(setup("a"))).toBe(true);
   });
 
