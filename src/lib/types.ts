@@ -1,6 +1,6 @@
 import type { RuntimeSelection } from "./agentUsage";
 import type { AgentAddonEntry } from "./api";
-import type { EndRoute } from "./endRoutes";
+import type { DanglingRoute, EndRoute } from "./endRoutes";
 import type { LoadedWorkflow } from "./loadedDefinition";
 // ─── Trace types ─────────────────────────────────────────────────────────────
 
@@ -1040,8 +1040,8 @@ export interface EditableNodeConfig {
   dynamic?: DynamicStepConfig;
   /**
    * Step types this editor has no dedicated fields for (github, github_trigger,
-   * dynamic_gate, ...): every field of the API step except id/type/name/
-   * description and the routing, kept so a save does not drop them.
+   * dynamic_gate, ...): every field of the API step except the common ones
+   * and the routing, kept so a save does not drop them.
    */
   passthrough?: Record<string, unknown>;
   /** The step as it was loaded; a save changes only what was edited (see `loadedDefinition`). */
@@ -1050,6 +1050,8 @@ export interface EditableNodeConfig {
   when?: string;
   /** Routes to `END`, which the canvas draws no edge for (see `endRoutes`). */
   end_routes?: EndRoute[];
+  /** Routes to steps that do not exist, which the canvas draws no edge for either. */
+  dangling_routes?: DanglingRoute[];
   success_criteria?: string;
   fail_criteria?: string;
   // ── llm + llm_structured ──────────────────────────────────────────────────

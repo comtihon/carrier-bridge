@@ -1,3 +1,5 @@
+import { ROUTING_KEYS } from "./loadedDefinition";
+
 /**
  * Step types the canvas editor has dedicated fields for. Any other type
  * (github, github_trigger, dynamic_gate, or one a newer backend adds) keeps
@@ -12,8 +14,19 @@ const EDITED_STEP_TYPES = new Set<string>([
   "gbrain_maintenance", "gbrain_call", "gbrain_events", "gbrain_next_item",
 ]);
 
-/** Fields the editor always owns: identity, the condition, and routing (drawn as edges). */
-const OWNED_KEYS = new Set(["id", "type", "name", "description", "when", "next", "routes", "targets"]);
+/**
+ * Fields of every step type that the editor reads and writes itself: the common
+ * ones, and routing (drawn as edges). A config kept whole beside them must not
+ * hold a second copy, which would bring back on save what the user cleared.
+ */
+const OWNED_KEYS = new Set([
+  "id", "type", "name", "description", "when", "max_loops", "success_criteria", "fail_criteria", ...ROUTING_KEYS,
+]);
+
+/** The fields of a raw API step that belong to its type. */
+export function typeFields(step: Record<string, unknown>): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(step).filter(([k, v]) => !OWNED_KEYS.has(k) && v !== undefined));
+}
 
 export function isPassthroughStepType(type: string): boolean {
   return !EDITED_STEP_TYPES.has(type);
@@ -22,11 +35,7 @@ export function isPassthroughStepType(type: string): boolean {
 /** The fields of a raw API step to carry through unchanged, or undefined for an edited type. */
 export function pickPassthrough(step: Record<string, unknown>): Record<string, unknown> | undefined {
   if (!isPassthroughStepType(String(step.type ?? ""))) return undefined;
-  const out: Record<string, unknown> = {};
-  for (const [k, v] of Object.entries(step)) {
-    if (!OWNED_KEYS.has(k) && v !== undefined) out[k] = v;
-  }
-  return out;
+  return typeFields(step);
 }
 
 /** GitHub operations known across backend versions; the field also takes any other value. */

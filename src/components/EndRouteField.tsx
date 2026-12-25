@@ -1,18 +1,20 @@
 "use client";
 
-import { endsByDefault, routeProblem, setEndByDefault, type EndRoute } from "@/lib/endRoutes";
+import { endsByDefault, routeProblem, setEndByDefault, type DanglingRoute, type EndRoute } from "@/lib/endRoutes";
 
 /** What a step with routes does when none of the drawn ones matches. */
-export function EndRouteField({ value, conditions, disabled, onChange }: {
+export function EndRouteField({ value, conditions, dangling = [], disabled, onChange }: {
   value: EndRoute[] | undefined;
   /** Conditions of the drawn routes, in order. */
   conditions: Array<string | undefined>;
+  /** Routes to steps that do not exist (see `DanglingRoutesField`). */
+  dangling?: DanglingRoute[];
   disabled?: boolean;
   onChange: (next: EndRoute[] | undefined) => void;
 }) {
   // A step nothing leaves ends the run anyway.
-  if (!conditions.length) return null;
-  const problem = routeProblem(conditions, value);
+  if (!conditions.length && !dangling.length) return null;
+  const problem = routeProblem(conditions, value, dangling);
   return (
     <div className="space-y-1">
       <label className="flex items-center gap-2 text-xs text-slate-300">

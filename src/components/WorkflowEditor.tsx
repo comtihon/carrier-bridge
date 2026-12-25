@@ -96,7 +96,8 @@ import { DynamicStepFields } from "./dynamic/DynamicStepFields";
 import { GithubStepFields, PassthroughStepFields } from "./GithubStepFields";
 import { GithubTriggerFields } from "./GithubTriggerFields";
 import { EndRouteField } from "./EndRouteField";
-import { pickEndRoutes, withEndRoutes } from "@/lib/endRoutes";
+import { DanglingRoutesField } from "./DanglingRoutesField";
+import { type ApiRoute, edgePlaces, pickDanglingRoutes, pickEndRoutes, withEndRoutes } from "@/lib/endRoutes";
 import { isPassthroughStepType, pickPassthrough } from "@/lib/passthroughStep";
 import { DynamicWorkflowEditor } from "./dynamic/DynamicWorkflowEditor";
 import { configToRFNode, snakePosition, rfNodeToConfig, isAddonNodeType, stepDisplayLabel } from "./workflow-canvas/utils/nodeUtils";
@@ -415,11 +416,13 @@ function serializeStep(config: EditableNodeConfig, strict = true): Record<string
       if (config.brain_write_prefixes !== undefined) step.brain_write_prefixes = config.brain_write_prefixes;
       if (config.user_template)    step.user_template    = config.user_template;
       if (config.ignore_errors)    step.ignore_errors    = true;
+      if (config.health_timeout)   step.health_timeout   = config.health_timeout;
       break;
     case "data_source":
       if (config.source)     step.source     = config.source;
       if (config.operation)  step.operation  = config.operation;
       if (config.params && Object.keys(config.params).length) step.params = config.params;
+      if (config.limit)      step.limit      = config.limit;
       if (config.output_key) step.output_key = config.output_key;
       break;
     case "combined_datasource": {
@@ -518,7 +521,8 @@ function serializeStep(config: EditableNodeConfig, strict = true): Record<string
   if (config.max_loops !== undefined) step.max_loops = config.max_loops;
   if (config.success_criteria) step.success_criteria = config.success_criteria;
   if (config.fail_criteria) step.fail_criteria = config.fail_criteria;
-  if (config.slack_notifications) step.slack_notifications = true;
+  // A dynamic step has it in its own config, where it is edited.
+  if (config.slack_notifications && config.type !== "dynamic") step.slack_notifications = true;
   return step;
 }
 
@@ -600,6 +604,7 @@ export function apiStepToConfig(step: Record<string, unknown>): EditableNodeConf
     mcp_access:           isPlainRecord(step.mcp_access) ? step.mcp_access as EditableNodeConfig["mcp_access"] : undefined,
     image:                step.image as string | undefined,
     helm_chart:           step.helm_chart as string | undefined,
+    health_timeout:       step.health_timeout as number | undefined,
     compression_level:    (step.compression_level as "none" | "lite" | "full" | "ultra" | undefined) ?? "none",
     reasoning_effort:     step.reasoning_effort as string | undefined,
     acp_config_options:   step.acp_config_options as Record<string, string> | undefined,
@@ -729,24 +734,30 @@ function sortNodesByEdges(
 function drawnRouting(
   type: string,
   out: EditableWorkflowDefinition["edges"],
-  endRoutes: EditableNodeConfig["end_routes"],
+  { end_routes: endRoutes, dangling_routes: dangling }: Pick<EditableNodeConfig, "end_routes" | "dangling_routes">,
+  places: ReadonlyMap<string, number>,
 ): Record<string, unknown> {
-  if (type === "parallel") return out.length > 0 ? { targets: out.map((e) => e.target) } : {};
+  const placed = (drawn: ApiRoute[], ends?: EditableNodeConfig["end_routes"]) =>
+    withEndRoutes(drawn, ends, dangling, out.map((e) => places.get(e.id)));
+  if (type === "parallel") {
+    const targets = placed(out.map((e) => ({ next: e.target }))).map((r) => r.next);
+    return targets.length > 0 ? { targets } : {};
+  }
   // Nothing drawn leaving this node, so say so. Omitting `next` does not
   // mean "ends here" — the engine falls through to the next step in the
   // saved array, which is how a convergence node once acquired an edge into
   // a branch nobody connected it to and looped the tail of the graph. On a
   // canvas an unconnected output is a terminus; this is what writes that down.
-  if (out.length === 0) return { next: END_MARKER };
+  if (out.length === 0 && !dangling?.length) return { next: END_MARKER };
   // Force `routes:` form (instead of `next:`) whenever any outgoing edge
   // carries a condition or a wait — `next:` has no place to put them, and a
   // dropped condition would let the run pass where it must not.
-  const needsRoutes = !!endRoutes?.length || out.some((e) =>
+  const needsRoutes = !!endRoutes?.length || !!dangling?.length || out.some((e) =>
     !!e.data?.condition || (typeof e.data?.wait_seconds === "number" && e.data.wait_seconds > 0));
   if (out.length === 1 && !needsRoutes) return { next: out[0].target };
   return {
-    routes: withEndRoutes(out.map((e) => {
-      const r: Record<string, string | number> = { next: e.target };
+    routes: placed(out.map((e) => {
+      const r: ApiRoute = { next: e.target };
       const cond = e.data?.condition;
       if (cond) r.when = cond;
       const wait = e.data?.wait_seconds;
@@ -759,8 +770,13 @@ function drawnRouting(
 /** The fields a loaded addon entry has written onto the step it is attached to. */
 function addonStepKeys(addon: Record<string, unknown>): string[] {
   if (addon.type === "pvc") return ["pvc_name", "pvc_mount_point", "pvc_ttl"];
-  if (addon.type === "slack") return ["slack_token", "slack_channel", "slack_payload"].filter((key) => addon[key]);
+  if (addon.type === "slack") return ["slack_token", "slack_channel", "slack_payload", "slack_input_key"].filter((key) => addon[key]);
   return [];
+}
+
+/** The ids of a raw definition's steps. */
+function stepIds(definition: Record<string, unknown>): string[] {
+  return Array.isArray(definition.steps) ? definition.steps.map((s: Record<string, unknown>) => String(s.id ?? "")) : [];
 }
 
 type WorkflowPayload = Parameters<typeof createWorkflowDefinition>[0];
@@ -774,6 +790,7 @@ export function editableToApiPayload(wf: EditableWorkflowDefinition): WorkflowPa
   });
   const loadedUi = isPlainRecord(wf.loaded?.definition.ui) ? wf.loaded.definition.ui : {};
   const loadedAddons = Array.isArray(loadedUi.addons) ? loadedUi.addons.filter(isPlainRecord) : [];
+  const loadedIds = new Set(wf.loaded ? stepIds(wf.loaded.definition) : []);
   const sorted = sortNodesByEdges(stepNodes, wf.edges);
   const builtSteps: Array<Record<string, unknown>> = sorted.map((node) => {
     const step = configToApiStep(node);
@@ -782,11 +799,14 @@ export function editableToApiPayload(wf: EditableWorkflowDefinition): WorkflowPa
       if (addon.attachedTo !== node.loaded?.id) continue;
       for (const key of addonStepKeys(addon)) delete step[key];
     }
-    const routing = drawnRouting(node.type, wf.edges.filter((e) => e.source === node.id), node.end_routes);
+    const out = wf.edges.filter((e) => e.source === node.id);
     const loaded = node.loaded;
-    if (!loaded || !wf.loaded) return { ...step, ...routing };
-    const base = drawnRouting(
-      String(loaded.type ?? ""), wf.loaded.edges.filter((e) => e.source === loaded.id), pickEndRoutes(loaded));
+    if (!loaded || !wf.loaded) return { ...step, ...drawnRouting(node.type, out, node, new Map()) };
+    const loadedOut = wf.loaded.edges.filter((e) => e.source === loaded.id);
+    const undrawn = { end_routes: pickEndRoutes(loaded), dangling_routes: pickDanglingRoutes(loaded, loadedIds) };
+    const places = edgePlaces(loaded, loadedOut, [...(undrawn.end_routes ?? []), ...(undrawn.dangling_routes ?? [])]);
+    const routing = drawnRouting(node.type, out, node, places);
+    const base = drawnRouting(String(loaded.type ?? ""), loadedOut, undrawn, places);
     return { ...step, ...mergeRouting(loaded, base, routing) };
   });
   // Push slack_token / slack_payload from attached addon nodes onto the agent step
@@ -992,7 +1012,9 @@ export function definitionToEditable(
   fallback: Pick<EditableWorkflowDefinition, "id" | "name" | "description" | "isNew">,
 ): EditableWorkflowDefinition {
   const rawSteps = Array.isArray(obj.steps) ? obj.steps as Record<string, unknown>[] : [];
-  const nodes = rawSteps.map(apiStepToConfig);
+  const known = new Set(stepIds(obj));
+  const nodes = rawSteps.map((step): EditableNodeConfig =>
+    ({ ...apiStepToConfig(step), dangling_routes: pickDanglingRoutes(step, known) }));
 
   type UiEdgeLayoutShape = Record<string, { waypoints: Array<{ x: number; y: number }> }>;
   const uiEdgeLayout = (obj.ui as Record<string, unknown> | undefined)?.edges as
@@ -2320,6 +2342,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
         <EndRouteField
           value={config.end_routes}
           conditions={(edges ?? []).filter((e) => e.source === node.id).map((e) => e.data?.condition)}
+          dangling={config.dangling_routes}
           disabled={readonly}
           onChange={(end_routes) => onChange(node.id, { end_routes })}
         />
@@ -3652,6 +3675,9 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
             />
           );
         })()}
+
+        <DanglingRoutesField value={config.dangling_routes} disabled={readonly}
+          onChange={(dangling_routes) => onChange(node.id, { dangling_routes })} />
 
         {!isAddonNodeType(config.type) && (
           <StepWhenField value={config.when} disabled={readonly} onChange={(when) => onChange(node.id, { when })} />

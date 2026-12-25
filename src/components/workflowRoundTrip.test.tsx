@@ -73,6 +73,11 @@ const STEPS: Record<ApiStepType, Fields> = {
   github_trigger: { skip_if_pr_closed: false },
 };
 
+/** What a step of these types needs to be saved at all. */
+const COMPLETE: Record<string, Fields> = {
+  data: { selections: [{ name: "n", from: "state.x", format: "json" }] },
+};
+
 describe("open and save keeps a step as it was", () => {
   const shared = { name: "Step", when: "a and not b", retry: { max_attempts: 3 }, brand_new: { deep: [1, null] } };
 
@@ -193,6 +198,72 @@ describe("an edit still counts", () => {
     expect(edit(step, { when: undefined })).not.toHaveProperty("when");
   });
 
+  describe.each([...Object.entries(STEPS), ["made_up", {}] as [string, Fields]])("on a %s step", (type, fields) => {
+    it.each([
+      ["name", "Old", ""], ["description", "old", ""], ["when", "x", undefined], ["max_loops", 3, undefined],
+      ["success_criteria", "good", undefined], ["fail_criteria", "bad", undefined],
+    ])("%s can be cleared", (key, old, cleared) => {
+      const step = { id: "s", type, ...COMPLETE[type], ...fields, next: "END" };
+      expect(edit({ ...step, [key]: old }, { [key]: cleared })).toEqual(step);
+    });
+  });
+
+  it("turns the Slack addon of a dynamic step off", () => {
+    const step = { id: "s", type: "dynamic", agent_pool: [], next: "END" };
+    expect(edit({ ...step, slack_notifications: true, slack_channel: "C" }, { dynamic: { agent_pool: [] } })).toEqual(step);
+  });
+
+  it.each([["data_source", "limit"], ["langgraph-agent", "health_timeout"]])("of a %s step's %s is saved", (type, key) => {
+    const step = { id: "s", type, [key]: 5, next: "END" };
+    expect(edit(step, { [key]: 7 })).toEqual({ ...step, [key]: 7 });
+    expect(edit(step, { [key]: undefined })).not.toHaveProperty(key);
+  });
+
+  describe("to the routes of a step with one to a step that does not exist", () => {
+    const load = (step: Fields) => apiWorkflowToEditable({
+      id: "w", name: "W",
+      steps: [{ id: "s", type: "switch", ...step }, ...["x", "y", "z"].map((id) => ({ id, type: "llm", next: "END" }))],
+    });
+    const save = (wf: EditableWorkflowDefinition) => editableToApiPayload(wf).steps[0];
+    const [toX, toGhost, toY] = [{ when: "a", next: "x" }, { when: "b", next: "ghost", note: "n", wait_seconds: "{d}" }, { next: "y" }];
+    const without = (wf: EditableWorkflowDefinition, id: string) =>
+      ({ ...wf, nodes: wf.nodes.filter((n) => n.id !== id), edges: wf.edges.filter((e) => e.target !== id) });
+
+    it("keeps it in its place", () => {
+      const wf = load({ routes: [toX, toGhost, toY] });
+      const edges = wf.edges.map((e) => (e.target === "x" ? { ...e, data: { condition: "c" } } : e));
+      expect(save({ ...wf, edges }).routes).toEqual([{ when: "c", next: "x" }, toGhost, toY]);
+      expect(save({ ...wf, edges: [...wf.edges, { id: "new", source: "s", target: "z" }] }).routes)
+        .toEqual([toX, toGhost, toY, { next: "z" }]);
+    });
+
+    it("keeps the order when a step before it is deleted", () => {
+      expect(save(without(load({ routes: [toX, toGhost, toY] }), "x")).routes).toEqual([toGhost, toY]);
+      const stop = { when: "b", next: "END" };
+      expect(save(without(load({ routes: [toX, stop, toY] }), "x")).routes).toEqual([stop, toY]);
+    });
+
+    it("keeps it when it is the only one left", () => {
+      expect(save(without(load({ routes: [toX, toGhost] }), "x")).routes).toEqual([toGhost]);
+    });
+
+    it("keeps a default behind routes drawn later", () => {
+      const wf = load({ routes: [toX, { next: "ghost" }] });
+      const edges = [...wf.edges, { id: "new", source: "s", target: "z", data: { condition: "c" } }];
+      expect(save({ ...wf, edges }).routes).toEqual([toX, { when: "c", next: "z" }, { next: "ghost" }]);
+    });
+
+    it("keeps a target of a parallel step", () => {
+      const wf = load({ type: "parallel", targets: ["x", "ghost", "END", "y"] });
+      expect(save(without(wf, "x")).targets).toEqual(["ghost", "END", "y"]);
+    });
+
+    it("removes it when the user does", () => {
+      const wf = load({ routes: [toX, toGhost, toY] });
+      expect(save({ ...wf, nodes: wf.nodes.map((n) => ({ ...n, dangling_routes: undefined })) }).routes).toEqual([toX, toY]);
+    });
+  });
+
   it("removes a loaded field the step's old settings did not use", () => {
     const step = { id: "s", type: "slack", action: "history", channel: "C", text: "old", next: "END" };
     expect(edit(step, { action: "post" }).text).toBe("old");
@@ -239,6 +310,16 @@ describe("an edit still counts", () => {
     expect(editableToApiPayload(without).steps[0]).not.toHaveProperty("slack_channel");
   });
 
+  it("clearing a Slack addon's content key takes it off the step", () => {
+    const wf = apiWorkflowToEditable({
+      id: "w", name: "W",
+      steps: [{ id: "a", type: "langgraph-agent", slack_input_key: "plan", next: "END" }],
+      ui: { addons: [{ id: "slack-1", type: "slack", attachedTo: "a", slack_input_key: "plan" }] },
+    });
+    const nodes = wf.nodes.map((n) => (n.id === "slack-1" ? { ...n, slack_input_key: undefined } : n));
+    expect(editableToApiPayload({ ...wf, nodes }).steps[0]).not.toHaveProperty("slack_input_key");
+  });
+
   it("what is deleted in YAML mode is gone", () => {
     const wf = apiWorkflowToEditable({ id: "w", name: "W", steps: [], on_finish: [EXPLAIN] });
     const parsed = yamlToWorkflow(workflowToYaml(wf).replace(/on_finish:[\s\S]*/, ""), wf);
@@ -274,6 +355,22 @@ describe("in the editor", () => {
     fireEvent.change(field, { target: { value: "" } });
     save();
     expect(saved().steps[0]).not.toHaveProperty("when");
+  });
+
+  it("shows a route to a step that does not exist until it is removed", async () => {
+    const routes = [{ when: "a", next: "x" }, { when: "b", next: "ghost" }, { next: "x" }];
+    render(<WorkflowEditor onSave={onSave} workflow={apiWorkflowToEditable({
+      id: "w", name: "W", steps: [{ id: "s", type: "switch", name: "Pick", routes }, { id: "x", type: "llm", next: "END" }],
+    })} />);
+    fireEvent.click(await screen.findByText("Pick"));
+    expect(await screen.findByText("→ ghost when b")).toBeInTheDocument();
+    fireEvent.change(screen.getByDisplayValue("a"), { target: { value: "c" } });
+    save();
+    expect(saved().steps[0].routes).toEqual([{ when: "c", next: "x" }, routes[1], routes[2]]);
+    fireEvent.click(screen.getByRole("button", { name: "Remove route to ghost" }));
+    expect(screen.queryByText("→ ghost when b")).not.toBeInTheDocument();
+    save();
+    expect(saved().steps[0].routes).toEqual([{ when: "c", next: "x" }, routes[2]]);
   });
 
   it("keeps everything on the way through YAML mode and back", async () => {
