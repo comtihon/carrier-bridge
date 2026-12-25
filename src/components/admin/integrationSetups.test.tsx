@@ -19,7 +19,7 @@ vi.mock("@/lib/api", async () => {
 });
 
 import * as api from "@/lib/api";
-import { needsOf, withIncluded } from "@/lib/integrationSetups";
+import { needsOf, placesOf, withIncluded } from "@/lib/integrationSetups";
 import type { IntegrationSetup, IntegrationSetupsView, SetupNeed } from "@/lib/types";
 import { IntegrationSetups } from "./IntegrationSetups";
 
@@ -109,6 +109,39 @@ describe("wizard", () => {
     expect(agents).toHaveTextContent("researcher: nobody");
   });
 
+  it("shows where each agent works, and where one is missing", async () => {
+    const at = (step: string) => ({ workflow: "fix-pull-requests", step });
+    const casting = { shipped: false, passed_over: [], optional: false, conditional: false };
+    vi.mocked(api.getIntegrationSetups).mockResolvedValue({
+      ...VIEW,
+      setups: [setup("autofix", {
+        workflows: [{ default_key: "fix-pull-requests", workflow_id: null, state: "missing", enabled: false, name: "Fix pull requests" }],
+        agents: [
+          { ...casting, roles: ["reviewer", "validator"], agent_id: "strict", steps: [at("validate"), at("check")] },
+          { ...casting, roles: ["reviewer", "validator"], agent_id: null, steps: [at("validate_workflows")] },
+          { ...casting, roles: ["researcher"], agent_id: null, optional: true, conditional: true, steps: [at("validate")] },
+        ],
+      })],
+    });
+    show();
+    fireEvent.click(await box("Setup autofix"));
+    const [first, second, third] = within(screen.getByRole("list", { name: "Agents of Setup autofix" })).getAllByRole("listitem");
+    expect(first).toHaveTextContent(/strict \(yours\).*Fix pull requests: validate, check/);
+    expect(second).toHaveTextContent(/nobody fits, .*role reviewer or validator\..*Fix pull requests: validate_workflows/);
+    expect(third).toHaveTextContent("nobody, the workflow goes on without · asked only where the workflow allows it");
+  });
+
+  it("tells for each repository whether tickets are looked up", async () => {
+    await check([
+      need({ key: "researcher", target: "acme/api", title: "Tickets", required: false, detail: "Everybody may read this repository." }),
+      need({ key: "researcher", target: "acme/web", title: "Tickets", required: false, detail: "Allowed all the same." }),
+    ]);
+    const [api_, web] = within(screen.getByRole("list", { name: "Prerequisites" })).getAllByRole("listitem");
+    expect(api_).toHaveTextContent(/acme\/api.*Good to know.*Everybody may read/);
+    expect(web).toHaveTextContent(/acme\/web.*Good to know.*Allowed all the same/);
+    expect(screen.getByRole("button", { name: "Set up" })).toBeEnabled();
+  });
+
   it("selects what a setup brings along", async () => {
     show();
     fireEvent.click(await box("Setup autobump"));
@@ -165,6 +198,12 @@ describe("wizard", () => {
 });
 
 describe("helpers", () => {
+  it("name a workflow by its key when it has no name", () => {
+    const casting = { roles: ["coder"], agent_id: "a", shipped: true, passed_over: [] };
+    expect(placesOf({ ...casting, steps: [{ workflow: "fix", step: "work" }] }, [])).toBe("fix: work");
+    expect(placesOf(casting, [])).toBe("");
+  });
+
   it("list what is included and every prerequisite once", () => {
     expect(withIncluded(VIEW.setups, ["autobump"])).toEqual(["autofix", "autobump"]);
     const setups = checkedWith([need(), need({ target: "acme/api" })]).setups;

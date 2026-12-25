@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle2, CircleAlert, Wrench } from "lucide-react";
+import { CheckCircle2, CircleAlert, Info, Wrench } from "lucide-react";
 import type { SetupNeed, SetupNeedStatus } from "@/lib/types";
 
 const STATUS: Record<SetupNeedStatus, { label: string; cls: string; Icon: typeof Wrench }> = {
@@ -8,6 +8,9 @@ const STATUS: Record<SetupNeedStatus, { label: string; cls: string; Icon: typeof
   carrier: { label: "carrier can do it", cls: "text-sky-300", Icon: Wrench },
   user: { label: "For you to do", cls: "text-amber-300", Icon: CircleAlert },
 };
+
+/** Nothing to do, but its detail says for each repository what will happen there. */
+const TO_KNOW = { label: "Good to know", cls: "text-slate-300", Icon: Info };
 
 /** Links come from other services; anything but https is not opened. */
 function safeLink(url: string | null): string | null {
@@ -20,7 +23,7 @@ export function SetupNeeds({ needs }: { needs: SetupNeed[] }) {
   return (
     <ul aria-label="Prerequisites" className="divide-y divide-slate-800 border border-slate-800 rounded-lg">
       {needs.map((need) => {
-        const { label, cls, Icon } = STATUS[need.status];
+        const { label, cls, Icon } = need.key === "researcher" && need.status === "done" ? TO_KNOW : STATUS[need.status];
         const link = safeLink(need.link);
         return (
           <li key={`${need.key} ${need.target ?? ""}`} data-status={need.status} className="px-3 py-2 space-y-1">

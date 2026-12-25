@@ -1637,6 +1637,12 @@ export interface SetupCasting {
   shipped: boolean;
   /** Fitting agents that are not used because others may change them. */
   passed_over: string[];
+  /** The workflow does without when nobody fits; else it stops there, or asks a person. */
+  optional?: boolean;
+  /** Asked only when the workflow allows it for the case at hand, such as a private repository. */
+  conditional?: boolean;
+  /** The steps this is about; `workflow` is a `default_key`. */
+  steps?: { workflow: string; step: string }[];
 }
 
 export interface IntegrationSetup {

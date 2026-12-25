@@ -1,9 +1,9 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Loader2 } from "lucide-react";
+import { CircleAlert, Loader2 } from "lucide-react";
 import { applyIntegrationSetups, checkIntegrationSetups } from "@/lib/api";
-import { isBlocking, needsOf, withIncluded } from "@/lib/integrationSetups";
+import { isBlocking, isUnstaffed, needsOf, placesOf, withIncluded } from "@/lib/integrationSetups";
 import type { AppliedSetups, IntegrationSetup, IntegrationSetupsView, SetupCasting } from "@/lib/types";
 import { dsFieldMonoCls } from "../fieldStyles";
 import { ErrorLine, Field } from "./IntegrationSettingsParts";
@@ -17,17 +17,24 @@ function toggled(list: string[], item: string): string[] {
   return list.includes(item) ? list.filter((i) => i !== item) : [...list, item];
 }
 
-function Casting({ casting }: { casting: SetupCasting }) {
-  const role = casting.roles[0];
+function Casting({ casting, workflows }: { casting: SetupCasting; workflows: IntegrationSetup["workflows"] }) {
+  const places = placesOf(casting, workflows);
   return (
     <li>
-      <span className="text-slate-300">{role}</span>:{" "}
-      {casting.agent_id
-        ? <><span className="font-mono">{casting.agent_id}</span> ({casting.shipped ? "shipped" : "yours"})</>
-        : "nobody, the workflow goes on without"}
+      <span className="text-slate-300">{casting.roles[0]}</span>:{" "}
+      {casting.agent_id && <><span className="font-mono">{casting.agent_id}</span> ({casting.shipped ? "shipped" : "yours"})</>}
+      {isUnstaffed(casting) && (
+        <span className="text-amber-300">
+          <CircleAlert aria-hidden className="inline w-3 h-3 mr-0.5" />
+          nobody fits, so the workflow stops here or asks a person. Give an agent the role {casting.roles.join(" or ")}.
+        </span>
+      )}
+      {!casting.agent_id && !isUnstaffed(casting) && "nobody, the workflow goes on without"}
+      {casting.conditional && <span> · asked only where the workflow allows it</span>}
       {casting.passed_over.length > 0 && (
         <span className="text-amber-300"> Not used, because others may change it: {casting.passed_over.join(", ")}</span>
       )}
+      {places && <span className="block pl-3 text-[10px]">{places}</span>}
     </li>
   );
 }
@@ -49,7 +56,8 @@ function SetupChoice({ setup, checked, comesWith, onToggle }: {
       <p className="text-[11px] text-slate-400">{setup.description}</p>
       {checked && (
         <ul aria-label={`Agents of ${setup.name}`} className="text-[11px] text-slate-500 space-y-0.5">
-          {setup.agents.map((casting) => <Casting key={casting.roles.join(" ")} casting={casting} />)}
+          {/* The same role may be there twice: another step may get another agent. */}
+          {setup.agents.map((casting, i) => <Casting key={i} casting={casting} workflows={setup.workflows} />)}
         </ul>
       )}
     </div>
