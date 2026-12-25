@@ -1,6 +1,7 @@
 import type { RuntimeSelection } from "./agentUsage";
 import type { AgentAddonEntry } from "./api";
 import type { EndRoute } from "./endRoutes";
+import type { LoadedWorkflow } from "./loadedDefinition";
 // ─── Trace types ─────────────────────────────────────────────────────────────
 
 export interface TraceLlmCall {
@@ -1043,6 +1044,10 @@ export interface EditableNodeConfig {
    * description and the routing, kept so a save does not drop them.
    */
   passthrough?: Record<string, unknown>;
+  /** The step as it was loaded; a save changes only what was edited (see `loadedDefinition`). */
+  loaded?: Record<string, unknown>;
+  /** Condition for running the step at all; routes have their own. */
+  when?: string;
   /** Routes to `END`, which the canvas draws no edge for (see `endRoutes`). */
   end_routes?: EndRoute[];
   success_criteria?: string;
@@ -1279,6 +1284,8 @@ export interface EditableWorkflowDefinition {
   }>;
   /** True when this workflow hasn't been POSTed to the API yet. */
   isNew?: boolean;
+  /** What it was loaded from; a save keeps what the editor does not show. */
+  loaded?: LoadedWorkflow;
   layout?: Record<string, { x: number; y: number }>;
   addons?: Array<{ id: string; type: "slack" | "pvc" | "mcp" | "tools" | "s3" | "datasource"; attachedTo?: string; position?: { x: number; y: number }; servers?: Record<string, boolean>; tools?: Record<string, boolean>; s3_bucket?: string; s3_path?: string; datasource_id?: string; allowed_operations?: string[] }>;
 }
@@ -1291,6 +1298,8 @@ export interface ApiWorkflowDefinition extends Ownership, Sharing, IntegrationWo
   readonly?: boolean;
   enabled?: boolean;
   steps: Array<Record<string, unknown>>;
+  /** Steps run once when a run ends; not on the canvas. */
+  on_finish?: Array<Record<string, unknown>>;
   ui?: Record<string, unknown>;
   use_meta_llm?: boolean;
   use_storage?: boolean;

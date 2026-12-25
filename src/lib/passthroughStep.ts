@@ -12,8 +12,8 @@ const EDITED_STEP_TYPES = new Set<string>([
   "gbrain_maintenance", "gbrain_call", "gbrain_events", "gbrain_next_item",
 ]);
 
-/** Fields the editor always owns: identity, and routing (drawn as edges). */
-const OWNED_KEYS = new Set(["id", "type", "name", "description", "next", "routes", "targets"]);
+/** Fields the editor always owns: identity, the condition, and routing (drawn as edges). */
+const OWNED_KEYS = new Set(["id", "type", "name", "description", "when", "next", "routes", "targets"]);
 
 export function isPassthroughStepType(type: string): boolean {
   return !EDITED_STEP_TYPES.has(type);

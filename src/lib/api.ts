@@ -309,10 +309,12 @@ export async function createWorkflowDefinition(payload: {
   name: string;
   description: string;
   steps: Array<Record<string, unknown>>;
+  on_finish?: Array<Record<string, unknown>>;
   ui?: Record<string, unknown>;
   use_meta_llm?: boolean;
   use_storage?: boolean;
   brain_access?: BrainAccess;
+  enabled?: boolean;
   visibility?: Visibility;
 }): Promise<ApiWorkflowDefinition> {
   return request<ApiWorkflowDefinition>("/workflows", {
@@ -327,6 +329,8 @@ export async function updateWorkflowDefinition(
     name: string;
     description: string;
     steps: Array<Record<string, unknown>>;
+    /** Omitted keeps the stored steps, [] removes them. */
+    on_finish?: Array<Record<string, unknown>>;
     ui?: Record<string, unknown>;
     use_meta_llm?: boolean;
     use_storage?: boolean;
