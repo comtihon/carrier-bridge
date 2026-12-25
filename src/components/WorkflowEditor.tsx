@@ -33,6 +33,7 @@ import {
 } from "js-yaml";
 import { clsx } from "clsx";
 import { deriveEdges, END_MARKER } from "@/lib/graphEdges";
+import { isPlainRecord, mergeEdits, mergeRouting, otherFields, otherWorkflowFields, sameValue, withoutRouting } from "@/lib/loadedDefinition";
 import type {
   ApiStepType,
   BrainAccess,
@@ -48,10 +49,11 @@ import { DatasourceParamsEditor } from "@/components/DatasourceParamsEditor";
 import { agentDisplayName, autoUpdateOf, proxyUpdateText } from "@/lib/runners";
 import { RuntimeSelect } from "./RuntimeSelect";
 import { AddonsEditor } from "./AddonsEditor";
+import { StepWhenField } from "./StepWhenField";
 import { AgentStepMcpAccess } from "./McpAccessEditor";
 import { applyServerToggles } from "@/lib/mcpAccess";
 import { roleAgents, type RuntimeSelection } from "@/lib/agentUsage";
-import { fetchWorkflows, listRunners, updateRunner, listRuntimePools, type RuntimePool, type AgentRuntime, type Runner, listAgents, getAgent, createAgent, updateAgent, updateAgentAddons, deleteAgent, listMcpIntegrations, listAgentTools, type AgentToolInfo, type AgentDefinition, type McpIntegration, listDatasources, createDatasource, updateDatasource, deleteDatasource, probeDatasource, tryDatasourceOperation, fetchDatasourceSchema, uploadDatasourceSchema, listConfigKeys, listServiceIdentities, getGoogleSheetsTemplate, DATASOURCE_SECRET_REDACTED, type GoogleSheetsTemplate, type DataSourceDefinition, type DataSourceKind, type DataSourceAuth, type DataSourceAuthWrite, type ServiceIdentitiesResponse, type DataSourceOperation, type DataSourceParamSpec, type DiscoveredSchema, type SchemaImportResult, type TryOperationDestructivePlan, listEvents, createEvent, updateEvent, deleteEvent, EventNameConflictError, type EventDefinition } from "@/lib/api";
+import { fetchWorkflows, listRunners, updateRunner, listRuntimePools, type RuntimePool, type AgentRuntime, type Runner, listAgents, getAgent, createAgent, updateAgent, updateAgentAddons, deleteAgent, listMcpIntegrations, listAgentTools, type AgentToolInfo, type AgentDefinition, type McpIntegration, listDatasources, createDatasource, updateDatasource, deleteDatasource, probeDatasource, tryDatasourceOperation, fetchDatasourceSchema, uploadDatasourceSchema, listConfigKeys, listServiceIdentities, getGoogleSheetsTemplate, DATASOURCE_SECRET_REDACTED, type GoogleSheetsTemplate, type DataSourceDefinition, type DataSourceKind, type DataSourceAuth, type DataSourceAuthWrite, type ServiceIdentitiesResponse, type DataSourceOperation, type DataSourceParamSpec, type DiscoveredSchema, type createWorkflowDefinition, type SchemaImportResult, type TryOperationDestructivePlan, listEvents, createEvent, updateEvent, deleteEvent, EventNameConflictError, type EventDefinition } from "@/lib/api";
 import { BACKEND_URL } from "@/lib/config";
 import { PythonStepFields } from "./PythonStepFields";
 import { AgentSessionFields } from "./AgentSessionFields";
@@ -94,7 +96,8 @@ import { DynamicStepFields } from "./dynamic/DynamicStepFields";
 import { GithubStepFields, PassthroughStepFields } from "./GithubStepFields";
 import { GithubTriggerFields } from "./GithubTriggerFields";
 import { EndRouteField } from "./EndRouteField";
-import { pickEndRoutes, withEndRoutes } from "@/lib/endRoutes";
+import { DanglingRoutesField } from "./DanglingRoutesField";
+import { type ApiRoute, edgePlaces, pickDanglingRoutes, pickEndRoutes, withEndRoutes } from "@/lib/endRoutes";
 import { isPassthroughStepType, pickPassthrough } from "@/lib/passthroughStep";
 import { DynamicWorkflowEditor } from "./dynamic/DynamicWorkflowEditor";
 import { configToRFNode, snakePosition, rfNodeToConfig, isAddonNodeType, stepDisplayLabel } from "./workflow-canvas/utils/nodeUtils";
@@ -227,7 +230,38 @@ const OPERATOR_ITEMS: Array<{ type: ApiStepType; label: string }> = [
 
 // ─── Serialization: EditableNodeConfig → API step dict ────────────────────────
 
+/**
+ * The step to save, without its routing (see `editableToApiPayload`). Of a
+ * loaded step only what the user changed is written anew; all other fields,
+ * known here or not, stay as they were loaded.
+ */
 export function configToApiStep(config: EditableNodeConfig): Record<string, unknown> {
+  const edited = serializeStep(config);
+  if (!config.loaded) return edited;
+  const loaded = withoutRouting(config.loaded);
+  const before = apiStepToConfig(loaded);
+  // Some fields are read but not always written (a Slack `text` while the
+  // action is `history`): those are cleared when the config they fill changed.
+  const { id, type } = loaded;
+  const blank = apiStepToConfig({ id, type });
+  const wasCleared = (key: string) => {
+    const filled = apiStepToConfig({ id, type, [key]: loaded[key] });
+    return (Object.keys(filled) as Array<keyof EditableNodeConfig>).some((field) =>
+      field !== "loaded" && !sameValue(filled[field], blank[field]) && !sameValue(before[field], config[field]));
+  };
+  const step = mergeEdits(loaded, serializeStep(before, false), edited, wasCleared);
+  if (type === "langgraph-agent" || type === "claude-agent") {
+    // A blank session option would override the agent's default with nothing.
+    for (const key of ["model", "reasoning_effort", "acp_config_options"]) {
+      const value = step[key];
+      if (typeof value === "string" ? !value.trim() : isPlainRecord(value) && !Object.keys(value).length) delete step[key];
+    }
+  }
+  return step;
+}
+
+/** The fields this editor knows. `strict` refuses a step that cannot be saved as it stands. */
+function serializeStep(config: EditableNodeConfig, strict = true): Record<string, unknown> {
   const step: Record<string, unknown> = { id: config.id, type: config.type };
   if (config.name)        step.name        = config.name;
   if (config.description) step.description = config.description;
@@ -382,17 +416,19 @@ export function configToApiStep(config: EditableNodeConfig): Record<string, unkn
       if (config.brain_write_prefixes !== undefined) step.brain_write_prefixes = config.brain_write_prefixes;
       if (config.user_template)    step.user_template    = config.user_template;
       if (config.ignore_errors)    step.ignore_errors    = true;
+      if (config.health_timeout)   step.health_timeout   = config.health_timeout;
       break;
     case "data_source":
       if (config.source)     step.source     = config.source;
       if (config.operation)  step.operation  = config.operation;
       if (config.params && Object.keys(config.params).length) step.params = config.params;
+      if (config.limit)      step.limit      = config.limit;
       if (config.output_key) step.output_key = config.output_key;
       break;
     case "combined_datasource": {
       // Parts are saved exactly as edited — unknown keys included — so the
       // backend's part schema can grow without the editor dropping fields.
-      const problem = combinedPartsProblem(config.parts, config.output_part);
+      const problem = strict && combinedPartsProblem(config.parts, config.output_part);
       if (problem) throw new Error(`Step "${config.id}": ${problem}`);
       step.parts = config.parts ?? [];
       if (config.output_part) step.output = config.output_part;
@@ -406,12 +442,12 @@ export function configToApiStep(config: EditableNodeConfig): Record<string, unkn
       // `name` becomes a filename, so a blank or duplicated one is a real
       // config error and refusing the save is the honest response. An empty
       // list is not an error: a node just dropped on the canvas has none.
-      const problem = dataStepProblem(config);
+      const problem = strict && dataStepProblem(config);
       if (problem) throw new Error(`Step "${config.id}": ${problem}`);
       if (selections.length) {
         step.selections = selections.map((sel) => ({
-          name: sel.name.trim(),
-          from: sel.from.trim(),
+          name: sel.name?.trim(),
+          from: sel.from?.trim(),
           format: sel.format,
         }));
       }
@@ -469,7 +505,7 @@ export function configToApiStep(config: EditableNodeConfig): Record<string, unkn
     case "gbrain_events":
     case "gbrain_next_item":
       try {
-        Object.assign(step, gbrainConfigToApi(config.type, config.gbrain));
+        Object.assign(step, gbrainConfigToApi(config.type, config.gbrain, strict));
       } catch (err) {
         throw new Error(`Step "${config.id}": ${err instanceof Error ? err.message : String(err)}`);
       }
@@ -481,18 +517,16 @@ export function configToApiStep(config: EditableNodeConfig): Record<string, unkn
       if (config.passthrough) Object.assign(step, config.passthrough);
       break;
   }
+  if (config.when) step.when = config.when;
   if (config.max_loops !== undefined) step.max_loops = config.max_loops;
   if (config.success_criteria) step.success_criteria = config.success_criteria;
   if (config.fail_criteria) step.fail_criteria = config.fail_criteria;
-  if (config.slack_notifications) step.slack_notifications = true;
+  // A dynamic step has it in its own config, where it is edited.
+  if (config.slack_notifications && config.type !== "dynamic") step.slack_notifications = true;
   return step;
 }
 
 /** A string list from the API: an array, or a comma-separated string (hand-written YAML). */
-function isPlainRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-
 function listOf(v: unknown): string[] | undefined {
   const items = Array.isArray(v) ? v.map(String) : typeof v === "string" ? v.split(",") : [];
   const out = items.map((s) => s.trim()).filter(Boolean);
@@ -505,7 +539,9 @@ export function apiStepToConfig(step: Record<string, unknown>): EditableNodeConf
     id:                   String(step.id ?? ""),
     type:                 (step.type as ApiStepType) ?? "llm",
     name:                 String(step.name ?? step.id ?? ""),
+    loaded:               step,
     description:          step.description as string | undefined,
+    when:                 typeof step.when === "string" ? step.when : undefined,
     success_criteria:     step.success_criteria as string | undefined,
     fail_criteria:        step.fail_criteria as string | undefined,
     llm_provider:         step.llm_provider as string | undefined,
@@ -568,6 +604,7 @@ export function apiStepToConfig(step: Record<string, unknown>): EditableNodeConf
     mcp_access:           isPlainRecord(step.mcp_access) ? step.mcp_access as EditableNodeConfig["mcp_access"] : undefined,
     image:                step.image as string | undefined,
     helm_chart:           step.helm_chart as string | undefined,
+    health_timeout:       step.health_timeout as number | undefined,
     compression_level:    (step.compression_level as "none" | "lite" | "full" | "ultra" | undefined) ?? "none",
     reasoning_effort:     step.reasoning_effort as string | undefined,
     acp_config_options:   step.acp_config_options as Record<string, string> | undefined,
@@ -693,44 +730,84 @@ function sortNodesByEdges(
   return sorted;
 }
 
+/** Where a step goes, as its outgoing edges say. */
+function drawnRouting(
+  type: string,
+  out: EditableWorkflowDefinition["edges"],
+  { end_routes: endRoutes, dangling_routes: dangling }: Pick<EditableNodeConfig, "end_routes" | "dangling_routes">,
+  places: ReadonlyMap<string, number>,
+): Record<string, unknown> {
+  const placed = (drawn: ApiRoute[], ends?: EditableNodeConfig["end_routes"]) =>
+    withEndRoutes(drawn, ends, dangling, out.map((e) => places.get(e.id)));
+  if (type === "parallel") {
+    const targets = placed(out.map((e) => ({ next: e.target }))).map((r) => r.next);
+    return targets.length > 0 ? { targets } : {};
+  }
+  // Nothing drawn leaving this node, so say so. Omitting `next` does not
+  // mean "ends here" — the engine falls through to the next step in the
+  // saved array, which is how a convergence node once acquired an edge into
+  // a branch nobody connected it to and looped the tail of the graph. On a
+  // canvas an unconnected output is a terminus; this is what writes that down.
+  if (out.length === 0 && !dangling?.length) return { next: END_MARKER };
+  // Force `routes:` form (instead of `next:`) whenever any outgoing edge
+  // carries a condition or a wait — `next:` has no place to put them, and a
+  // dropped condition would let the run pass where it must not.
+  const needsRoutes = !!endRoutes?.length || !!dangling?.length || out.some((e) =>
+    !!e.data?.condition || (typeof e.data?.wait_seconds === "number" && e.data.wait_seconds > 0));
+  if (out.length === 1 && !needsRoutes) return { next: out[0].target };
+  return {
+    routes: placed(out.map((e) => {
+      const r: ApiRoute = { next: e.target };
+      const cond = e.data?.condition;
+      if (cond) r.when = cond;
+      const wait = e.data?.wait_seconds;
+      if (typeof wait === "number" && wait > 0) r.wait_seconds = wait;
+      return r;
+    }), endRoutes),
+  };
+}
+
+/** The fields a loaded addon entry has written onto the step it is attached to. */
+function addonStepKeys(addon: Record<string, unknown>): string[] {
+  if (addon.type === "pvc") return ["pvc_name", "pvc_mount_point", "pvc_ttl"];
+  if (addon.type === "slack") return ["slack_token", "slack_channel", "slack_payload", "slack_input_key"].filter((key) => addon[key]);
+  return [];
+}
+
+/** The ids of a raw definition's steps. */
+function stepIds(definition: Record<string, unknown>): string[] {
+  return Array.isArray(definition.steps) ? definition.steps.map((s: Record<string, unknown>) => String(s.id ?? "")) : [];
+}
+
+type WorkflowPayload = Parameters<typeof createWorkflowDefinition>[0];
+
 /** Convert a full editable workflow → payload for POST / PUT. */
-export function editableToApiPayload(wf: EditableWorkflowDefinition) {
+export function editableToApiPayload(wf: EditableWorkflowDefinition): WorkflowPayload {
   // Exclude addon-only nodes (e.g. slack-addon, pvc-addon) from the step list
   const stepNodes = wf.nodes.filter((n) => {
     const t = (n as unknown as Record<string, unknown>).type;
     return t !== "slack-addon" && t !== "pvc-addon" && t !== "mcp-addon" && t !== "tools-addon" && t !== "s3-addon" && t !== "datasource-addon";
   });
+  const loadedUi = isPlainRecord(wf.loaded?.definition.ui) ? wf.loaded.definition.ui : {};
+  const loadedAddons = Array.isArray(loadedUi.addons) ? loadedUi.addons.filter(isPlainRecord) : [];
+  const loadedIds = new Set(wf.loaded ? stepIds(wf.loaded.definition) : []);
   const sorted = sortNodesByEdges(stepNodes, wf.edges);
   const builtSteps: Array<Record<string, unknown>> = sorted.map((node) => {
     const step = configToApiStep(node);
-    const out = wf.edges.filter((e) => e.source === node.id);
-    // Force `routes:` form (instead of `next:`) whenever any outgoing edge
-    // carries a condition or a wait — `next:` has no place to put them, and a
-    // dropped condition would let the run pass where it must not.
-    const needsRoutes = !!node.end_routes?.length || out.some((e) =>
-      !!e.data?.condition || (typeof e.data?.wait_seconds === "number" && e.data.wait_seconds > 0));
-    if (node.type === "parallel") {
-      if (out.length > 0) step.targets = out.map((e) => e.target);
-    } else if (out.length === 0) {
-      // Nothing drawn leaving this node, so say so. Omitting `next` does not
-      // mean "ends here" — the engine falls through to the next step in the
-      // saved array, which is how a convergence node once acquired an edge into
-      // a branch nobody connected it to and looped the tail of the graph. On a
-      // canvas an unconnected output is a terminus; this is what writes that down.
-      step.next = END_MARKER;
-    } else if (out.length === 1 && !needsRoutes) {
-      step.next = out[0].target;
-    } else if (out.length >= 1) {
-      step.routes = withEndRoutes(out.map((e) => {
-        const r: Record<string, string | number> = { next: e.target };
-        const cond = e.data?.condition;
-        if (cond) r.when = cond;
-        const wait = e.data?.wait_seconds;
-        if (typeof wait === "number" && wait > 0) r.wait_seconds = wait;
-        return r;
-      }), node.end_routes);
+    // An addon node owns its fields on the step: detached or cleared, they go.
+    for (const addon of loadedAddons) {
+      if (addon.attachedTo !== node.loaded?.id) continue;
+      for (const key of addonStepKeys(addon)) delete step[key];
     }
-    return step;
+    const out = wf.edges.filter((e) => e.source === node.id);
+    const loaded = node.loaded;
+    if (!loaded || !wf.loaded) return { ...step, ...drawnRouting(node.type, out, node, new Map()) };
+    const loadedOut = wf.loaded.edges.filter((e) => e.source === loaded.id);
+    const undrawn = { end_routes: pickEndRoutes(loaded), dangling_routes: pickDanglingRoutes(loaded, loadedIds) };
+    const places = edgePlaces(loaded, loadedOut, [...(undrawn.end_routes ?? []), ...(undrawn.dangling_routes ?? [])]);
+    const routing = drawnRouting(node.type, out, node, places);
+    const base = drawnRouting(String(loaded.type ?? ""), loadedOut, undrawn, places);
+    return { ...step, ...mergeRouting(loaded, base, routing) };
   });
   // Push slack_token / slack_payload from attached addon nodes onto the agent step
   for (const n of wf.nodes) {
@@ -753,16 +830,19 @@ export function editableToApiPayload(wf: EditableWorkflowDefinition) {
     target.pvc_mount_point = (raw.pvc_mount_point as string) || "";
     target.pvc_ttl = (raw.pvc_ttl as string) || "1h";
   }
-  return {
+  const payload: WorkflowPayload = {
     id:          wf.id,
     name:        wf.name,
     description: wf.description ?? "",
     steps: builtSteps,
     ...(() => {
       const uiEdges: Record<string, { waypoints: Array<{ x: number; y: number }> }> = {};
+      const loadedEdges = isPlainRecord(loadedUi.edges) ? loadedUi.edges : {};
       for (const e of wf.edges) {
+        const key = `${e.source}:${e.target}`;
+        const others = isPlainRecord(loadedEdges[key]) ? otherFields(loadedEdges[key], ["waypoints"]) : {};
         const wp = (e.data as { waypoints?: Array<{ x: number; y: number }> } | undefined)?.waypoints;
-        if (wp && wp.length > 0) uiEdges[`${e.source}:${e.target}`] = { waypoints: wp };
+        if (wp && wp.length > 0) uiEdges[key] = { ...others, waypoints: wp };
       }
       const slackAddonNodes = wf.nodes.filter((n) => (n as unknown as Record<string, unknown>).type === "slack-addon");
       const pvcAddonNodes = wf.nodes.filter((n) => (n as unknown as Record<string, unknown>).type === "pvc-addon");
@@ -835,16 +915,23 @@ export function editableToApiPayload(wf: EditableWorkflowDefinition) {
             allowed_operations: (raw.allowed_operations as string[] | undefined) ?? undefined,
           };
         }),
-      ];
+      ].map((entry) => {
+        const node = wf.nodes.find((n) => n.id === entry.id);
+        return { ...otherFields(node?.loaded, Object.keys(entry)), ...entry };
+      });
+      // Addons of a kind this editor has no node for, and what else `ui` holds.
+      const otherAddons = loadedAddons.filter((a) => !isAddonNodeType(`${String(a.type)}-addon`));
+      const otherUi = otherFields(loadedUi, ["nodes", "edges", "addons"]);
       const hasNodes = wf.layout && Object.keys(wf.layout).length > 0;
       const hasEdges = Object.keys(uiEdges).length > 0;
-      const hasAddons = uiAddons.length > 0;
-      if (!hasNodes && !hasEdges && !hasAddons) return {};
+      const hasAddons = uiAddons.length + otherAddons.length > 0;
+      if (!hasNodes && !hasEdges && !hasAddons && Object.keys(otherUi).length === 0) return {};
       return {
         ui: {
+          ...otherUi,
           ...(hasNodes ? { nodes: wf.layout } : {}),
           ...(hasEdges ? { edges: uiEdges } : {}),
-          ...(hasAddons ? { addons: uiAddons } : {}),
+          ...(hasAddons ? { addons: [...uiAddons, ...otherAddons] } : {}),
         },
       };
     })(),
@@ -852,6 +939,8 @@ export function editableToApiPayload(wf: EditableWorkflowDefinition) {
     use_storage: wf.use_storage ?? false,
     brain_access: brainAccessOf(wf.brain_access),
   };
+  // `on_finish`, `fail_on_quota` and whatever else the editor does not show.
+  return { ...payload, ...otherWorkflowFields(wf.loaded, [...Object.keys(payload), "ui"]) };
 }
 
 // ─── YAML round-trip helpers ──────────────────────────────────────────────────
@@ -914,8 +1003,18 @@ export function yamlToWorkflow(
   if (!Array.isArray(obj.steps)) {
     throw new Error('Invalid workflow YAML: missing "steps" array');
   }
-  const rawSteps = obj.steps as Record<string, unknown>[];
-  const nodes = rawSteps.map(apiStepToConfig);
+  return definitionToEditable(obj, fallback);
+}
+
+/** A definition as the backend or YAML has it → the editor's shape. */
+export function definitionToEditable(
+  obj: Record<string, unknown>,
+  fallback: Pick<EditableWorkflowDefinition, "id" | "name" | "description" | "isNew">,
+): EditableWorkflowDefinition {
+  const rawSteps = Array.isArray(obj.steps) ? obj.steps as Record<string, unknown>[] : [];
+  const known = new Set(stepIds(obj));
+  const nodes = rawSteps.map((step): EditableNodeConfig =>
+    ({ ...apiStepToConfig(step), dangling_routes: pickDanglingRoutes(step, known) }));
 
   type UiEdgeLayoutShape = Record<string, { waypoints: Array<{ x: number; y: number }> }>;
   const uiEdgeLayout = (obj.ui as Record<string, unknown> | undefined)?.edges as
@@ -929,13 +1028,14 @@ export function yamlToWorkflow(
   );
 
   const uiObj = obj.ui as Record<string, unknown> | undefined;
-  const uiNodes = uiObj?.nodes as Record<string, { x: number; y: number }> | undefined;
+  const layout = { ...(uiObj?.nodes as Record<string, { x: number; y: number }> | undefined) };
 
   // Restore addon nodes from ui.addons
   type AddonEntry = { id: string; type: string; attachedTo?: string | null; position?: { x: number; y: number } | null; slack_token?: string; slack_channel?: string; slack_payload?: string; slack_input_key?: string };
   const uiAddons = uiObj?.addons as AddonEntry[] | undefined;
   if (uiAddons) {
     for (const addon of uiAddons) {
+      if (addon.position) layout[addon.id] = addon.position;
       if (addon.type === "slack") {
         const entry: Record<string, unknown> = {
           id: addon.id,
@@ -943,6 +1043,7 @@ export function yamlToWorkflow(
           name: "Slack",
           position: addon.position ?? { x: 0, y: 0 },
           attachedTo: addon.attachedTo ?? null,
+          loaded: addon,
           slack_notifications: undefined,
         };
         if (addon.slack_token) entry.slack_token = addon.slack_token;
@@ -958,6 +1059,7 @@ export function yamlToWorkflow(
           name: "PVC",
           position: addon.position ?? { x: 0, y: 0 },
           attachedTo: addon.attachedTo ?? null,
+          loaded: addon,
           pvc_name: (parentStep?.pvc_name as string) ?? "",
           pvc_mount_point: (parentStep?.pvc_mount_point as string) ?? "",
           pvc_ttl: (parentStep?.pvc_ttl as string) ?? "1h",
@@ -970,6 +1072,7 @@ export function yamlToWorkflow(
           name: "MCP",
           position: addon.position ?? { x: 0, y: 0 },
           attachedTo: addon.attachedTo ?? null,
+          loaded: addon,
           servers: (addon as unknown as Record<string, unknown>).servers ?? {},
         };
         (nodes as unknown as Array<Record<string, unknown>>).push(entry);
@@ -980,6 +1083,7 @@ export function yamlToWorkflow(
           name: "Tools",
           position: addon.position ?? { x: 0, y: 0 },
           attachedTo: addon.attachedTo ?? null,
+          loaded: addon,
           tools: (addon as unknown as Record<string, unknown>).tools ?? {},
         };
         (nodes as unknown as Array<Record<string, unknown>>).push(entry);
@@ -990,6 +1094,7 @@ export function yamlToWorkflow(
           name: "S3 Storage",
           position: addon.position ?? { x: 0, y: 0 },
           attachedTo: addon.attachedTo ?? null,
+          loaded: addon,
           s3_bucket: (addon as unknown as Record<string, unknown>).s3_bucket ?? "",
           s3_path: (addon as unknown as Record<string, unknown>).s3_path ?? "",
         };
@@ -1001,6 +1106,7 @@ export function yamlToWorkflow(
           name: "Datasource",
           position: addon.position ?? { x: 0, y: 0 },
           attachedTo: addon.attachedTo ?? null,
+          loaded: addon,
           datasource_id: (addon as unknown as Record<string, unknown>).datasource_id ?? "",
           allowed_operations: (addon as unknown as Record<string, unknown>).allowed_operations ?? [],
         };
@@ -1016,32 +1122,20 @@ export function yamlToWorkflow(
     nodes,
     edges,
     isNew: fallback.isNew,
-    layout: uiNodes ?? {},
-    // The YAML carries the workflow flags too (workflowToYaml dumps the full
-    // payload); dropping them here would reset them on a YAML-mode save.
+    layout,
+    loaded: { definition: obj, edges },
+    // Dropping the workflow flags here would reset them on a save.
     ...(typeof obj.use_meta_llm === "boolean" ? { use_meta_llm: obj.use_meta_llm } : {}),
     ...(typeof obj.use_storage === "boolean" ? { use_storage: obj.use_storage } : {}),
     ...(obj.brain_access !== undefined ? { brain_access: brainAccessOf(obj.brain_access) } : {}),
   };
 }
 
-/**
- * Convert a raw workflow API response object (as returned by GET /api/v1/workflows/:id)
- * directly to an EditableWorkflowDefinition, without the caller needing to import js-yaml.
- * Used by WorkflowDetail to build the run canvas.
- */
+/** `definitionToEditable` for a workflow as returned by GET /api/v1/workflows/:id. */
 export function apiWorkflowToEditable(
   wf: Record<string, unknown>,
 ): EditableWorkflowDefinition {
-  const rawSteps = Array.isArray(wf.steps) ? (wf.steps as Record<string, unknown>[]) : [];
-  const yamlText = yamlDump({
-    id:          wf.id,
-    name:        wf.name,
-    description: wf.description,
-    steps:       rawSteps,
-    ui:          wf.ui,
-  }, { schema: workflowDumpSchema });
-  return yamlToWorkflow(yamlText, {
+  return definitionToEditable(wf, {
     id:          String(wf.id   ?? ""),
     name:        String(wf.name ?? ""),
     description: wf.description as string | undefined,
@@ -2248,6 +2342,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
         <EndRouteField
           value={config.end_routes}
           conditions={(edges ?? []).filter((e) => e.source === node.id).map((e) => e.data?.condition)}
+          dangling={config.dangling_routes}
           disabled={readonly}
           onChange={(end_routes) => onChange(node.id, { end_routes })}
         />
@@ -3580,6 +3675,13 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
             />
           );
         })()}
+
+        <DanglingRoutesField value={config.dangling_routes} disabled={readonly}
+          onChange={(dangling_routes) => onChange(node.id, { dangling_routes })} />
+
+        {!isAddonNodeType(config.type) && (
+          <StepWhenField value={config.when} disabled={readonly} onChange={(when) => onChange(node.id, { when })} />
+        )}
 
         {/* ── Loop guard ─────────────────────────────────────────────── */}
         <PropField label="Max loops" hint="Max times node may execute (default: 10)">
@@ -6498,6 +6600,8 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
   const [useMetaLlm, setUseMetaLlm]    = useState<boolean>(workflow.use_meta_llm ?? true);
   const [useStorage, setUseStorage]    = useState<boolean>(workflow.use_storage ?? false);
   const [brainAccess, setBrainAccess]  = useState<BrainAccess>(brainAccessOf(workflow.brain_access));
+  // What saves are merged into; YAML that was applied replaces it.
+  const [loaded, setLoaded] = useState(workflow.loaded);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [pinnedPanel, setPinnedPanel] = useState(true);
   const togglePin = useCallback(() => setPinnedPanel((v) => !v), []);
@@ -6660,6 +6764,10 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
       })),
       isNew:       workflow.isNew,
       layout,
+      use_meta_llm: useMetaLlm,
+      use_storage: useStorage,
+      brain_access: brainAccess,
+      loaded,
     };
     let yaml: string;
     try {
@@ -6673,7 +6781,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
     setYamlText(yaml);
     setYamlError(null);
     setMode("yaml");
-  }, [workflowId, workflowName, workflowDesc, nodes, edges, workflow.isNew]);
+  }, [workflowId, workflowName, workflowDesc, nodes, edges, workflow.isNew, useMetaLlm, useStorage, brainAccess, loaded]);
 
   const switchToVisual = useCallback(() => {
     try {
@@ -6684,6 +6792,10 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
       setWorkflowId(parsed.id);
       setWorkflowName(parsed.name);
       setWorkflowDesc(parsed.description ?? "");
+      if (parsed.use_meta_llm !== undefined) setUseMetaLlm(parsed.use_meta_llm);
+      if (parsed.use_storage !== undefined) setUseStorage(parsed.use_storage);
+      if (parsed.brain_access !== undefined) setBrainAccess(parsed.brain_access);
+      setLoaded(parsed.loaded);
       setNodes(parsed.nodes.map((n, i) => configToRFNode(n, parsed.layout?.[n.id] ?? snakePosition(i), readonly ? undefined : deleteNodeCb)));
       setEdges(parsed.edges.map((e) => {
         const cond = e.data?.condition;
@@ -7286,8 +7398,9 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
       use_meta_llm: useMetaLlm,
       use_storage: useStorage,
       brain_access: brainAccess,
+      loaded,
     });
-  }, [mode, yamlText, workflow, workflowId, workflowName, workflowDesc, nodes, edges, onSave, useMetaLlm, useStorage, brainAccess]);
+  }, [mode, yamlText, workflow, workflowId, workflowName, workflowDesc, nodes, edges, onSave, useMetaLlm, useStorage, brainAccess, loaded]);
 
   // ── Auto-save when a node is added ────────────────────────────────────────
   //

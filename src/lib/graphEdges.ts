@@ -72,7 +72,7 @@ export function deriveEdges(
       continue;
     }
 
-    if (Array.isArray(raw.routes)) {
+    if (Array.isArray(raw.routes) && raw.routes.length > 0) {
       for (const route of raw.routes as Array<Record<string, unknown>>) {
         const target = typeof route.next === "string" ? route.next : null;
         if (!target || !known.has(target)) continue;

@@ -25,6 +25,8 @@ vi.mock("@/lib/api", async () => {
     getScript: vi.fn(),
     // Everything the dashboard touches on mount.
     fetchWorkflows: vi.fn(async () => []),
+    getWorkflowDefinition: vi.fn(),
+    updateWorkflowDefinition: vi.fn(),
     listWorkflowRuns: vi.fn(async () => ({ runs: [], total: 0 })),
     getWorkflowRun: vi.fn(),
     listAgents: vi.fn(async () => []),
@@ -44,6 +46,7 @@ import { Dashboard } from "./Dashboard";
 import {
   listScriptSummaries, getScript,
   listEventSummaries, getEvent,
+  fetchWorkflows, getWorkflowDefinition, updateWorkflowDefinition,
   type ScriptDefinition,
 } from "@/lib/api";
 
@@ -106,4 +109,31 @@ describe("opening a resource from a dock panel", () => {
     expect(await screen.findByText("Could not open this item")).toBeInTheDocument();
     expect(screen.getByText("API 500: boom")).toBeInTheDocument();
   });
+});
+
+it("opens a workflow and saves it with everything the editor does not show", async () => {
+  const definition = {
+    id: "deps", name: "Dependabot", description: "",
+    steps: [{ id: "a", type: "llm", name: "Ask", when: "x > 1", brand_new: 1, next: "END" }],
+    on_finish: [{ id: "explain", type: "github", operation: "comment", text: "…", when: 'run_status != "completed"' }],
+    fail_on_quota: false,
+  };
+  const stored = { ...definition, enabled: true, created_at: "2026-01-01", can_edit: true };
+  vi.mocked(fetchWorkflows).mockResolvedValue([stored] as never);
+  vi.mocked(getWorkflowDefinition).mockResolvedValue(stored);
+  vi.mocked(updateWorkflowDefinition).mockResolvedValue(stored);
+
+  render(<Dashboard />);
+  fireEvent.click(screen.getByTitle("Open Workflows"));
+  fireEvent.click(await screen.findByText("Dependabot"));
+  await screen.findByText("Ask");
+  fireEvent.click(screen.getByRole("button", { name: /^Save/ }));
+
+  await waitFor(() => expect(updateWorkflowDefinition).toHaveBeenCalled());
+  const [id, sent] = vi.mocked(updateWorkflowDefinition).mock.calls[0];
+  const { id: _id, ...fields } = definition;
+  expect(id).toBe("deps");
+  expect(sent).toMatchObject(fields);
+  // The list's toggle owns `enabled`; the rest is the server's.
+  for (const key of ["enabled", "created_at", "can_edit"]) expect(sent).not.toHaveProperty(key);
 });
