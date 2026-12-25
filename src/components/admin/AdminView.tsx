@@ -1,20 +1,21 @@
 "use client";
 
 import { clsx } from "clsx";
-import { Brain, GitBranch, Github, KeyRound, ShieldCheck, UserCog, Users, X } from "lucide-react";
+import { Brain, GitBranch, Github, KeyRound, Plug, ShieldCheck, UserCog, Users, X } from "lucide-react";
 import { isSuperAdmin, type CurrentUser } from "@/lib/api";
 import { UsersAdmin } from "./UsersAdmin";
 import { LoginScriptAdmin } from "./LoginScriptAdmin";
 import { SentryAdmin } from "./SentryAdmin";
 import { GbrainAdmin } from "./GbrainAdmin";
 import { GitHubAdmin } from "./GitHubAdmin";
+import { AppsAdmin } from "./AppsAdmin";
 import { DefinitionReposAdmin } from "./DefinitionReposAdmin";
 import { TeamsManager } from "../panels/TeamsPanel";
 import type { GitHubSetupStatus } from "@/lib/githubIntegration";
 import { SentryIcon } from "../SentryIntegration";
 
 /** "integrations" is the Sentry tab (its id predates the gbrain one). */
-export type AdminTab = "users" | "teams" | "repositories" | "login-script" | "integrations" | "gbrain" | "github";
+export type AdminTab = "users" | "teams" | "repositories" | "login-script" | "integrations" | "gbrain" | "github" | "apps";
 
 const TABS: { id: AdminTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: "users", label: "Users", icon: UserCog },
@@ -24,12 +25,13 @@ const TABS: { id: AdminTab; label: string; icon: React.ComponentType<{ className
   { id: "integrations", label: "Sentry", icon: SentryIcon },
   { id: "gbrain", label: "gbrain", icon: Brain },
   { id: "github", label: "GitHub", icon: Github },
+  { id: "apps", label: "Apps", icon: Plug },
 ];
 
 /**
  * Centre-pane administration for super admins: every user, the teams
  * (also in the dock's Teams panel, which team admins use for their own team),
- * the definition repositories, the login script and the integrations (Sentry, gbrain, GitHub). Anyone else
+ * the definition repositories, the login script, the integrations (Sentry, gbrain, GitHub) and the connected apps. Anyone else
  * gets nothing — the backend refuses these routes for them anyway.
  */
 export function AdminView({ me, tab, onTabChange, onClose, githubSetup, onOpenWorkflow }: {
@@ -71,6 +73,7 @@ export function AdminView({ me, tab, onTabChange, onClose, githubSetup, onOpenWo
         : tab === "integrations" ? <SentryAdmin onOpenWorkflow={onOpenWorkflow} />
         : tab === "gbrain" ? <GbrainAdmin onOpenWorkflow={onOpenWorkflow} />
         : tab === "github" ? <GitHubAdmin setupStatus={githubSetup} />
+        : tab === "apps" ? <AppsAdmin />
         : <LoginScriptAdmin />}
     </div>
   );
