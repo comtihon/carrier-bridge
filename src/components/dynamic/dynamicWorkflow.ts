@@ -13,12 +13,30 @@ export const DYNAMIC_STEP_ID = "orchestrator";
 
 const TRIGGER_TYPES = new Set(["http", "cron", "pubsub", "sentry_trigger", "gbrain_events"]);
 
-export const DEFAULT_SLOTS: Record<JobCategory, JobSlot> = {
+/** What a new dynamic workflow starts with. */
+const NEW_SLOTS: Record<JobCategory, JobSlot> = {
   planning: { min: 0, max: 3 },
   execution: { min: 1, max: 8 },
   validation: { min: 0, max: 3 },
   integration: { min: 0, max: 1 },
 };
+
+/** What the backend uses for categories a step does not set. */
+const UNSET_SLOTS: Record<JobCategory, JobSlot> = {
+  planning: { min: 0, max: 5 },
+  execution: { min: 0, max: 8 },
+  validation: { min: 0, max: 4 },
+  integration: { min: 0, max: 1 },
+};
+
+/** … and for what is missing in a slot. */
+const EMPTY_SLOT: JobSlot = { min: 0, max: 5 };
+
+/** The slot that applies to a category. */
+export function jobSlot(jobs: DynamicStepConfig["jobs"], category: JobCategory): JobSlot {
+  const set = jobs?.[category];
+  return set ? { ...EMPTY_SLOT, ...set } : UNSET_SLOTS[category];
+}
 
 export const DEFAULT_LIMITS = {
   max_total_jobs: 30,
@@ -45,10 +63,21 @@ export const CATEGORY_LABELS: Record<JobCategory, string> = {
 export function defaultDynamicConfig(): DynamicStepConfig {
   return {
     agent_pool: [],
-    jobs: { ...DEFAULT_SLOTS },
+    jobs: { ...NEW_SLOTS },
     automation: "plan",
     limits: { ...DEFAULT_LIMITS },
   };
+}
+
+/**
+ * What the form starts from. A stored step keeps its job slots as they are:
+ * the slots of a new workflow would demand an execution job of a step that
+ * only reviews.
+ */
+export function editedDynamicConfig(stored: DynamicStepConfig | undefined): DynamicStepConfig {
+  if (!stored) return defaultDynamicConfig();
+  const { jobs: _jobs, ...defaults } = defaultDynamicConfig();
+  return { ...defaults, ...stored };
 }
 
 /**
@@ -101,15 +130,17 @@ export function parseTokenBudget(text: string): number | undefined {
 export function dynamicConfigProblems(cfg: DynamicStepConfig): string[] {
   const problems: string[] = [];
   // The built-in default agent fills any job no pool agent fits, so with it
-  // on, an empty pool or one without executors still runs.
+  // on, an empty pool or one without agents for a category still runs.
   const fallback = cfg.default_agent !== false;
   if (!cfg.agent_pool.length && !fallback) problems.push("Select at least one agent for the pool.");
-  const canExecute = cfg.agent_pool.some((a) => !a.categories?.length || a.categories.includes("execution"));
-  if (cfg.agent_pool.length && !canExecute && !fallback) problems.push("No agent in the pool may fill execution jobs.");
-  for (const [cat, slot] of Object.entries(cfg.jobs ?? {})) {
-    if (slot && slot.min > slot.max) problems.push(`${CATEGORY_LABELS[cat as JobCategory]}: min exceeds max.`);
+  for (const cat of Object.keys(CATEGORY_LABELS) as JobCategory[]) {
+    const { min, max } = jobSlot(cfg.jobs, cat);
+    if (min > max) problems.push(`${CATEGORY_LABELS[cat]}: min exceeds max.`);
+    const canFill = fallback || cfg.agent_pool.some((a) => !a.categories?.length || a.categories.includes(cat));
+    if (min > 0 && cfg.agent_pool.length && !canFill) {
+      problems.push(`No agent in the pool may fill ${cat} jobs (${CATEGORY_LABELS[cat]} min is ${min}).`);
+    }
   }
-  if ((cfg.jobs?.execution?.min ?? 1) < 1) problems.push("At least one execution job is required (execution min ≥ 1).");
   const budget = cfg.limits?.token_budget;
   if (budget != null && !isTokenBudget(budget)) problems.push(TOKEN_BUDGET_PROBLEM);
   if (cfg.repo && !cfg.repo.url.trim()) problems.push("Repository URL is empty.");

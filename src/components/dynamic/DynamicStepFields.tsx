@@ -9,7 +9,7 @@
 import React, { useMemo } from "react";
 import type { DynamicStepConfig } from "@/lib/types";
 import { DynamicConfigForm } from "./DynamicConfigForm";
-import { defaultDynamicConfig, dynamicConfigProblems } from "./dynamicWorkflow";
+import { dynamicConfigProblems, editedDynamicConfig } from "./dynamicWorkflow";
 
 export function DynamicStepFields({ stepId, value, onChange, readonly }: {
   stepId: string;
@@ -18,7 +18,7 @@ export function DynamicStepFields({ stepId, value, onChange, readonly }: {
   readonly?: boolean;
 }) {
   // Defaults fill what the stored step leaves out, as in the dynamic designer.
-  const cfg = useMemo(() => ({ ...defaultDynamicConfig(), ...(value ?? {}) }), [value]);
+  const cfg = useMemo(() => editedDynamicConfig(value), [value]);
   const problems = useMemo(() => dynamicConfigProblems(cfg), [cfg]);
   return (
     <div className="space-y-3" data-testid="dynamic-step-fields">
