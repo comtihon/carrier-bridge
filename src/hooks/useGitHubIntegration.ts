@@ -1,6 +1,6 @@
 "use client";
 
-import useSWR from "swr";
+import useSWR, { useSWRConfig } from "swr";
 import { getGitHubPolicy, getGitHubSettings, listGitHubAppNames, listGitHubApps, listGitHubInstallations } from "@/lib/api";
 import type { GitHubAppsView, GitHubInstallation, GitHubPolicyView, GitHubSettings } from "@/lib/types";
 
@@ -34,8 +34,16 @@ export function useGitHubAppNames() {
   return { names: data, error };
 }
 
+const POLICY_KEY = "/integrations/github/policy";
+
 /** Routing rules and auto-merge guards (super admin). */
 export function useGitHubPolicy() {
-  const { data, error, isLoading, mutate } = useSWR<GitHubPolicyView>("/integrations/github/policy", getGitHubPolicy, OPTIONS);
+  const { data, error, isLoading, mutate } = useSWR<GitHubPolicyView>(POLICY_KEY, getGitHubPolicy, OPTIONS);
   return { policy: data ?? null, error, isLoading, mutate };
+}
+
+/** Loads the policy again wherever it is shown, for whoever changed it by another route. */
+export function useReloadGitHubPolicy() {
+  const { mutate } = useSWRConfig();
+  return () => mutate(POLICY_KEY);
 }

@@ -5,7 +5,7 @@ import { CheckCircle2, Copy, Github, Loader2, PlugZap } from "lucide-react";
 import { deleteGitHubSettings, saveGitHubSettings, testGitHubConnection } from "@/lib/api";
 import { parseGitHubSetupHash, setupMessage, type GitHubSetupStatus } from "@/lib/githubIntegration";
 import type { GitHubSettings, GitHubSettingsUpdate } from "@/lib/types";
-import { useGitHubSettings } from "@/hooks/useGitHubIntegration";
+import { useGitHubSettings, useReloadGitHubPolicy } from "@/hooks/useGitHubIntegration";
 import { dsFieldMonoCls } from "../fieldStyles";
 import {
   emptySecretDraft, ErrorLine, Field, formatWhen, hostOf, LoadError, LoadingState, needsReentry,
@@ -112,6 +112,7 @@ function GitHubSettingsView({ settings, setupStatus, onSaved, reload }: {
   onSaved: (s: GitHubSettings) => Promise<unknown>;
   reload: () => Promise<unknown>;
 }) {
+  const reloadPolicy = useReloadGitHubPolicy();
   const plainOf = useCallback((s: GitHubSettings) =>
     Object.fromEntries(PLAIN_FIELDS.map((f) => [f, s[f] || ""])) as Record<PlainField, string>, []);
   const secretsOf = useCallback((s: GitHubSettings) =>
@@ -293,7 +294,7 @@ function GitHubSettingsView({ settings, setupStatus, onSaved, reload }: {
       )}
 
       {settings.configured && <GitHubInstallations canInstall={settings.can_install} />}
-      {settings.configured && <IntegrationSetups integration="github" />}
+      {settings.configured && <IntegrationSetups integration="github" onApplied={() => void reloadPolicy()} />}
       <GitHubApps settings={settings} />
       <GitHubRulesEditor />
     </div>

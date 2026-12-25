@@ -59,6 +59,7 @@ function SetupChoice({ setup, checked, comesWith, onToggle }: {
 /** Choose setups and repositories, see what is missing, then install. */
 export function IntegrationSetupWizard({ view, onApplied, onClose, onSkip }: {
   view: IntegrationSetupsView;
+  /** Also after a failure, which may have left a part of it. */
   onApplied: () => void;
   onClose: () => void;
   /** Close and do not suggest it again. */
@@ -108,10 +109,13 @@ export function IntegrationSetupWizard({ view, onApplied, onClose, onSkip }: {
     if (asked === latest.current) setChecked(answer);
   });
   const apply = () => attempt(async () => {
-    setApplied(await applyIntegrationSetups(view.integration, {
-      setups: selected, targets, options, propose_changes: propose && files.length > 0,
-    }));
-    onApplied();
+    try {
+      setApplied(await applyIntegrationSetups(view.integration, {
+        setups: selected, targets, options, propose_changes: propose && files.length > 0,
+      }));
+    } finally {
+      onApplied();
+    }
   });
 
   if (applied) return <SetupResult applied={applied} onClose={onClose} />;

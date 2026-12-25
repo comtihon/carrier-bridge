@@ -24,11 +24,13 @@ vi.mock("@/lib/api", async () => {
     saveGitHubPolicy: vi.fn(),
     listGitHubApps: vi.fn(async () => null),
     getIntegrationSetups: vi.fn(async () => null),
+    checkIntegrationSetups: vi.fn(),
+    applyIntegrationSetups: vi.fn(),
   };
 });
 
 import * as api from "@/lib/api";
-import type { GitHubInstallation, GitHubPolicyView, GitHubSettings } from "@/lib/types";
+import type { GitHubInstallation, GitHubPolicyView, GitHubSettings, IntegrationSetupsView } from "@/lib/types";
 import { GitHubAdmin, useGitHubSetupDeepLink } from "./GitHubAdmin";
 import { navigation } from "./GitHubInstallations";
 import { manifestForm } from "./GitHubCreateApp";
@@ -75,6 +77,7 @@ beforeEach(() => {
   vi.mocked(api.getGitHubSettings).mockResolvedValue(SETTINGS);
   vi.mocked(api.listGitHubInstallations).mockResolvedValue([INSTALLATION]);
   vi.mocked(api.getGitHubPolicy).mockResolvedValue(POLICY);
+  vi.mocked(api.getIntegrationSetups).mockResolvedValue(null);
 });
 
 describe("GitHub settings", () => {
@@ -377,6 +380,50 @@ describe("rules editor", () => {
     expect(await branches()).toHaveValue("staging");
     expect(screen.getByTestId("github-rule-1")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  /** The wizard on the same page adds "from bob" to the policy. */
+  async function setUp(edit?: string) {
+    const view: IntegrationSetupsView = {
+      integration: "github", label: "GitHub", configured: true, skipped: false, suggested: true, targets: ["acme/api"],
+      setups: [{ key: "review", name: "Review", description: "", includes: [], installed: false, workflows: [], agents: [], needs: [] }],
+    };
+    vi.mocked(api.getIntegrationSetups).mockResolvedValue(view);
+    vi.mocked(api.checkIntegrationSetups).mockResolvedValue(view);
+    vi.mocked(api.getGitHubPolicy).mockResolvedValueOnce(NEWER).mockResolvedValue(CHANGED);
+    renderAdmin();
+    const allowed = await branches();
+    if (edit) fireEvent.change(allowed, { target: { value: edit } });
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Review" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "acme/api" }));
+    fireEvent.click(button("Check prerequisites"));
+    fireEvent.click(await screen.findByRole("button", { name: "Set up" }));
+  }
+  const APPLIED = { setups: ["review"], agents: [], workflows: [], rules: ["from bob"], proposals: [], open_needs: [] };
+
+  it("shows the rules a setup installed, and saves them along", async () => {
+    vi.mocked(api.applyIntegrationSetups).mockResolvedValue(APPLIED);
+    await setUp();
+    expect(await screen.findByTestId("github-rule-1")).toBeInTheDocument();
+    vi.mocked(api.saveGitHubPolicy).mockResolvedValue(CHANGED);
+    fireEvent.change(await branches(), { target: { value: "next" } });
+    fireEvent.click(button(/save rules/i));
+    await waitFor(() => expect(saved()).toMatchObject({ revision: "r2", rules: [{ name: "carrier: review" }, { name: "from bob" }] }));
+  });
+
+  it("does not discard unsaved edits for a setup, nor save them over it", async () => {
+    vi.mocked(api.applyIntegrationSetups).mockResolvedValue(APPLIED);
+    await setUp("staging, next");
+    expect(await screen.findByRole("alert")).toHaveTextContent("The rules changed meanwhile");
+    expect(await branches()).toHaveValue("staging, next");
+    expect(button(/save rules/i)).toBeDisabled();
+  });
+
+  it("looks for new rules after a setup that failed half-way, too", async () => {
+    vi.mocked(api.applyIntegrationSetups).mockRejectedValue(new Error("no workflow store"));
+    await setUp();
+    expect(await screen.findByTestId("github-rule-1")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("no workflow store");
   });
 
   it("shows a refusal that has another reason", async () => {

@@ -14,7 +14,11 @@ import { useIntegrationSetups } from "@/hooks/useIntegrationSetups";
 import { ErrorLine } from "./IntegrationSettingsParts";
 import { IntegrationSetupWizard } from "./IntegrationSetupWizard";
 
-export function IntegrationSetups({ integration }: { integration: string }) {
+export function IntegrationSetups({ integration, onApplied }: {
+  integration: string;
+  /** A setup was applied, at least in part: what else the page shows of the integration may be out of date. */
+  onApplied?: () => void;
+}) {
   const { view, error, reload } = useIntegrationSetups(integration);
   // null: nobody decided, so the backend's suggestion does.
   const [open, setOpen] = useState<boolean | null>(null);
@@ -56,7 +60,7 @@ export function IntegrationSetups({ integration }: { integration: string }) {
       )}
       {shown && (
         <IntegrationSetupWizard view={view} onClose={() => setOpen(false)} onSkip={() => void skip()}
-          onApplied={() => { setOpen(true); void reload(); }} />
+          onApplied={() => { setOpen(true); void reload(); onApplied?.(); }} />
       )}
       <ErrorLine error={failed} />
     </section>
