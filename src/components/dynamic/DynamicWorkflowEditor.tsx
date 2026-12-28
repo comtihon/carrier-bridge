@@ -16,7 +16,7 @@ import { clsx } from "clsx";
 import type { BrainAccess, DynamicStepConfig, EditableWorkflowDefinition } from "@/lib/types";
 import { dsFieldCls, dsFieldMonoCls } from "../fieldStyles";
 import { BrainAccessSelect, brainAccessOf } from "../BrainAccess";
-import { DYNAMIC_STEP_ID, defaultDynamicConfig, dynamicConfigProblems, dynamicNode } from "./dynamicWorkflow";
+import { DYNAMIC_STEP_ID, dynamicConfigProblems, dynamicNode, editedDynamicConfig } from "./dynamicWorkflow";
 import { DynamicConfigForm, Label, Section } from "./DynamicConfigForm";
 
 export { addonBadges } from "./DynamicConfigForm";
@@ -37,7 +37,7 @@ export function DynamicWorkflowEditor({ workflow, onSave, onCancel, saving, save
   const [description, setDescription] = useState(workflow.description ?? "");
   const [useMetaLlm, setUseMetaLlm] = useState<boolean>(workflow.use_meta_llm ?? true);
   const [brainAccess, setBrainAccess] = useState<BrainAccess>(brainAccessOf(workflow.brain_access));
-  const [cfg, setCfg] = useState<DynamicStepConfig>(() => ({ ...defaultDynamicConfig(), ...(node?.dynamic ?? {}) }));
+  const [cfg, setCfg] = useState<DynamicStepConfig>(() => editedDynamicConfig(node?.dynamic));
   const problems = useMemo(() => dynamicConfigProblems(cfg), [cfg]);
 
   function handleSave() {

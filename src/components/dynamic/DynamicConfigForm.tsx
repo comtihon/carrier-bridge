@@ -25,8 +25,8 @@ import {
   AUTOMATION_MODES,
   CATEGORY_LABELS,
   DEFAULT_LIMITS,
-  DEFAULT_SLOTS,
   DYNAMIC_STEP_ID,
+  jobSlot,
 } from "./dynamicWorkflow";
 
 export function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
@@ -310,7 +310,6 @@ export function DynamicConfigForm({ value, onChange, readonly, compact, outputKe
     return () => { cancelled = true; };
   }, [workflowId]);
 
-  const slots = { ...DEFAULT_SLOTS, ...(cfg.jobs ?? {}) };
   const limits: NonNullable<DynamicStepConfig["limits"]> = { ...DEFAULT_LIMITS, ...(cfg.limits ?? {}) };
   // Limits a newer backend knows (max_retries, max_review_rounds, ...) stay visible and editable.
   const limitKeys = [
@@ -340,7 +339,7 @@ export function DynamicConfigForm({ value, onChange, readonly, compact, outputKe
     setPool(poolById.has(agentId) ? cfg.agent_pool.filter((p) => p.agent_id !== agentId) : [...cfg.agent_pool, { agent_id: agentId, max_instances: 1, categories: [] }]);
   const updatePool = (next: PoolAgent) => setPool(cfg.agent_pool.map((p) => (p.agent_id === next.agent_id ? next : p)));
   const setSlot = (cat: JobCategory, key: "min" | "max", v: number) =>
-    patch({ jobs: { ...slots, [cat]: { ...slots[cat], [key]: v } } });
+    patch({ jobs: { ...cfg.jobs, [cat]: { ...jobSlot(cfg.jobs, cat), [key]: v } } });
 
   const setTokenBudget = (token_budget: number | undefined) => {
     const next = { ...cfg.limits, token_budget };
@@ -471,10 +470,10 @@ export function DynamicConfigForm({ value, onChange, readonly, compact, outputKe
               <tr key={c}>
                 <td className="pr-6 py-1">{CATEGORY_LABELS[c]}</td>
                 <td className="pr-3 py-1">
-                  <NumberField label={`${CATEGORY_LABELS[c]} min`} value={slots[c].min} min={c === "execution" ? 1 : 0} disabled={readonly} onChange={(v) => setSlot(c, "min", v)} />
+                  <NumberField label={`${CATEGORY_LABELS[c]} min`} value={jobSlot(cfg.jobs, c).min} disabled={readonly} onChange={(v) => setSlot(c, "min", v)} />
                 </td>
                 <td className="py-1">
-                  <NumberField label={`${CATEGORY_LABELS[c]} max`} value={slots[c].max} disabled={readonly} onChange={(v) => setSlot(c, "max", v)} />
+                  <NumberField label={`${CATEGORY_LABELS[c]} max`} value={jobSlot(cfg.jobs, c).max} disabled={readonly} onChange={(v) => setSlot(c, "max", v)} />
                 </td>
               </tr>
             ))}

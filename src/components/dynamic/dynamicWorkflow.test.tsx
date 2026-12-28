@@ -69,9 +69,14 @@ describe("dynamic workflow model", () => {
   });
 
   it("reports config problems the backend would refuse", () => {
-    // Without the built-in fallback the pool must be able to execute.
+    // Without the built-in fallback the pool must be able to fill what is required.
     expect(dynamicConfigProblems({ agent_pool: [], default_agent: false })).toContain("Select at least one agent for the pool.");
-    expect(dynamicConfigProblems({ agent_pool: [{ agent_id: "v", categories: ["validation"] }], default_agent: false }).join()).toMatch(/execution/);
+    const reviewer = [{ agent_id: "v", categories: ["validation" as const] }];
+    const executes = { execution: { min: 1, max: 8 } };
+    expect(dynamicConfigProblems({ agent_pool: reviewer, jobs: executes, default_agent: false }).join()).toMatch(/execution/);
+    // A step that only reviews needs no execution job.
+    expect(dynamicConfigProblems({ agent_pool: reviewer, default_agent: false })).toEqual([]);
+    expect(dynamicConfigProblems({ agent_pool: reviewer, jobs: { execution: { min: 0, max: 0 } }, default_agent: false })).toEqual([]);
     // With it (the default) the built-in agent takes whatever no pool agent fits.
     expect(dynamicConfigProblems({ agent_pool: [] })).toEqual([]);
     expect(dynamicConfigProblems({ agent_pool: [{ agent_id: "v", categories: ["validation"] }] })).toEqual([]);
@@ -85,6 +90,22 @@ describe("dynamic workflow model", () => {
 });
 
 describe("dynamic designer", () => {
+  it("changes only the job slot that was edited", async () => {
+    const onSave = vi.fn();
+    const wf = newDynamicWorkflow("w1");
+    wf.nodes[0].dynamic = { agent_pool: [{ agent_id: "validator", categories: ["validation"] }], default_agent: false };
+    render(<WorkflowEditor workflow={wf} onSave={onSave} />);
+    // What the backend uses when nothing is set.
+    expect(await screen.findByLabelText("Execution min")).toHaveValue(0);
+    fireEvent.change(screen.getByLabelText("Validation max"), { target: { value: "2" } });
+    const save = screen.getByRole("button", { name: /Save/ }) as HTMLButtonElement;
+    await waitFor(() => expect(save.disabled).toBe(false));
+    fireEvent.click(save);
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    const step = editableToApiPayload(onSave.mock.calls[0][0]).steps[0] as Record<string, unknown>;
+    expect(step.jobs).toEqual({ validation: { min: 0, max: 2 } });
+  });
+
   it("shows configuration instead of a canvas and saves the selected pool", async () => {
     const onSave = vi.fn();
     render(<WorkflowEditor workflow={newDynamicWorkflow("w1")} onSave={onSave} />);
