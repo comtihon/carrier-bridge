@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { ExternalLink, Github, Loader2, RefreshCw, Trash2 } from "lucide-react";
+import { ExternalLink, Loader2, RefreshCw, Trash2 } from "lucide-react";
+import { GithubIcon } from "@/components/GithubIcon";
 import { getGitHubInstallUrl, refreshGitHubInstallation, removeGitHubInstallation } from "@/lib/api";
 import type { GitHubInstallation } from "@/lib/types";
 import { useGitHubInstallations } from "@/hooks/useGitHubIntegration";
@@ -49,7 +50,7 @@ export function GitHubInstallations({ canInstall }: { canInstall: boolean }) {
         <button onClick={() => void install()} disabled={!canInstall || busy !== null}
           title={canInstall ? undefined : "Save the App slug and webhook secret first"}
           className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-white text-slate-900 text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed">
-          {busy === "install" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Github className="w-3.5 h-3.5" />}
+          {busy === "install" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <GithubIcon className="w-3.5 h-3.5" />}
           Install on GitHub
         </button>
       </div>
