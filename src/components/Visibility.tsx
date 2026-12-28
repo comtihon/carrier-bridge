@@ -188,12 +188,14 @@ function visibilityNote(visibility: Visibility, kind: string, team: string | nul
  * when the caller cannot edit — why the form is read-only.
  */
 /**
- * Who sees an integration's workflow (a default one or a copy): only those who
- * may configure that integration, whatever the stored `visibility` says —
- * a global pack stores "public", which is not who can see it. So no picker
- * and no grants here, only the rule.
+ * Who sees an integration's workflow (a default one or a copy) or an agent it
+ * shipped: only those who may configure that integration, whatever the stored
+ * `visibility` says. So no picker and no grants here, only the rule.
  */
-export function IntegrationAccessNote({ integration }: { integration: string }) {
+export function IntegrationAccessNote({ integration, kind = "workflow" }: {
+  integration: string;
+  kind?: "workflow" | "agent";
+}) {
   return (
     <div className="flex items-center gap-3 flex-wrap" data-testid="integration-access">
       <span className="text-xs font-medium text-slate-400">Visibility</span>
@@ -201,7 +203,7 @@ export function IntegrationAccessNote({ integration }: { integration: string }) 
         Integration admins only
       </span>
       <span className="text-[11px] text-slate-500">
-        Only users who can configure {integration} see this workflow and its runs.
+        Only users who can configure {integration} see this {kind === "workflow" ? "workflow and its runs" : kind}.
       </span>
     </div>
   );
