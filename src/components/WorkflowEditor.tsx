@@ -53,6 +53,7 @@ import { StepWhenField } from "./StepWhenField";
 import { AgentStepMcpAccess } from "./McpAccessEditor";
 import { applyServerToggles } from "@/lib/mcpAccess";
 import { roleAgents, type RuntimeSelection } from "@/lib/agentUsage";
+import { poolStatus, runnerAgentStatus, runnerStatus } from "@/lib/availability";
 import { fetchWorkflows, listRunners, updateRunner, listRuntimePools, type RuntimePool, type AgentRuntime, type Runner, listAgents, getAgent, createAgent, updateAgent, updateAgentAddons, deleteAgent, listMcpIntegrations, listAgentTools, type AgentToolInfo, type AgentDefinition, type McpIntegration, listDatasources, createDatasource, updateDatasource, deleteDatasource, probeDatasource, tryDatasourceOperation, fetchDatasourceSchema, uploadDatasourceSchema, listConfigKeys, listServiceIdentities, getGoogleSheetsTemplate, DATASOURCE_SECRET_REDACTED, type GoogleSheetsTemplate, type DataSourceDefinition, type DataSourceKind, type DataSourceAuth, type DataSourceAuthWrite, type ServiceIdentitiesResponse, type DataSourceOperation, type DataSourceParamSpec, type DiscoveredSchema, type createWorkflowDefinition, type SchemaImportResult, type TryOperationDestructivePlan, listEvents, createEvent, updateEvent, deleteEvent, EventNameConflictError, type EventDefinition } from "@/lib/api";
 import { BACKEND_URL } from "@/lib/config";
 import { PythonStepFields } from "./PythonStepFields";
@@ -4341,7 +4342,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
           >
             <option value="">{pools ? "— select a pool —" : "loading…"}</option>
             {(pools ?? []).map((p) => (
-              <option key={p.id} value={p.id}>{p.name || p.id} ({p.online_count}/{p.member_count} online)</option>
+              <option key={p.id} value={p.id}>{p.name || p.id} ({poolStatus(p).text})</option>
             ))}
             {poolId && pools && !pool && <option value={poolId}>{poolId} (unknown)</option>}
           </select>
@@ -4369,7 +4370,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
           >
             <option value="">{runners ? "— select a machine —" : "loading…"}</option>
             {(runners ?? []).map((r) => (
-              <option key={r.id} value={r.id}>{r.name}{r.online ? "" : " (offline)"}</option>
+              <option key={r.id} value={r.id}>{r.name} ({runnerStatus(r).short})</option>
             ))}
             {runnerId && runners && !runner && <option value={runnerId}>{runnerId} (unknown)</option>}
           </select>
@@ -4387,7 +4388,9 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
             className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-hidden focus:border-sky-500 disabled:opacity-50"
           >
             <option value="">machine default{runner?.default_agent ? ` (${agentDisplayName(runner.default_agent)})` : ""}</option>
-            {(runner?.agents ?? []).map((a) => <option key={a} value={a}>{agentDisplayName(a)}</option>)}
+            {runner?.agents.map((a) => (
+              <option key={a} value={a}>{agentDisplayName(a)} ({runnerAgentStatus(runner, a).short})</option>
+            ))}
             {acpAgent && runner && !runner.agents.includes(acpAgent) && (
               <option value={acpAgent}>{acpAgent} (not on this machine)</option>
             )}

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { listRunners, listRuntimePools, type Runner, type RuntimePool } from "@/lib/api";
+import { poolStatus, runnerAgentStatus } from "@/lib/availability";
 import { agentDisplayName } from "@/lib/runners";
 import { runtimeFromKey, runtimeKey, type RuntimeSelection } from "@/lib/agentUsage";
 
@@ -39,7 +40,7 @@ export function RuntimeSelect({ value, onChange, disabled, className, label = "R
     for (const a of r.agents) {
       options.push({
         key: `runner:${r.id}:${a}`,
-        label: `${r.name} · ${agentDisplayName(a)}${r.online ? "" : " (offline)"}`,
+        label: `${r.name} · ${agentDisplayName(a)} (${runnerAgentStatus(r, a).short})`,
         group: "Machine",
       });
     }
@@ -47,7 +48,7 @@ export function RuntimeSelect({ value, onChange, disabled, className, label = "R
   for (const p of pools ?? []) {
     options.push({
       key: `pool:${p.id}`,
-      label: `${p.name || p.id} (${p.online_count}/${p.member_count} online)`,
+      label: `${p.name || p.id} (${poolStatus(p).text})`,
       group: "Runtime pool",
     });
   }

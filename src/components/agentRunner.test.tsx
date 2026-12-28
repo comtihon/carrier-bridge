@@ -71,7 +71,7 @@ describe("agent on a runner", () => {
   it("will not save a runner agent without a machine", async () => {
     render(<AgentModal agent={agent} onSave={vi.fn()} onClose={vi.fn()} />);
     fireEvent.change(screen.getByLabelText("Default Runtime"), { target: { value: "runner" } });
-    await screen.findByRole("option", { name: "mbp" });
+    await screen.findByRole("option", { name: "mbp (online, login not checked)" });
 
     fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
 
