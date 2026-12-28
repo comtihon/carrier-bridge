@@ -62,6 +62,8 @@ import { RuntimesPanel } from "./panels/RuntimesPanel";
 import { useRunDeepLink } from "@/lib/runDeepLink";
 import { ConcurrencyPanel } from "./panels/ConcurrencyPanel";
 import { ApproveRunnerDialog, ConnectRunnerDialog, useApproveRunnerDeepLink } from "./RunnerDialogs";
+import { ApproveAppDialog, useConnectAppDeepLink } from "./AppDialogs";
+import type { ConnectAppLink } from "@/lib/connectedApps";
 import { ApprovalsPanel } from "./panels/ApprovalsPanel";
 import { ApprovalDetail } from "./ApprovalDetail";
 import { DatasourcesPanel } from "./panels/DatasourcesPanel";
@@ -73,8 +75,7 @@ import { integrationOf, visibleWorkflows } from "@/lib/integrationWorkflows";
 import { groupWorkflowsByIntegration } from "@/lib/workflowGroups";
 import { IntegrationWorkflowStack } from "./IntegrationWorkflowStack";
 import { SentryHealthIndicator } from "./SentryIntegration";
-import { WorkflowEditor, AgentEditor, DatasourceEditor, apiStepToConfig, editableToApiPayload } from "./WorkflowEditor";
-import { deriveEdges } from "@/lib/graphEdges";
+import { WorkflowEditor, AgentEditor, DatasourceEditor, apiWorkflowToEditable, editableToApiPayload } from "./WorkflowEditor";
 import { clsx } from "clsx";
 import {
   countPendingApprovals,
@@ -99,7 +100,7 @@ import { effectiveStatus } from "@/lib/types";
 import { BACKEND_URL } from "@/lib/config";
 import type {
   ApprovalCaseSummary, WorkflowRun, EditableWorkflowDefinition, WorkflowDefinition,
-  EditableNodeConfig, Ownership, Sharing, Visibility, BrainAccess, IntegrationWorkflowFields,
+  Ownership, Sharing, Visibility, IntegrationWorkflowFields,
 } from "@/lib/types";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -123,143 +124,10 @@ function ownershipOf(r: Ownership & Sharing): Ownership & Sharing {
 }
 
 /** Convert a raw API workflow definition to the editable format. */
-function toEditable(def: {
-  id: string;
-  name: string;
-  description?: string;
-  readonly?: boolean;
-  steps: Array<Record<string, unknown>>;
-  ui?: Record<string, unknown>;
-  use_meta_llm?: boolean;
-  use_storage?: boolean;
-  brain_access?: BrainAccess;
-}): EditableWorkflowDefinition {
-  const rawSteps = def.steps ?? [];
-  const nodes = rawSteps.map(apiStepToConfig);
-
-  type UiEdgesShape = Record<string, { waypoints: Array<{ x: number; y: number }> }>;
-  const declaredEdgeLayout =
-    def.ui && typeof def.ui.edges === "object" && def.ui.edges !== null
-      ? (def.ui.edges as UiEdgesShape)
-      : undefined;
-  const edges: EditableWorkflowDefinition["edges"] = deriveEdges(
-    rawSteps,
-    nodes.map((n) => n.id),
-    declaredEdgeLayout,
-  );
-
-  const layout = def.ui && typeof def.ui.nodes === "object" && def.ui.nodes !== null
-    ? (def.ui.nodes as Record<string, { x: number; y: number }>)
-    : undefined;
-
-  type UiEdgeLayout = Record<string, { waypoints: Array<{ x: number; y: number }> }>;
-  const uiEdgeLayout = def.ui && typeof def.ui.edges === "object" && def.ui.edges !== null
-    ? (def.ui.edges as UiEdgeLayout)
-    : undefined;
-
-  // Attach waypoints to edges that have them in ui.edges
-  for (const edge of edges) {
-    const wp = uiEdgeLayout?.[`${edge.source}:${edge.target}`]?.waypoints;
-    if (wp && wp.length > 0) {
-      edge.data = { ...edge.data, waypoints: wp };
-    }
-  }
-
-  // Restore addon nodes from ui.addons (e.g. Slack addon attached to agent steps)
-  type UiAddon = { id: string; type: string; attachedTo?: string | null; position?: { x: number; y: number } | null; slack_token?: string; slack_topic?: string; slack_payload?: string; servers?: Record<string, boolean> };
-  const uiAddons = def.ui && Array.isArray(def.ui.addons) ? (def.ui.addons as UiAddon[]) : [];
-  for (const addon of uiAddons) {
-    if (addon.type === "slack") {
-      const entry: Record<string, unknown> = {
-        id: addon.id,
-        type: "slack-addon",
-        name: "Slack",
-        attachedTo: addon.attachedTo ?? null,
-        slack_notifications: true,
-      };
-      if (addon.position) {
-        if (!layout) (layout as unknown as Record<string, { x: number; y: number }>) = {};
-        (layout as Record<string, { x: number; y: number }>)[addon.id] = addon.position;
-      }
-      if (addon.slack_token) entry.slack_token = addon.slack_token;
-      if (addon.slack_topic) entry.slack_topic = addon.slack_topic;
-      if (addon.slack_payload) entry.slack_payload = addon.slack_payload;
-      nodes.push(entry as unknown as EditableNodeConfig);
-    } else if (addon.type === "pvc") {
-      const parentStep = rawSteps.find((s) => s.id === addon.attachedTo);
-      const entry: Record<string, unknown> = {
-        id: addon.id,
-        type: "pvc-addon",
-        name: "PVC",
-        attachedTo: addon.attachedTo ?? null,
-        pvc_name: (parentStep?.pvc_name as string) ?? "",
-        pvc_mount_point: (parentStep?.pvc_mount_point as string) ?? "",
-        pvc_ttl: (parentStep?.pvc_ttl as string) ?? "1h",
-      };
-      if (addon.position) {
-        if (!layout) (layout as unknown as Record<string, { x: number; y: number }>) = {};
-        (layout as Record<string, { x: number; y: number }>)[addon.id] = addon.position;
-      }
-      nodes.push(entry as unknown as EditableNodeConfig);
-    } else if (addon.type === "mcp") {
-      const parentStep = rawSteps.find((s) => s.id === addon.attachedTo);
-      const entry: Record<string, unknown> = {
-        id: addon.id,
-        type: "mcp-addon",
-        name: "MCP",
-        attachedTo: addon.attachedTo ?? null,
-        servers: addon.servers ?? {},
-      };
-      if (addon.position) {
-        if (!layout) (layout as unknown as Record<string, { x: number; y: number }>) = {};
-        (layout as Record<string, { x: number; y: number }>)[addon.id] = addon.position;
-      }
-      nodes.push(entry as unknown as EditableNodeConfig);
-    } else if (addon.type === "tools") {
-      const entry: Record<string, unknown> = {
-        id: addon.id,
-        type: "tools-addon",
-        name: "Tools",
-        attachedTo: addon.attachedTo ?? null,
-        tools: (addon as unknown as Record<string, unknown>).tools ?? {},
-      };
-      if (addon.position) {
-        if (!layout) (layout as unknown as Record<string, { x: number; y: number }>) = {};
-        (layout as Record<string, { x: number; y: number }>)[addon.id] = addon.position;
-      }
-      nodes.push(entry as unknown as EditableNodeConfig);
-    } else if (addon.type === "s3") {
-      const entry: Record<string, unknown> = {
-        id: addon.id,
-        type: "s3-addon",
-        name: "S3 Storage",
-        attachedTo: addon.attachedTo ?? null,
-        s3_bucket: (addon as unknown as Record<string, unknown>).s3_bucket ?? "",
-        s3_path: (addon as unknown as Record<string, unknown>).s3_path ?? "",
-      };
-      if (addon.position) {
-        if (!layout) (layout as unknown as Record<string, { x: number; y: number }>) = {};
-        (layout as Record<string, { x: number; y: number }>)[addon.id] = addon.position;
-      }
-      nodes.push(entry as unknown as EditableNodeConfig);
-    } else if (addon.type === "datasource") {
-      const entry: Record<string, unknown> = {
-        id: addon.id,
-        type: "datasource-addon",
-        name: "Datasource",
-        attachedTo: addon.attachedTo ?? null,
-        datasource_id: (addon as unknown as Record<string, unknown>).datasource_id ?? "",
-        allowed_operations: (addon as unknown as Record<string, unknown>).allowed_operations ?? [],
-      };
-      if (addon.position) {
-        if (!layout) (layout as unknown as Record<string, { x: number; y: number }>) = {};
-        (layout as Record<string, { x: number; y: number }>)[addon.id] = addon.position;
-      }
-      nodes.push(entry as unknown as EditableNodeConfig);
-    }
-  }
-
-  return { id: def.id, name: def.name, description: def.description, readonly: def.readonly, use_meta_llm: def.use_meta_llm, use_storage: def.use_storage, brain_access: def.brain_access, nodes, edges, layout };
+function toEditable(def: { enabled?: boolean; readonly?: boolean } & Record<string, unknown>): EditableWorkflowDefinition {
+  // The list's toggle owns `enabled`: a save must not undo a later click on it.
+  const { enabled: _enabled, readonly, ...definition } = def;
+  return { ...apiWorkflowToEditable(definition), readonly };
 }
 
 // ─── Hidden-workflow filter (localStorage) ────────────────────────────────────
@@ -409,6 +277,8 @@ export function Dashboard() {
   // rather than in the Runners panel so `#approve-runner` works with it closed.
   const [runnerDialog, setRunnerDialog] = useState<"connect" | "approve" | null>(null);
   const [runnersToken, setRunnersToken] = useState(0);
+  // An app (Immich) that sent its admin here to be connected.
+  const [connectApp, setConnectApp] = useState<ConnectAppLink | null>(null);
   const [dsTarget, setDsTarget] = useState<{ datasource: DataSourceDefinition | null } | null>(null);
   const [dsToken, setDsToken] = useState(0);
 
@@ -558,19 +428,12 @@ export function Dashboard() {
     try {
       const full = await getWorkflowDefinition(id);
       setEditingWorkflow(toEditable({
-        id: full.id,
-        name: full.name,
-        description: full.description,
+        ...full,
         // Prefer the list's readonly over the GET response — the registry
         // is the source of truth, the file backend can stamp readonly=true
         // on everything in some configurations. Someone else's workflow is
         // read-only too: the backend would refuse the save.
         readonly: (listItem?.readonly ?? full.readonly) || !canEdit(full),
-        steps: full.steps as Array<Record<string, unknown>>,
-        ui: full.ui,
-        use_meta_llm: full.use_meta_llm,
-        use_storage: full.use_storage,
-        brain_access: full.brain_access,
       }));
       setWfOwnership(ownershipOf(full));
       setWfIntegration(integrationFieldsOf(full));
@@ -639,21 +502,12 @@ export function Dashboard() {
         await loadWorkflowList();
         setEditingWorkflow({ ...updated, isNew: false });
       } else {
-        // Take every field from `payload` rather than hand-picking: PUT
-        // replaces the whole definition, so a field left out here is a feature
-        // silently switched off. `use_storage` was missing, which is why the
-        // storage checkbox never appeared to stick. `brain_access` is always
-        // sent too, even though the backend would keep it if omitted.
-        const saved = await updateWorkflowDefinition(updated.id, {
-          name:         payload.name,
-          description:  payload.description,
-          steps:        payload.steps,
-          ui:           payload.ui,
-          use_meta_llm: payload.use_meta_llm,
-          use_storage:  payload.use_storage,
-          brain_access: payload.brain_access,
-          ...accessPayload,
-        });
+        // Send all of `payload` rather than hand-picking: PUT replaces the
+        // whole definition, so a field left out here is a feature silently
+        // switched off, or an edit in YAML mode silently ignored. Only
+        // `enabled` stays out: the list's toggle owns it.
+        const { id: _id, enabled: _enabled, ...definition } = payload;
+        const saved = await updateWorkflowDefinition(updated.id, { ...definition, ...accessPayload });
         const stored = ownershipOf(saved);
         setWfOwnership(stored);
         // Refresh list name/description (and the private badge)
@@ -788,6 +642,8 @@ export function Dashboard() {
     setRunnerDialog("approve");
     openPanel("runners");
   }, [openPanel]));
+
+  useConnectAppDeepLink(setConnectApp);
 
   // ── Datasources ───────────────────────────────────────────────────────────
   const handleOpenDatasource = useCallback(async (id: string) => {
@@ -1205,6 +1061,13 @@ export function Dashboard() {
           onApproved={() => { setRunnersToken((t) => t + 1); setAgentsToken((t) => t + 1); }}
         />
       )}
+      {connectApp && (
+        <ApproveAppDialog
+          link={connectApp}
+          onClose={() => setConnectApp(null)}
+          onApproved={() => setAgentsToken((t) => t + 1)}
+        />
+      )}
     </div>
   );
 }
@@ -1259,7 +1122,7 @@ export function WorkflowDefinitionCard({ workflow, selected, loading, hidden, di
             <p className="text-xs font-semibold text-slate-200 truncate" title={workflow.name}>{workflow.name}</p>
             <div className="flex flex-wrap items-center gap-1 mt-0.5 empty:hidden">
               {disabled && (
-                <span className="shrink-0 px-1.5 py-px rounded border border-dotted border-amber-700 text-[9px] font-semibold text-amber-400">
+                <span className="shrink-0 px-1.5 py-px rounded-sm border border-dotted border-amber-700 text-[9px] font-semibold text-amber-400">
                   Disabled
                 </span>
               )}
@@ -1284,7 +1147,7 @@ export function WorkflowDefinitionCard({ workflow, selected, loading, hidden, di
               <button
                 onClick={(e) => { e.stopPropagation(); onToggleEnabled(); }}
                 className={clsx(
-                  "p-1 rounded transition-colors",
+                  "p-1 rounded-sm transition-colors",
                   disabled
                     ? "text-amber-500 hover:text-amber-400"
                     : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-slate-500 hover:text-emerald-400",
@@ -1299,7 +1162,7 @@ export function WorkflowDefinitionCard({ workflow, selected, loading, hidden, di
             {onDuplicate && (
               <button
                 onClick={(e) => { e.stopPropagation(); onDuplicate(); }}
-                className="p-1 rounded hover:bg-slate-700 text-slate-500 hover:text-violet-400 transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100"
+                className="p-1 rounded-sm hover:bg-slate-700 text-slate-500 hover:text-violet-400 transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100"
                 title="Duplicate" aria-label={`Duplicate ${workflow.name}`}
               >
                 <Copy className="w-3 h-3" />
@@ -1309,7 +1172,7 @@ export function WorkflowDefinitionCard({ workflow, selected, loading, hidden, di
             <button
               onClick={(e) => { e.stopPropagation(); onToggleHidden(); }}
               className={clsx(
-                "p-1 rounded transition-colors",
+                "p-1 rounded-sm transition-colors",
                 hidden
                   ? "text-slate-500 hover:text-slate-300"
                   : "opacity-0 group-hover:opacity-100 text-slate-500 hover:text-slate-300",
@@ -1322,11 +1185,11 @@ export function WorkflowDefinitionCard({ workflow, selected, loading, hidden, di
             {!locked && (
               <>
                 <button onClick={(e) => { e.stopPropagation(); onEdit(); }}
-                  className="p-1 rounded hover:bg-slate-700 text-slate-500 hover:text-violet-400 transition-colors opacity-0 group-hover:opacity-100" title="Edit">
+                  className="p-1 rounded-sm hover:bg-slate-700 text-slate-500 hover:text-violet-400 transition-colors opacity-0 group-hover:opacity-100" title="Edit">
                   <Pencil className="w-3 h-3" />
                 </button>
                 <button onClick={(e) => { e.stopPropagation(); setConfirming(true); }}
-                  className="p-1 rounded hover:bg-slate-700 text-slate-500 hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100" title="Delete">
+                  className="p-1 rounded-sm hover:bg-slate-700 text-slate-500 hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100" title="Delete">
                   <Trash2 className="w-3 h-3" />
                 </button>
               </>

@@ -96,7 +96,7 @@ function num(v: unknown): number | undefined {
   return typeof v === "number" && Number.isFinite(v) ? v : undefined;
 }
 
-/** API step → the editor's bag. Unknown keys are ignored here and kept by nothing else. */
+/** API step → the editor's bag. Unknown keys are ignored here; the save keeps them from the loaded step. */
 export function gbrainConfigFromApi(step: Record<string, unknown>): GbrainStepConfig | undefined {
   const type = step.type;
   if (!isGbrainStep(typeof type === "string" ? type : undefined)) return undefined;
@@ -188,10 +188,10 @@ export function gbrainStepProblem(type: ApiStepType, cfg: GbrainStepConfig | und
 
 /**
  * The editor's bag → the fields of the API step dict (without id/type/name).
- * Throws when the step cannot be saved as it stands, like the other editors.
+ * Throws when the step cannot be saved as it stands, like the other editors, unless not `strict`.
  */
-export function gbrainConfigToApi(type: GbrainStepType, cfg: GbrainStepConfig | undefined): Record<string, unknown> {
-  const problem = gbrainStepProblem(type, cfg);
+export function gbrainConfigToApi(type: GbrainStepType, cfg: GbrainStepConfig | undefined, strict = true): Record<string, unknown> {
+  const problem = strict && gbrainStepProblem(type, cfg);
   if (problem) throw new Error(problem);
   const c = cfg ?? {};
   const out: Record<string, unknown> = {};

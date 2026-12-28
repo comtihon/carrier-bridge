@@ -37,7 +37,7 @@ const SECRET_META: Record<SecretField, { label: string; hint: string; refPlaceho
  * configuration in effect — the deployment's (Helm / env) or the one stored
  * here — with secrets only as how they are held. Saving stores an override
  * used instead of the deployment's; reverting deletes it. Secrets go one way:
- * the backend KMS-encrypts a typed value (or stores a Secret Manager
+ * the backend encrypts a typed value (or stores a Secret Manager
  * reference) and never returns it. A blank secret field keeps what the
  * override stores.
  */
@@ -171,7 +171,7 @@ export function SentryAdmin({ onOpenWorkflow }: {
             draft={secrets[field]}
             onChange={(d) => setSecrets((prev) => ({ ...prev, [field]: d }))}
             kmsAvailable={settings.kms_available}
-            kmsHint="No KMS key on this backend (SENTRY_SECRET_KMS_KEY / INTEGRATION_SECRET_KMS_KEY / DATASOURCE_SECRET_KMS_KEY): typed values cannot be stored. Use a Secret Manager reference bound to the Sentry host in SECRET_HOST_BINDINGS, or the Helm values."
+            kmsHint="No key to encrypt secrets with on this backend (INTEGRATION_SECRET_LOCAL_KEY / SENTRY_SECRET_KMS_KEY / INTEGRATION_SECRET_KMS_KEY / DATASOURCE_SECRET_KMS_KEY): typed values cannot be stored. Use a Secret Manager reference bound to the Sentry host in SECRET_HOST_BINDINGS, or the Helm values."
             refPlaceholder={SECRET_META[field].refPlaceholder}
             mustReenter={(hostChanged && settings[field] === "encrypted") || (dirty && missing(field))}
             reentryReason={hostChanged && settings[field] === "encrypted"

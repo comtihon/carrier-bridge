@@ -118,7 +118,7 @@ const TYPE_CLS: Record<DataSourceParamSpec["type"], string> = {
 };
 
 const inputCls =
-  "w-full px-2 py-1 rounded-md bg-slate-800 border border-slate-700 text-[11px] text-slate-300 font-mono placeholder-slate-600 focus:outline-none focus:border-slate-500";
+  "w-full px-2 py-1 rounded-md bg-slate-800 border border-slate-700 text-[11px] text-slate-300 font-mono placeholder-slate-600 focus:outline-hidden focus:border-slate-500";
 
 /** One param. Keeps its own text so half-typed JSON is not thrown away. */
 function ParamRow({
@@ -168,7 +168,7 @@ function ParamRow({
         <span className="text-[10px] font-mono text-slate-300">{spec.name}</span>
         <span
           className={clsx(
-            "px-1 rounded border text-[9px] font-mono leading-none py-0.5",
+            "px-1 rounded-sm border text-[9px] font-mono leading-none py-0.5",
             TYPE_CLS[spec.type],
           )}
         >

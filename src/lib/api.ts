@@ -19,6 +19,11 @@ import type {
   Ownership,
   Visibility,
   BrainAccess,
+  AppliedSetups,
+  GitHubApp,
+  GitHubAppManifestRequest,
+  GitHubAppsView,
+  GitHubAppUpdate,
   GitHubConnectionResult,
   GitHubInstallation,
   GitHubManifestRequest,
@@ -27,6 +32,9 @@ import type {
   GitHubPolicyView,
   GitHubSettings,
   GitHubSettingsUpdate,
+  IntegrationSetupsView,
+  SetupScope,
+  SetupSelection,
   StepTypeInfo,
   StepTypeField,
   DefaultWorkflowEntry,
@@ -305,10 +313,12 @@ export async function createWorkflowDefinition(payload: {
   name: string;
   description: string;
   steps: Array<Record<string, unknown>>;
+  on_finish?: Array<Record<string, unknown>>;
   ui?: Record<string, unknown>;
   use_meta_llm?: boolean;
   use_storage?: boolean;
   brain_access?: BrainAccess;
+  enabled?: boolean;
   visibility?: Visibility;
 }): Promise<ApiWorkflowDefinition> {
   return request<ApiWorkflowDefinition>("/workflows", {
@@ -323,6 +333,8 @@ export async function updateWorkflowDefinition(
     name: string;
     description: string;
     steps: Array<Record<string, unknown>>;
+    /** Omitted keeps the stored steps, [] removes them. */
+    on_finish?: Array<Record<string, unknown>>;
     ui?: Record<string, unknown>;
     use_meta_llm?: boolean;
     use_storage?: boolean;
@@ -711,6 +723,10 @@ export interface AgentDefinition extends Ownership, Sharing {
   brain_access?: BrainAccess;
   /** Runs of this agent allowed at once, across every workflow and user; null = unlimited. */
   max_concurrency?: number | null;
+  /** What it may be chosen for in workflows that ask for a role. */
+  roles?: string[];
+  /** `integration:<name>` for an agent an integration shipped: used when no agent of yours fits. */
+  managed_by?: string | null;
 }
 
 export type AgentRuntime = "local" | "docker" | "k8s" | "runner" | "pool";
@@ -732,6 +748,8 @@ export interface AgentCreateRequest {
   brain_access?: BrainAccess;
   /** >= 1; null = unlimited. On update, omitted keeps the stored value. */
   max_concurrency?: number | null;
+  /** On update, omitted keeps the stored ones. */
+  roles?: string[];
   visibility?: Visibility;
 }
 
@@ -751,6 +769,8 @@ export interface AgentUpdateRequest {
   brain_access?: BrainAccess;
   /** >= 1; null = unlimited. On update, omitted keeps the stored value. */
   max_concurrency?: number | null;
+  /** On update, omitted keeps the stored ones. */
+  roles?: string[];
   visibility?: Visibility;
 }
 
@@ -761,7 +781,7 @@ export async function listAgents(workflowId?: string | null): Promise<AgentDefin
 
 /** What a list of agents draws: no `agent_input` (the system prompt), no addons. */
 export type AgentSummary =
-  Pick<AgentDefinition, "id" | "name" | "description" | "default_runtime" | "max_concurrency" | "builtin"> & Ownership & Sharing & {
+  Pick<AgentDefinition, "id" | "name" | "description" | "default_runtime" | "max_concurrency" | "builtin" | "roles" | "managed_by"> & Ownership & Sharing & {
     runner_id?: string | null;
     pool_id?: string | null;
     acp_agent?: string | null;
@@ -1096,6 +1116,93 @@ export async function denyRunnerEnrollment(id: string, code: string): Promise<vo
     method: "POST",
     body: JSON.stringify({ code }),
   });
+}
+
+// ─── Connected apps ───────────────────────────────────────────────────────────
+
+/** An app such as Immich that starts workflows with a credential of its own. */
+export interface ConnectedApp {
+  id: string;
+  kind: string;
+  name: string;
+  url: string;
+  version: string;
+  /** Workflows it may start. */
+  workflows: string[];
+  /** Agents it may use. */
+  agents: string[];
+  /** False while its connection key was not used yet. */
+  connected: boolean;
+  key_expires_at: string | null;
+  owner_name: string | null;
+  created_at: string | null;
+  last_seen: string | null;
+}
+
+/** An app asking to be connected, as the approver sees it. */
+export interface AppConnection {
+  id: string;
+  kind: string;
+  name: string;
+  url: string;
+  version: string;
+  request_ip: string | null;
+  created_at: string | null;
+  expires_at: string | null;
+}
+
+export interface CreatedAppKey {
+  app: ConnectedApp;
+  /** Shown once: carrier's address and a secret that works once. */
+  key: string;
+}
+
+const APPS = "/apps";
+
+export async function listConnectedApps(): Promise<ConnectedApp[]> {
+  return request<ConnectedApp[]>(APPS);
+}
+
+/** Choose what an app may start and use. */
+export async function updateConnectedApp(
+  id: string, changes: { workflows?: string[]; agents?: string[] },
+): Promise<ConnectedApp> {
+  return request<ConnectedApp>(`${APPS}/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    body: JSON.stringify(changes),
+  });
+}
+
+/** Ends the app's access and removes the agents and workflows made for it. */
+export async function disconnectApp(id: string): Promise<void> {
+  await request<void>(`${APPS}/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+
+export async function lookupAppConnection(id: string, code: string): Promise<AppConnection> {
+  return request<AppConnection>(`${APPS}/connections/lookup`, {
+    method: "POST",
+    body: JSON.stringify({ id, code }),
+  });
+}
+
+export async function approveAppConnection(
+  id: string, payload: { code: string; agents: string[] },
+): Promise<ConnectedApp> {
+  return request<ConnectedApp>(`${APPS}/connections/${encodeURIComponent(id)}/approve`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function denyAppConnection(id: string, code: string): Promise<void> {
+  await request<unknown>(`${APPS}/connections/${encodeURIComponent(id)}/deny`, {
+    method: "POST",
+    body: JSON.stringify({ code }),
+  });
+}
+
+export async function createAppKey(payload: { kind: string; agents: string[] }): Promise<CreatedAppKey> {
+  return request<CreatedAppKey>(`${APPS}/keys`, { method: "POST", body: JSON.stringify(payload) });
 }
 
 // ─── Datasources ──────────────────────────────────────────────────────────────
@@ -2669,7 +2776,7 @@ export interface SentrySettings {
   client_secret: SentrySecretKind;
   auth_token_ref: string | null;
   client_secret_ref: string | null;
-  /** Whether the backend can KMS-encrypt a typed-in secret. */
+  /** Whether the backend can encrypt (with KMS or a local key) a typed-in secret. */
   kms_available: boolean;
   /** Paste into the Sentry internal integration's webhook URL. */
   webhook_url: string;
@@ -2754,6 +2861,75 @@ export async function getGitHubPolicy(): Promise<GitHubPolicyView> {
 
 export async function saveGitHubPolicy(policy: GitHubPolicy): Promise<GitHubPolicyView> {
   return request<GitHubPolicyView>(`${GITHUB}/policy`, { method: "PUT", body: JSON.stringify(policy) });
+}
+
+const githubApp = (name: string) => `${GITHUB}/apps/${encodeURIComponent(name)}`;
+
+/** The Apps besides the main one; null on an older backend. */
+export async function listGitHubApps(): Promise<GitHubAppsView | null> {
+  try {
+    return await request<GitHubAppsView>(`${GITHUB}/apps`);
+  } catch (e) {
+    if (isApiStatus(e, 404)) return null;
+    throw e;
+  }
+}
+
+/** Their names, for everyone who edits workflows; null on an older backend. */
+export async function listGitHubAppNames(): Promise<string[] | null> {
+  try {
+    return (await request<{ names: string[] }>(`${GITHUB}/app-names`)).names;
+  } catch (e) {
+    if (isApiStatus(e, 404)) return null;
+    throw e;
+  }
+}
+
+export async function saveGitHubApp(name: string, update: GitHubAppUpdate): Promise<GitHubApp> {
+  return request<GitHubApp>(githubApp(name), { method: "PUT", body: JSON.stringify(update) });
+}
+
+/** Delete what is stored here; an App of the deployment with this name is used again. */
+export async function deleteGitHubApp(name: string): Promise<void> {
+  return request<void>(githubApp(name), { method: "DELETE" });
+}
+
+/** Ask GitHub for the App's status, permissions and installations anew. */
+export async function testGitHubApp(name: string): Promise<GitHubApp> {
+  return request<GitHubApp>(`${githubApp(name)}/test`, { method: "POST" });
+}
+
+/** "Create on GitHub" for a named App; `startGitHubManifest` is the main App's. */
+export async function startGitHubAppManifest(name: string, body: GitHubAppManifestRequest): Promise<GitHubManifestStart> {
+  return request<GitHubManifestStart>(`${githubApp(name)}/manifest`, { method: "POST", body: JSON.stringify(body) });
+}
+
+// ─── Setups integrations ship ────────────────────────────────────────────────
+
+const setupsOf = (integration: string) => `/integrations/${encodeURIComponent(integration)}/setups`;
+
+/** What an integration offers to set up; null when it offers nothing or the backend is older. */
+export async function getIntegrationSetups(integration: string): Promise<IntegrationSetupsView | null> {
+  try {
+    return await request<IntegrationSetupsView>(setupsOf(integration));
+  } catch (e) {
+    if (isApiStatus(e, 404)) return null;
+    throw e;
+  }
+}
+
+/** The same with the prerequisites of the chosen repositories. Changes nothing. */
+export async function checkIntegrationSetups(integration: string, scope: SetupScope): Promise<IntegrationSetupsView> {
+  return request<IntegrationSetupsView>(`${setupsOf(integration)}/check`, { method: "POST", body: JSON.stringify(scope) });
+}
+
+export async function applyIntegrationSetups(integration: string, selection: SetupSelection): Promise<AppliedSetups> {
+  return request<AppliedSetups>(setupsOf(integration), { method: "POST", body: JSON.stringify(selection) });
+}
+
+/** Remember whether the setups are suggested. */
+export async function skipIntegrationSetups(integration: string, skipped: boolean): Promise<void> {
+  await request<{ skipped: boolean }>(`${setupsOf(integration)}/skip`, { method: "POST", body: JSON.stringify({ skipped }) });
 }
 
 // ─── gbrain (shared memory) settings ─────────────────────────────────────────

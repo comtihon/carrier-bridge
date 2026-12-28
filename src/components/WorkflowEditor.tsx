@@ -33,6 +33,7 @@ import {
 } from "js-yaml";
 import { clsx } from "clsx";
 import { deriveEdges, END_MARKER } from "@/lib/graphEdges";
+import { isPlainRecord, mergeEdits, mergeRouting, otherFields, otherWorkflowFields, sameValue, withoutRouting } from "@/lib/loadedDefinition";
 import type {
   ApiStepType,
   BrainAccess,
@@ -48,10 +49,11 @@ import { DatasourceParamsEditor } from "@/components/DatasourceParamsEditor";
 import { agentDisplayName, autoUpdateOf, proxyUpdateText } from "@/lib/runners";
 import { RuntimeSelect } from "./RuntimeSelect";
 import { AddonsEditor } from "./AddonsEditor";
+import { StepWhenField } from "./StepWhenField";
 import { AgentStepMcpAccess } from "./McpAccessEditor";
 import { applyServerToggles } from "@/lib/mcpAccess";
 import { roleAgents, type RuntimeSelection } from "@/lib/agentUsage";
-import { fetchWorkflows, listRunners, updateRunner, listRuntimePools, type RuntimePool, type AgentRuntime, type Runner, listAgents, getAgent, createAgent, updateAgent, updateAgentAddons, deleteAgent, listMcpIntegrations, listAgentTools, type AgentToolInfo, type AgentDefinition, type McpIntegration, listDatasources, createDatasource, updateDatasource, deleteDatasource, probeDatasource, tryDatasourceOperation, fetchDatasourceSchema, uploadDatasourceSchema, listConfigKeys, listServiceIdentities, getGoogleSheetsTemplate, DATASOURCE_SECRET_REDACTED, type GoogleSheetsTemplate, type DataSourceDefinition, type DataSourceKind, type DataSourceAuth, type DataSourceAuthWrite, type ServiceIdentitiesResponse, type DataSourceOperation, type DataSourceParamSpec, type DiscoveredSchema, type SchemaImportResult, type TryOperationDestructivePlan, listEvents, createEvent, updateEvent, deleteEvent, EventNameConflictError, type EventDefinition } from "@/lib/api";
+import { fetchWorkflows, listRunners, updateRunner, listRuntimePools, type RuntimePool, type AgentRuntime, type Runner, listAgents, getAgent, createAgent, updateAgent, updateAgentAddons, deleteAgent, listMcpIntegrations, listAgentTools, type AgentToolInfo, type AgentDefinition, type McpIntegration, listDatasources, createDatasource, updateDatasource, deleteDatasource, probeDatasource, tryDatasourceOperation, fetchDatasourceSchema, uploadDatasourceSchema, listConfigKeys, listServiceIdentities, getGoogleSheetsTemplate, DATASOURCE_SECRET_REDACTED, type GoogleSheetsTemplate, type DataSourceDefinition, type DataSourceKind, type DataSourceAuth, type DataSourceAuthWrite, type ServiceIdentitiesResponse, type DataSourceOperation, type DataSourceParamSpec, type DiscoveredSchema, type createWorkflowDefinition, type SchemaImportResult, type TryOperationDestructivePlan, listEvents, createEvent, updateEvent, deleteEvent, EventNameConflictError, type EventDefinition } from "@/lib/api";
 import { BACKEND_URL } from "@/lib/config";
 import { PythonStepFields } from "./PythonStepFields";
 import { AgentSessionFields } from "./AgentSessionFields";
@@ -92,6 +94,10 @@ import { BaseCanvas } from "./workflow-canvas/BaseCanvas";
 import { defaultDynamicConfig, isDynamicWorkflow, pickDynamicConfig } from "./dynamic/dynamicWorkflow";
 import { DynamicStepFields } from "./dynamic/DynamicStepFields";
 import { GithubStepFields, PassthroughStepFields } from "./GithubStepFields";
+import { GithubTriggerFields } from "./GithubTriggerFields";
+import { EndRouteField } from "./EndRouteField";
+import { DanglingRoutesField } from "./DanglingRoutesField";
+import { type ApiRoute, edgePlaces, pickDanglingRoutes, pickEndRoutes, withEndRoutes } from "@/lib/endRoutes";
 import { isPassthroughStepType, pickPassthrough } from "@/lib/passthroughStep";
 import { DynamicWorkflowEditor } from "./dynamic/DynamicWorkflowEditor";
 import { configToRFNode, snakePosition, rfNodeToConfig, isAddonNodeType, stepDisplayLabel } from "./workflow-canvas/utils/nodeUtils";
@@ -190,11 +196,25 @@ const GBRAIN_PALETTE_GROUP: { label: string; items: Array<{ type: ApiStepType; l
   ],
 };
 
+// Offered by the step-type catalogue too: an older backend would refuse them.
+const GITHUB_PALETTE_GROUP: { label: string; items: Array<{ type: ApiStepType; label: string }> } = {
+  label: "GitHub",
+  items: [
+    { type: "github_trigger", label: "GitHub Trigger" },
+    { type: "github",         label: "GitHub"         },
+  ],
+};
+
+/** A group with only the nodes the catalogue offers, or null. */
+function offeredGroup(group: typeof GBRAIN_PALETTE_GROUP, available: ReadonlySet<string> | null) {
+  if (!available) return null;
+  const items = group.items.filter((i) => available.has(i.type));
+  return items.length ? { ...group, items } : null;
+}
+
 /** The gbrain group with only the nodes the catalogue offers, or null. */
 export function gbrainPaletteGroup(available: ReadonlySet<string> | null) {
-  if (!available) return null;
-  const items = GBRAIN_PALETTE_GROUP.items.filter((i) => available.has(i.type));
-  return items.length ? { ...GBRAIN_PALETTE_GROUP, items } : null;
+  return offeredGroup(GBRAIN_PALETTE_GROUP, available);
 }
 
 const PALETTE_ITEMS: Array<{ type: ApiStepType; label: string }> =
@@ -210,7 +230,38 @@ const OPERATOR_ITEMS: Array<{ type: ApiStepType; label: string }> = [
 
 // ─── Serialization: EditableNodeConfig → API step dict ────────────────────────
 
+/**
+ * The step to save, without its routing (see `editableToApiPayload`). Of a
+ * loaded step only what the user changed is written anew; all other fields,
+ * known here or not, stay as they were loaded.
+ */
 export function configToApiStep(config: EditableNodeConfig): Record<string, unknown> {
+  const edited = serializeStep(config);
+  if (!config.loaded) return edited;
+  const loaded = withoutRouting(config.loaded);
+  const before = apiStepToConfig(loaded);
+  // Some fields are read but not always written (a Slack `text` while the
+  // action is `history`): those are cleared when the config they fill changed.
+  const { id, type } = loaded;
+  const blank = apiStepToConfig({ id, type });
+  const wasCleared = (key: string) => {
+    const filled = apiStepToConfig({ id, type, [key]: loaded[key] });
+    return (Object.keys(filled) as Array<keyof EditableNodeConfig>).some((field) =>
+      field !== "loaded" && !sameValue(filled[field], blank[field]) && !sameValue(before[field], config[field]));
+  };
+  const step = mergeEdits(loaded, serializeStep(before, false), edited, wasCleared);
+  if (type === "langgraph-agent" || type === "claude-agent") {
+    // A blank session option would override the agent's default with nothing.
+    for (const key of ["model", "reasoning_effort", "acp_config_options"]) {
+      const value = step[key];
+      if (typeof value === "string" ? !value.trim() : isPlainRecord(value) && !Object.keys(value).length) delete step[key];
+    }
+  }
+  return step;
+}
+
+/** The fields this editor knows. `strict` refuses a step that cannot be saved as it stands. */
+function serializeStep(config: EditableNodeConfig, strict = true): Record<string, unknown> {
   const step: Record<string, unknown> = { id: config.id, type: config.type };
   if (config.name)        step.name        = config.name;
   if (config.description) step.description = config.description;
@@ -365,17 +416,19 @@ export function configToApiStep(config: EditableNodeConfig): Record<string, unkn
       if (config.brain_write_prefixes !== undefined) step.brain_write_prefixes = config.brain_write_prefixes;
       if (config.user_template)    step.user_template    = config.user_template;
       if (config.ignore_errors)    step.ignore_errors    = true;
+      if (config.health_timeout)   step.health_timeout   = config.health_timeout;
       break;
     case "data_source":
       if (config.source)     step.source     = config.source;
       if (config.operation)  step.operation  = config.operation;
       if (config.params && Object.keys(config.params).length) step.params = config.params;
+      if (config.limit)      step.limit      = config.limit;
       if (config.output_key) step.output_key = config.output_key;
       break;
     case "combined_datasource": {
       // Parts are saved exactly as edited — unknown keys included — so the
       // backend's part schema can grow without the editor dropping fields.
-      const problem = combinedPartsProblem(config.parts, config.output_part);
+      const problem = strict && combinedPartsProblem(config.parts, config.output_part);
       if (problem) throw new Error(`Step "${config.id}": ${problem}`);
       step.parts = config.parts ?? [];
       if (config.output_part) step.output = config.output_part;
@@ -389,12 +442,12 @@ export function configToApiStep(config: EditableNodeConfig): Record<string, unkn
       // `name` becomes a filename, so a blank or duplicated one is a real
       // config error and refusing the save is the honest response. An empty
       // list is not an error: a node just dropped on the canvas has none.
-      const problem = dataStepProblem(config);
+      const problem = strict && dataStepProblem(config);
       if (problem) throw new Error(`Step "${config.id}": ${problem}`);
       if (selections.length) {
         step.selections = selections.map((sel) => ({
-          name: sel.name.trim(),
-          from: sel.from.trim(),
+          name: sel.name?.trim(),
+          from: sel.from?.trim(),
           format: sel.format,
         }));
       }
@@ -452,7 +505,7 @@ export function configToApiStep(config: EditableNodeConfig): Record<string, unkn
     case "gbrain_events":
     case "gbrain_next_item":
       try {
-        Object.assign(step, gbrainConfigToApi(config.type, config.gbrain));
+        Object.assign(step, gbrainConfigToApi(config.type, config.gbrain, strict));
       } catch (err) {
         throw new Error(`Step "${config.id}": ${err instanceof Error ? err.message : String(err)}`);
       }
@@ -464,18 +517,16 @@ export function configToApiStep(config: EditableNodeConfig): Record<string, unkn
       if (config.passthrough) Object.assign(step, config.passthrough);
       break;
   }
+  if (config.when) step.when = config.when;
   if (config.max_loops !== undefined) step.max_loops = config.max_loops;
   if (config.success_criteria) step.success_criteria = config.success_criteria;
   if (config.fail_criteria) step.fail_criteria = config.fail_criteria;
-  if (config.slack_notifications) step.slack_notifications = true;
+  // A dynamic step has it in its own config, where it is edited.
+  if (config.slack_notifications && config.type !== "dynamic") step.slack_notifications = true;
   return step;
 }
 
 /** A string list from the API: an array, or a comma-separated string (hand-written YAML). */
-function isPlainRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === "object" && v !== null && !Array.isArray(v);
-}
-
 function listOf(v: unknown): string[] | undefined {
   const items = Array.isArray(v) ? v.map(String) : typeof v === "string" ? v.split(",") : [];
   const out = items.map((s) => s.trim()).filter(Boolean);
@@ -488,7 +539,9 @@ export function apiStepToConfig(step: Record<string, unknown>): EditableNodeConf
     id:                   String(step.id ?? ""),
     type:                 (step.type as ApiStepType) ?? "llm",
     name:                 String(step.name ?? step.id ?? ""),
+    loaded:               step,
     description:          step.description as string | undefined,
+    when:                 typeof step.when === "string" ? step.when : undefined,
     success_criteria:     step.success_criteria as string | undefined,
     fail_criteria:        step.fail_criteria as string | undefined,
     llm_provider:         step.llm_provider as string | undefined,
@@ -551,6 +604,7 @@ export function apiStepToConfig(step: Record<string, unknown>): EditableNodeConf
     mcp_access:           isPlainRecord(step.mcp_access) ? step.mcp_access as EditableNodeConfig["mcp_access"] : undefined,
     image:                step.image as string | undefined,
     helm_chart:           step.helm_chart as string | undefined,
+    health_timeout:       step.health_timeout as number | undefined,
     compression_level:    (step.compression_level as "none" | "lite" | "full" | "ultra" | undefined) ?? "none",
     reasoning_effort:     step.reasoning_effort as string | undefined,
     acp_config_options:   step.acp_config_options as Record<string, string> | undefined,
@@ -586,6 +640,7 @@ export function apiStepToConfig(step: Record<string, unknown>): EditableNodeConf
     pr_url:               step.pr_url as string | undefined,
     dynamic:              step.type === "dynamic" ? pickDynamicConfig(step) : undefined,
     passthrough:          pickPassthrough(step),
+    end_routes:           pickEndRoutes(step),
     gbrain:               gbrainConfigFromApi(step),
     brain_write_prefixes: Array.isArray(step.brain_write_prefixes) || typeof step.brain_write_prefixes === "string"
       ? step.brain_write_prefixes as string[] | string : undefined,
@@ -675,42 +730,84 @@ function sortNodesByEdges(
   return sorted;
 }
 
+/** Where a step goes, as its outgoing edges say. */
+function drawnRouting(
+  type: string,
+  out: EditableWorkflowDefinition["edges"],
+  { end_routes: endRoutes, dangling_routes: dangling }: Pick<EditableNodeConfig, "end_routes" | "dangling_routes">,
+  places: ReadonlyMap<string, number>,
+): Record<string, unknown> {
+  const placed = (drawn: ApiRoute[], ends?: EditableNodeConfig["end_routes"]) =>
+    withEndRoutes(drawn, ends, dangling, out.map((e) => places.get(e.id)));
+  if (type === "parallel") {
+    const targets = placed(out.map((e) => ({ next: e.target }))).map((r) => r.next);
+    return targets.length > 0 ? { targets } : {};
+  }
+  // Nothing drawn leaving this node, so say so. Omitting `next` does not
+  // mean "ends here" — the engine falls through to the next step in the
+  // saved array, which is how a convergence node once acquired an edge into
+  // a branch nobody connected it to and looped the tail of the graph. On a
+  // canvas an unconnected output is a terminus; this is what writes that down.
+  if (out.length === 0 && !dangling?.length) return { next: END_MARKER };
+  // Force `routes:` form (instead of `next:`) whenever any outgoing edge
+  // carries a condition or a wait — `next:` has no place to put them, and a
+  // dropped condition would let the run pass where it must not.
+  const needsRoutes = !!endRoutes?.length || !!dangling?.length || out.some((e) =>
+    !!e.data?.condition || (typeof e.data?.wait_seconds === "number" && e.data.wait_seconds > 0));
+  if (out.length === 1 && !needsRoutes) return { next: out[0].target };
+  return {
+    routes: placed(out.map((e) => {
+      const r: ApiRoute = { next: e.target };
+      const cond = e.data?.condition;
+      if (cond) r.when = cond;
+      const wait = e.data?.wait_seconds;
+      if (typeof wait === "number" && wait > 0) r.wait_seconds = wait;
+      return r;
+    }), endRoutes),
+  };
+}
+
+/** The fields a loaded addon entry has written onto the step it is attached to. */
+function addonStepKeys(addon: Record<string, unknown>): string[] {
+  if (addon.type === "pvc") return ["pvc_name", "pvc_mount_point", "pvc_ttl"];
+  if (addon.type === "slack") return ["slack_token", "slack_channel", "slack_payload", "slack_input_key"].filter((key) => addon[key]);
+  return [];
+}
+
+/** The ids of a raw definition's steps. */
+function stepIds(definition: Record<string, unknown>): string[] {
+  return Array.isArray(definition.steps) ? definition.steps.map((s: Record<string, unknown>) => String(s.id ?? "")) : [];
+}
+
+type WorkflowPayload = Parameters<typeof createWorkflowDefinition>[0];
+
 /** Convert a full editable workflow → payload for POST / PUT. */
-export function editableToApiPayload(wf: EditableWorkflowDefinition) {
+export function editableToApiPayload(wf: EditableWorkflowDefinition): WorkflowPayload {
   // Exclude addon-only nodes (e.g. slack-addon, pvc-addon) from the step list
   const stepNodes = wf.nodes.filter((n) => {
     const t = (n as unknown as Record<string, unknown>).type;
     return t !== "slack-addon" && t !== "pvc-addon" && t !== "mcp-addon" && t !== "tools-addon" && t !== "s3-addon" && t !== "datasource-addon";
   });
+  const loadedUi = isPlainRecord(wf.loaded?.definition.ui) ? wf.loaded.definition.ui : {};
+  const loadedAddons = Array.isArray(loadedUi.addons) ? loadedUi.addons.filter(isPlainRecord) : [];
+  const loadedIds = new Set(wf.loaded ? stepIds(wf.loaded.definition) : []);
   const sorted = sortNodesByEdges(stepNodes, wf.edges);
   const builtSteps: Array<Record<string, unknown>> = sorted.map((node) => {
     const step = configToApiStep(node);
-    const out = wf.edges.filter((e) => e.source === node.id);
-    // Force `routes:` form (instead of `next:`) whenever any outgoing edge
-    // carries a wait — `next:` has no place to put it.
-    const anyWait = out.some((e) => typeof e.data?.wait_seconds === "number" && e.data.wait_seconds > 0);
-    if (node.type === "parallel") {
-      if (out.length > 0) step.targets = out.map((e) => e.target);
-    } else if (out.length === 0) {
-      // Nothing drawn leaving this node, so say so. Omitting `next` does not
-      // mean "ends here" — the engine falls through to the next step in the
-      // saved array, which is how a convergence node once acquired an edge into
-      // a branch nobody connected it to and looped the tail of the graph. On a
-      // canvas an unconnected output is a terminus; this is what writes that down.
-      step.next = END_MARKER;
-    } else if (out.length === 1 && !anyWait) {
-      step.next = out[0].target;
-    } else if (out.length >= 1) {
-      step.routes = out.map((e) => {
-        const r: Record<string, string | number> = { next: e.target };
-        const cond = e.data?.condition;
-        if (cond) r.when = cond;
-        const wait = e.data?.wait_seconds;
-        if (typeof wait === "number" && wait > 0) r.wait_seconds = wait;
-        return r;
-      });
+    // An addon node owns its fields on the step: detached or cleared, they go.
+    for (const addon of loadedAddons) {
+      if (addon.attachedTo !== node.loaded?.id) continue;
+      for (const key of addonStepKeys(addon)) delete step[key];
     }
-    return step;
+    const out = wf.edges.filter((e) => e.source === node.id);
+    const loaded = node.loaded;
+    if (!loaded || !wf.loaded) return { ...step, ...drawnRouting(node.type, out, node, new Map()) };
+    const loadedOut = wf.loaded.edges.filter((e) => e.source === loaded.id);
+    const undrawn = { end_routes: pickEndRoutes(loaded), dangling_routes: pickDanglingRoutes(loaded, loadedIds) };
+    const places = edgePlaces(loaded, loadedOut, [...(undrawn.end_routes ?? []), ...(undrawn.dangling_routes ?? [])]);
+    const routing = drawnRouting(node.type, out, node, places);
+    const base = drawnRouting(String(loaded.type ?? ""), loadedOut, undrawn, places);
+    return { ...step, ...mergeRouting(loaded, base, routing) };
   });
   // Push slack_token / slack_payload from attached addon nodes onto the agent step
   for (const n of wf.nodes) {
@@ -733,16 +830,19 @@ export function editableToApiPayload(wf: EditableWorkflowDefinition) {
     target.pvc_mount_point = (raw.pvc_mount_point as string) || "";
     target.pvc_ttl = (raw.pvc_ttl as string) || "1h";
   }
-  return {
+  const payload: WorkflowPayload = {
     id:          wf.id,
     name:        wf.name,
     description: wf.description ?? "",
     steps: builtSteps,
     ...(() => {
       const uiEdges: Record<string, { waypoints: Array<{ x: number; y: number }> }> = {};
+      const loadedEdges = isPlainRecord(loadedUi.edges) ? loadedUi.edges : {};
       for (const e of wf.edges) {
+        const key = `${e.source}:${e.target}`;
+        const others = isPlainRecord(loadedEdges[key]) ? otherFields(loadedEdges[key], ["waypoints"]) : {};
         const wp = (e.data as { waypoints?: Array<{ x: number; y: number }> } | undefined)?.waypoints;
-        if (wp && wp.length > 0) uiEdges[`${e.source}:${e.target}`] = { waypoints: wp };
+        if (wp && wp.length > 0) uiEdges[key] = { ...others, waypoints: wp };
       }
       const slackAddonNodes = wf.nodes.filter((n) => (n as unknown as Record<string, unknown>).type === "slack-addon");
       const pvcAddonNodes = wf.nodes.filter((n) => (n as unknown as Record<string, unknown>).type === "pvc-addon");
@@ -815,16 +915,23 @@ export function editableToApiPayload(wf: EditableWorkflowDefinition) {
             allowed_operations: (raw.allowed_operations as string[] | undefined) ?? undefined,
           };
         }),
-      ];
+      ].map((entry) => {
+        const node = wf.nodes.find((n) => n.id === entry.id);
+        return { ...otherFields(node?.loaded, Object.keys(entry)), ...entry };
+      });
+      // Addons of a kind this editor has no node for, and what else `ui` holds.
+      const otherAddons = loadedAddons.filter((a) => !isAddonNodeType(`${String(a.type)}-addon`));
+      const otherUi = otherFields(loadedUi, ["nodes", "edges", "addons"]);
       const hasNodes = wf.layout && Object.keys(wf.layout).length > 0;
       const hasEdges = Object.keys(uiEdges).length > 0;
-      const hasAddons = uiAddons.length > 0;
-      if (!hasNodes && !hasEdges && !hasAddons) return {};
+      const hasAddons = uiAddons.length + otherAddons.length > 0;
+      if (!hasNodes && !hasEdges && !hasAddons && Object.keys(otherUi).length === 0) return {};
       return {
         ui: {
+          ...otherUi,
           ...(hasNodes ? { nodes: wf.layout } : {}),
           ...(hasEdges ? { edges: uiEdges } : {}),
-          ...(hasAddons ? { addons: uiAddons } : {}),
+          ...(hasAddons ? { addons: [...uiAddons, ...otherAddons] } : {}),
         },
       };
     })(),
@@ -832,6 +939,8 @@ export function editableToApiPayload(wf: EditableWorkflowDefinition) {
     use_storage: wf.use_storage ?? false,
     brain_access: brainAccessOf(wf.brain_access),
   };
+  // `on_finish`, `fail_on_quota` and whatever else the editor does not show.
+  return { ...payload, ...otherWorkflowFields(wf.loaded, [...Object.keys(payload), "ui"]) };
 }
 
 // ─── YAML round-trip helpers ──────────────────────────────────────────────────
@@ -894,8 +1003,18 @@ export function yamlToWorkflow(
   if (!Array.isArray(obj.steps)) {
     throw new Error('Invalid workflow YAML: missing "steps" array');
   }
-  const rawSteps = obj.steps as Record<string, unknown>[];
-  const nodes = rawSteps.map(apiStepToConfig);
+  return definitionToEditable(obj, fallback);
+}
+
+/** A definition as the backend or YAML has it → the editor's shape. */
+export function definitionToEditable(
+  obj: Record<string, unknown>,
+  fallback: Pick<EditableWorkflowDefinition, "id" | "name" | "description" | "isNew">,
+): EditableWorkflowDefinition {
+  const rawSteps = Array.isArray(obj.steps) ? obj.steps as Record<string, unknown>[] : [];
+  const known = new Set(stepIds(obj));
+  const nodes = rawSteps.map((step): EditableNodeConfig =>
+    ({ ...apiStepToConfig(step), dangling_routes: pickDanglingRoutes(step, known) }));
 
   type UiEdgeLayoutShape = Record<string, { waypoints: Array<{ x: number; y: number }> }>;
   const uiEdgeLayout = (obj.ui as Record<string, unknown> | undefined)?.edges as
@@ -909,13 +1028,14 @@ export function yamlToWorkflow(
   );
 
   const uiObj = obj.ui as Record<string, unknown> | undefined;
-  const uiNodes = uiObj?.nodes as Record<string, { x: number; y: number }> | undefined;
+  const layout = { ...(uiObj?.nodes as Record<string, { x: number; y: number }> | undefined) };
 
   // Restore addon nodes from ui.addons
   type AddonEntry = { id: string; type: string; attachedTo?: string | null; position?: { x: number; y: number } | null; slack_token?: string; slack_channel?: string; slack_payload?: string; slack_input_key?: string };
   const uiAddons = uiObj?.addons as AddonEntry[] | undefined;
   if (uiAddons) {
     for (const addon of uiAddons) {
+      if (addon.position) layout[addon.id] = addon.position;
       if (addon.type === "slack") {
         const entry: Record<string, unknown> = {
           id: addon.id,
@@ -923,6 +1043,7 @@ export function yamlToWorkflow(
           name: "Slack",
           position: addon.position ?? { x: 0, y: 0 },
           attachedTo: addon.attachedTo ?? null,
+          loaded: addon,
           slack_notifications: undefined,
         };
         if (addon.slack_token) entry.slack_token = addon.slack_token;
@@ -938,6 +1059,7 @@ export function yamlToWorkflow(
           name: "PVC",
           position: addon.position ?? { x: 0, y: 0 },
           attachedTo: addon.attachedTo ?? null,
+          loaded: addon,
           pvc_name: (parentStep?.pvc_name as string) ?? "",
           pvc_mount_point: (parentStep?.pvc_mount_point as string) ?? "",
           pvc_ttl: (parentStep?.pvc_ttl as string) ?? "1h",
@@ -950,6 +1072,7 @@ export function yamlToWorkflow(
           name: "MCP",
           position: addon.position ?? { x: 0, y: 0 },
           attachedTo: addon.attachedTo ?? null,
+          loaded: addon,
           servers: (addon as unknown as Record<string, unknown>).servers ?? {},
         };
         (nodes as unknown as Array<Record<string, unknown>>).push(entry);
@@ -960,6 +1083,7 @@ export function yamlToWorkflow(
           name: "Tools",
           position: addon.position ?? { x: 0, y: 0 },
           attachedTo: addon.attachedTo ?? null,
+          loaded: addon,
           tools: (addon as unknown as Record<string, unknown>).tools ?? {},
         };
         (nodes as unknown as Array<Record<string, unknown>>).push(entry);
@@ -970,6 +1094,7 @@ export function yamlToWorkflow(
           name: "S3 Storage",
           position: addon.position ?? { x: 0, y: 0 },
           attachedTo: addon.attachedTo ?? null,
+          loaded: addon,
           s3_bucket: (addon as unknown as Record<string, unknown>).s3_bucket ?? "",
           s3_path: (addon as unknown as Record<string, unknown>).s3_path ?? "",
         };
@@ -981,6 +1106,7 @@ export function yamlToWorkflow(
           name: "Datasource",
           position: addon.position ?? { x: 0, y: 0 },
           attachedTo: addon.attachedTo ?? null,
+          loaded: addon,
           datasource_id: (addon as unknown as Record<string, unknown>).datasource_id ?? "",
           allowed_operations: (addon as unknown as Record<string, unknown>).allowed_operations ?? [],
         };
@@ -996,32 +1122,20 @@ export function yamlToWorkflow(
     nodes,
     edges,
     isNew: fallback.isNew,
-    layout: uiNodes ?? {},
-    // The YAML carries the workflow flags too (workflowToYaml dumps the full
-    // payload); dropping them here would reset them on a YAML-mode save.
+    layout,
+    loaded: { definition: obj, edges },
+    // Dropping the workflow flags here would reset them on a save.
     ...(typeof obj.use_meta_llm === "boolean" ? { use_meta_llm: obj.use_meta_llm } : {}),
     ...(typeof obj.use_storage === "boolean" ? { use_storage: obj.use_storage } : {}),
     ...(obj.brain_access !== undefined ? { brain_access: brainAccessOf(obj.brain_access) } : {}),
   };
 }
 
-/**
- * Convert a raw workflow API response object (as returned by GET /api/v1/workflows/:id)
- * directly to an EditableWorkflowDefinition, without the caller needing to import js-yaml.
- * Used by WorkflowDetail to build the run canvas.
- */
+/** `definitionToEditable` for a workflow as returned by GET /api/v1/workflows/:id. */
 export function apiWorkflowToEditable(
   wf: Record<string, unknown>,
 ): EditableWorkflowDefinition {
-  const rawSteps = Array.isArray(wf.steps) ? (wf.steps as Record<string, unknown>[]) : [];
-  const yamlText = yamlDump({
-    id:          wf.id,
-    name:        wf.name,
-    description: wf.description,
-    steps:       rawSteps,
-    ui:          wf.ui,
-  }, { schema: workflowDumpSchema });
-  return yamlToWorkflow(yamlText, {
+  return definitionToEditable(wf, {
     id:          String(wf.id   ?? ""),
     name:        String(wf.name ?? ""),
     description: wf.description as string | undefined,
@@ -1125,7 +1239,7 @@ function YamlEditor({
           onScroll={syncScroll}
           readOnly={readonly}
           spellCheck={false}
-          className="absolute inset-0 overflow-auto p-4 bg-transparent text-transparent resize-none focus:outline-none w-full h-full font-mono text-xs leading-5 whitespace-pre"
+          className="absolute inset-0 overflow-auto p-4 bg-transparent text-transparent resize-none focus:outline-hidden w-full h-full font-mono text-xs leading-5 whitespace-pre"
           style={{ caretColor: "white" }}
         />
       </div>
@@ -1162,7 +1276,7 @@ function SlackAddonToggle({
           onClick={onClear}
           disabled={readonly}
           className={clsx(
-            "px-2 py-0.5 rounded text-[10px] font-medium transition-colors",
+            "px-2 py-0.5 rounded-sm text-[10px] font-medium transition-colors",
             !isCustom ? "bg-slate-600 text-slate-100" : "bg-slate-800 text-slate-500 hover:text-slate-300",
           )}
         >Default</button>
@@ -1170,7 +1284,7 @@ function SlackAddonToggle({
           onClick={onEnable}
           disabled={readonly}
           className={clsx(
-            "px-2 py-0.5 rounded text-[10px] font-medium transition-colors",
+            "px-2 py-0.5 rounded-sm text-[10px] font-medium transition-colors",
             isCustom ? "bg-sky-700 text-sky-100" : "bg-slate-800 text-slate-500 hover:text-slate-300",
           )}
         >Custom</button>
@@ -1275,7 +1389,7 @@ function McpAddonPanel({ servers, attachedTo, agentId, readonly, onServersChange
           value={nameFilter}
           onChange={(e) => setNameFilter(e.target.value)}
           disabled={readonly}
-          className="flex-1 rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-orange-500"
+          className="flex-1 rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-orange-500"
         />
       </div>
       <label className="flex items-center gap-2 text-xs text-slate-400 cursor-pointer select-none">
@@ -1315,13 +1429,13 @@ function McpAddonPanel({ servers, attachedTo, agentId, readonly, onServersChange
                 <span className="text-[9px] text-slate-600 font-mono">{mc.transport}</span>
                 {mc.configured === false && (
                   <span title="Declared on the backend but not reachable — missing endpoint, command, or bearer token"
-                    className="text-[9px] px-1 rounded bg-amber-900/50 text-amber-300">
+                    className="text-[9px] px-1 rounded-sm bg-amber-900/50 text-amber-300">
                     incomplete
                   </span>
                 )}
                 {mc.enabled === false && (
                   <span title="Turned off on the backend — checking it here grants nothing"
-                    className="text-[9px] px-1 rounded bg-slate-700/70 text-slate-400">
+                    className="text-[9px] px-1 rounded-sm bg-slate-700/70 text-slate-400">
                     disabled
                   </span>
                 )}
@@ -1390,7 +1504,7 @@ function ToolsAddonPanel({ tools, attachedTo, agentId, readonly, onToolsChange }
         backend&apos;s tool registry.
       </div>
       {loadError && (
-        <p className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded px-2 py-1">{loadError}</p>
+        <p className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded-sm px-2 py-1">{loadError}</p>
       )}
       {!loadError && available.length === 0 && stale.length === 0 && (
         <p className="text-[10px] text-slate-500 italic">
@@ -1412,7 +1526,7 @@ function ToolsAddonPanel({ tools, attachedTo, agentId, readonly, onToolsChange }
                 {tool.label || tool.name}
                 {!tool.configured && (
                   <span title="Some of this tool's env vars have no value on the backend"
-                    className="text-[9px] px-1 rounded bg-amber-900/50 text-amber-300">
+                    className="text-[9px] px-1 rounded-sm bg-amber-900/50 text-amber-300">
                     incomplete
                   </span>
                 )}
@@ -1436,7 +1550,7 @@ function ToolsAddonPanel({ tools, attachedTo, agentId, readonly, onToolsChange }
               className="accent-amber-500"
             />
             {name}
-            <span className="text-[9px] px-1 rounded bg-amber-900/50 text-amber-300">not in registry</span>
+            <span className="text-[9px] px-1 rounded-sm bg-amber-900/50 text-amber-300">not in registry</span>
           </label>
         ))}
       </div>
@@ -1490,7 +1604,7 @@ function S3AddonPanel({ s3Bucket, s3Path, attachedTo, agentId, readonly, onChang
           onChange={(e) => handleChange(e.target.value, s3Path)}
           disabled={readonly}
           className={clsx(
-            "w-full rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-none focus:ring-1 focus:ring-amber-500",
+            "w-full rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-amber-500",
             readonly && "opacity-60 cursor-not-allowed",
           )}
         />
@@ -1503,7 +1617,7 @@ function S3AddonPanel({ s3Bucket, s3Path, attachedTo, agentId, readonly, onChang
           onChange={(e) => handleChange(s3Bucket, e.target.value)}
           disabled={readonly}
           className={clsx(
-            "w-full rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-none focus:ring-1 focus:ring-amber-500",
+            "w-full rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-amber-500",
             readonly && "opacity-60 cursor-not-allowed",
           )}
         />
@@ -1691,7 +1805,7 @@ export function DatasourceAddonPanel({
           disabled={readonly}
           aria-label="Datasource"
           className={clsx(
-            "w-full rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500",
+            "w-full rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-cyan-500",
             readonly && "opacity-60 cursor-not-allowed",
           )}
         >
@@ -1735,7 +1849,7 @@ export function DatasourceAddonPanel({
                     onChange={(e) => setOpFilter(e.target.value)}
                     placeholder="filter operations…"
                     aria-label="Filter operations"
-                    className="w-full rounded bg-slate-800 border border-slate-600 pl-7 pr-2 py-1 text-xs font-mono text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                    className="w-full rounded-sm bg-slate-800 border border-slate-600 pl-7 pr-2 py-1 text-xs font-mono text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-cyan-500"
                   />
                 </div>
                 <button
@@ -2092,7 +2206,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
           <button
             onClick={onTogglePin}
             title="Unpin panel"
-            className="p-1 rounded text-sky-400 hover:bg-slate-800 transition-colors"
+            className="p-1 rounded-sm text-sky-400 hover:bg-slate-800 transition-colors"
           >
             <Pin className="w-3.5 h-3.5" />
           </button>
@@ -2106,7 +2220,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
               onChange={(e) => onWorkflowNameChange?.(e.target.value)}
               disabled={readonly}
               className={clsx(
-                "w-full rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-amber-500",
+                "w-full rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-amber-500",
                 readonly && "opacity-60 cursor-not-allowed",
               )}
             />
@@ -2118,7 +2232,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
               disabled={readonly}
               rows={3}
               className={clsx(
-                "w-full rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-amber-500 resize-none",
+                "w-full rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-amber-500 resize-none",
                 readonly && "opacity-60 cursor-not-allowed",
               )}
             />
@@ -2157,7 +2271,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
               hint="Agents in this workflow get at most this access."
               hintClassName="mt-1"
               className={clsx(
-                "w-full rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-amber-500",
+                "w-full rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-amber-500",
                 readonly && "opacity-60 cursor-not-allowed",
               )}
             />
@@ -2209,7 +2323,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                 />
                 {cond && (
                   <button type="button" onClick={() => onEdgeConditionChange?.(edge.id, null)}
-                    className="text-[10px] text-slate-500 hover:text-red-400 px-1 flex-shrink-0">✕</button>
+                    className="text-[10px] text-slate-500 hover:text-red-400 px-1 shrink-0">✕</button>
                 )}
               </div>
               <div className="text-[9px] text-slate-600">
@@ -2225,13 +2339,20 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
             No routes yet. Drag from the amber ● handle on the node to connect targets.
           </p>
         )}
+        <EndRouteField
+          value={config.end_routes}
+          conditions={(edges ?? []).filter((e) => e.source === node.id).map((e) => e.data?.condition)}
+          dangling={config.dangling_routes}
+          disabled={readonly}
+          onChange={(end_routes) => onChange(node.id, { end_routes })}
+        />
       </div>
     </PropField>
   );
 
   return (
     // The dynamic config (agent pool cards, job table) needs more room than a field list.
-    <div className={clsx(config.type === "dynamic" ? "w-[26rem]" : "w-72", "shrink-0 border-l border-slate-800 bg-slate-900/40 flex flex-col overflow-hidden")}>
+    <div className={clsx(config.type === "dynamic" ? "w-104" : "w-72", "shrink-0 border-l border-slate-800 bg-slate-900/40 flex flex-col overflow-hidden")}>
       {/* Header */}
       <div className="px-4 py-3 flex items-center gap-2.5"
         style={{
@@ -2251,7 +2372,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
           onClick={onTogglePin}
           title={pinned ? "Unpin panel" : "Pin panel"}
           className={clsx(
-            "p-1 rounded transition-colors hover:bg-slate-800 shrink-0",
+            "p-1 rounded-sm transition-colors hover:bg-slate-800 shrink-0",
             pinned ? "text-sky-400" : "text-slate-500 hover:text-slate-300",
           )}
         >
@@ -2385,7 +2506,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                                 : cur.filter((n) => n !== f.name);
                               onChange(node.id, { fail_if_false: next.length ? next : undefined });
                             }}
-                            className="rounded border-slate-600 bg-slate-800 text-red-500"
+                            className="rounded-sm border-slate-600 bg-slate-800 text-red-500"
                           />
                           <span className="font-mono text-xs text-slate-300 group-hover:text-white transition-colors">
                             {f.name}
@@ -2401,7 +2522,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                 <input type="checkbox"
                   checked={config.bind_mcp_tools !== false}
                   onChange={(e) => onChange(node.id, { bind_mcp_tools: e.target.checked })}
-                  className="rounded border-slate-600 bg-slate-800 text-sky-500" />
+                  className="rounded-sm border-slate-600 bg-slate-800 text-sky-500" />
                 <span className="text-xs text-slate-300">Bind MCP tools</span>
               </label>
             </PropField>
@@ -2415,7 +2536,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                   const val = e.target.value;
                   onChange(node.id, { max_iterations: val === "" ? undefined : Number(val) });
                 }}
-                className="w-full rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                className="w-full rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-sky-500"
               />
             </PropField>
           </>
@@ -2530,7 +2651,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                 <input type="checkbox"
                   checked={!!config.stop_on_failure}
                   onChange={(e) => onChange(node.id, { stop_on_failure: e.target.checked || undefined })}
-                  className="rounded border-slate-600 bg-slate-800 text-sky-500" />
+                  className="rounded-sm border-slate-600 bg-slate-800 text-sky-500" />
                 <span className="text-xs text-slate-300">Stop on failure</span>
               </label>
             </PropField>
@@ -2808,7 +2929,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                             }
                             onChange(node.id, { env_vars: updated });
                           }}
-                          className={`${inputCls} flex-shrink-0 w-28`}
+                          className={`${inputCls} shrink-0 w-28`}
                         >
                           <option value="__custom__">custom</option>
                           <option value="__config__">from config</option>
@@ -2830,7 +2951,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                             const updated = (config.env_vars ?? []).filter((_: EnvVarEntry, j: number) => j !== i);
                             onChange(node.id, { env_vars: updated });
                           }}
-                          className="text-slate-500 hover:text-red-400 text-xs px-1 flex-shrink-0"
+                          className="text-slate-500 hover:text-red-400 text-xs px-1 shrink-0"
                         >✕</button>
                       </div>
                       {/* Row 2: full-width value */}
@@ -3225,7 +3346,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                         checked={!!config.skip_if_replied}
                         onChange={(e) => onChange(node.id, { skip_if_replied: e.target.checked || undefined })}
                         disabled={readonly}
-                        className="rounded border-slate-600 bg-slate-800 text-sky-500" />
+                        className="rounded-sm border-slate-600 bg-slate-800 text-sky-500" />
                       <span className="text-xs text-slate-300">Skip if already replied</span>
                     </label>
                   </PropField>
@@ -3244,7 +3365,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                     checked={!!config.ignore_errors}
                     onChange={(e) => onChange(node.id, { ignore_errors: e.target.checked || undefined })}
                     disabled={readonly}
-                    className="rounded border-slate-600 bg-slate-800 text-sky-500" />
+                    className="rounded-sm border-slate-600 bg-slate-800 text-sky-500" />
                   <span className="text-xs text-slate-300">Ignore provider errors</span>
                 </label>
               </PropField>
@@ -3282,7 +3403,9 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
         {config.type === "switch" && renderRoutesEditor(
           <>
             Drag from the amber handle to add routes. Conditions support Python expressions:
-            <span className="font-mono text-amber-400/80"> score &gt; 4 &amp;&amp; status != &apos;skip&apos;</span>
+            <span className="font-mono text-amber-400/80"> score &gt; 4 &amp;&amp; status != &apos;skip&apos;</span>.
+            Read the fields of a result with brackets:
+            <span className="font-mono text-amber-400/80"> check[&apos;result&apos;][&apos;status&apos;] == &apos;allowed&apos;</span>
           </>,
         )}
 
@@ -3299,7 +3422,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
             {renderRoutesEditor(
               <>
                 Drag from the amber handle to add routes. A condition reads the step&apos;s
-                result under its output key, e.g. <span className="font-mono text-amber-400/80">{node.id}.status</span>;
+                result under its output key, e.g. <span className="font-mono text-amber-400/80">{config.dynamic?.output_key || node.id}[&apos;status&apos;]</span>;
                 a route without a condition is the default.
               </>,
             )}
@@ -3309,12 +3432,22 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
         {/* ── GitHub and other types without dedicated fields ────────── */}
         {config.type === "github" && (
           <GithubStepFields
+            key={node.id}
+            stepId={node.id}
             value={config.passthrough ?? {}}
             readonly={readonly}
             onChange={(passthrough) => onChange(node.id, { passthrough })}
           />
         )}
-        {config.type !== "github" && isPassthroughStepType(config.type) && !isAddonNodeType(config.type) && (
+        {config.type === "github_trigger" && (
+          <GithubTriggerFields
+            key={node.id}
+            value={config.passthrough ?? {}}
+            readonly={readonly}
+            onChange={(passthrough) => onChange(node.id, { passthrough })}
+          />
+        )}
+        {config.type !== "github" && config.type !== "github_trigger" && isPassthroughStepType(config.type) && !isAddonNodeType(config.type) && (
           <PassthroughStepFields value={config.passthrough ?? {}} />
         )}
 
@@ -3345,7 +3478,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                       onChange={(e) => onChange(node.id, { slack_token: e.target.value || undefined })}
                       disabled={readonly}
                       className={clsx(
-                        "w-full rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-none focus:ring-1 focus:ring-sky-500",
+                        "w-full rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-sky-500",
                         readonly && "opacity-60 cursor-not-allowed",
                       )}
                     />
@@ -3368,7 +3501,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                       onChange={(e) => onChange(node.id, { slack_channel: e.target.value || undefined })}
                       disabled={readonly}
                       className={clsx(
-                        "w-full rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-none focus:ring-1 focus:ring-sky-500",
+                        "w-full rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-sky-500",
                         readonly && "opacity-60 cursor-not-allowed",
                       )}
                     />
@@ -3391,7 +3524,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                       onChange={(e) => onChange(node.id, { slack_payload: e.target.value || undefined })}
                       disabled={readonly}
                       className={clsx(
-                        "w-full rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-none focus:ring-1 focus:ring-sky-500 resize-y",
+                        "w-full rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-sky-500 resize-y",
                         readonly && "opacity-60 cursor-not-allowed",
                       )}
                     />
@@ -3406,7 +3539,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                     onChange={(e) => onChange(node.id, { slack_input_key: e.target.value || undefined })}
                     disabled={readonly}
                     className={clsx(
-                      "w-full rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-none focus:ring-1 focus:ring-sky-500",
+                      "w-full rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-sky-500",
                       readonly && "opacity-60 cursor-not-allowed",
                     )}
                   />
@@ -3427,7 +3560,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                 value={config.pvc_name ?? ""}
                 onChange={e => onChange(node.id, { pvc_name: e.target.value })}
                 disabled={readonly}
-                className="w-full rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-teal-500"
+                className="w-full rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-teal-500"
               />
             </PropField>
             <PropField label="Mount point">
@@ -3437,7 +3570,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                 value={config.pvc_mount_point ?? ""}
                 onChange={e => onChange(node.id, { pvc_mount_point: e.target.value })}
                 disabled={readonly}
-                className="w-full rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-none focus:ring-1 focus:ring-teal-500"
+                className="w-full rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-teal-500"
               />
             </PropField>
             <PropField label="TTL" hint="e.g. 1h, 30m, 7d">
@@ -3447,7 +3580,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                 value={config.pvc_ttl ?? ""}
                 onChange={e => onChange(node.id, { pvc_ttl: e.target.value })}
                 disabled={readonly}
-                className="w-full rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-none focus:ring-1 focus:ring-teal-500"
+                className="w-full rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-teal-500"
               />
             </PropField>
           </div>
@@ -3543,6 +3676,13 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
           );
         })()}
 
+        <DanglingRoutesField value={config.dangling_routes} disabled={readonly}
+          onChange={(dangling_routes) => onChange(node.id, { dangling_routes })} />
+
+        {!isAddonNodeType(config.type) && (
+          <StepWhenField value={config.when} disabled={readonly} onChange={(when) => onChange(node.id, { when })} />
+        )}
+
         {/* ── Loop guard ─────────────────────────────────────────────── */}
         <PropField label="Max loops" hint="Max times node may execute (default: 10)">
           <input
@@ -3556,7 +3696,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
             }}
             disabled={readonly}
             className={clsx(
-              "w-full rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-none focus:ring-1 focus:ring-sky-500",
+              "w-full rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-sky-500",
               readonly && "opacity-60 cursor-not-allowed",
             )}
           />
@@ -3593,7 +3733,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
 
 // ── Shared input style ────────────────────────────────────────────────────────
 const inputCls =
-  "w-full px-2.5 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-slate-500 transition-colors";
+  "w-full px-2.5 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-hidden focus:border-slate-500 transition-colors";
 
 function PropField({
   label, hint, children,
@@ -3641,11 +3781,11 @@ function KVEditor({
             <input value={k}
               onChange={(e) => setEntry(i, e.target.value, v)}
               placeholder="key"
-              className="w-[45%] px-2 py-1 rounded-md bg-slate-800 border border-slate-700 text-[11px] text-slate-300 font-mono placeholder-slate-600 focus:outline-none focus:border-slate-500" />
+              className="w-[45%] px-2 py-1 rounded-md bg-slate-800 border border-slate-700 text-[11px] text-slate-300 font-mono placeholder-slate-600 focus:outline-hidden focus:border-slate-500" />
             <input value={v}
               onChange={(e) => setEntry(i, k, e.target.value)}
               placeholder="value or {key}"
-              className="flex-1 px-2 py-1 rounded-md bg-slate-800 border border-slate-700 text-[11px] text-slate-300 font-mono placeholder-slate-600 focus:outline-none focus:border-slate-500" />
+              className="flex-1 px-2 py-1 rounded-md bg-slate-800 border border-slate-700 text-[11px] text-slate-300 font-mono placeholder-slate-600 focus:outline-hidden focus:border-slate-500" />
             <button onClick={() => removeEntry(i)}
               className="shrink-0 text-slate-600 hover:text-red-400 transition-colors">
               <X className="w-3 h-3" />
@@ -3695,10 +3835,10 @@ function StructuredOutputEditor({
                 <input value={f.name}
                   onChange={(e) => update(i, { name: e.target.value })}
                   placeholder="name"
-                  className="flex-1 px-2 py-1 rounded bg-slate-800 border border-slate-700 text-[11px] text-white font-mono placeholder-slate-600 focus:outline-none focus:border-slate-500" />
+                  className="flex-1 px-2 py-1 rounded-sm bg-slate-800 border border-slate-700 text-[11px] text-white font-mono placeholder-slate-600 focus:outline-hidden focus:border-slate-500" />
                 <select value={f.type}
                   onChange={(e) => update(i, { type: e.target.value as StructuredOutputField["type"] })}
-                  className="px-1.5 py-1 rounded bg-slate-800 border border-slate-700 text-[11px] text-slate-300 focus:outline-none focus:border-slate-500">
+                  className="px-1.5 py-1 rounded-sm bg-slate-800 border border-slate-700 text-[11px] text-slate-300 focus:outline-hidden focus:border-slate-500">
                   {["str", "bool", "int", "float"].map((t) => (
                     <option key={t} value={t}>{t}</option>
                   ))}
@@ -3710,7 +3850,7 @@ function StructuredOutputEditor({
               <input value={f.description ?? ""}
                 onChange={(e) => update(i, { description: e.target.value })}
                 placeholder="Description…"
-                className="w-full px-2 py-1 rounded bg-slate-800 border border-slate-700 text-[11px] text-slate-400 placeholder-slate-600 focus:outline-none focus:border-slate-500" />
+                className="w-full px-2 py-1 rounded-sm bg-slate-800 border border-slate-700 text-[11px] text-slate-400 placeholder-slate-600 focus:outline-hidden focus:border-slate-500" />
             </div>
           ))}
           <button onClick={add}
@@ -3917,6 +4057,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
   const [addons, setAddons]                 = useState<import("@/lib/api").AgentAddonEntry[]>(agent?.addons ?? []);
   // Empty = unlimited.
   const [maxConcurrency, setMaxConcurrency] = useState<number | "">(agent?.max_concurrency ?? "");
+  const [rolesText, setRolesText] = useState((agent?.roles ?? []).join(", "));
   const [runners, setRunners]               = useState<Runner[] | null>(null);
   const [runnersError, setRunnersError]     = useState<string | null>(null);
   const onRunner = defaultRuntime === "runner";
@@ -4015,6 +4156,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
         pool_id: onPool ? poolId : null,
         brain_access: brainAccess,
         max_concurrency: maxConcurrency === "" ? null : maxConcurrency,
+        roles: rolesText.split(",").map((role) => role.trim()).filter(Boolean),
         addons,
         // A repository's agent gets the repository's visibility: none is sent.
         ...(agent?.source ? {} : access.payload),
@@ -4060,7 +4202,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
             value={id} onChange={(e) => setId(e.target.value)}
             placeholder="my-agent"
             required
-            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500"
+            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-hidden focus:border-sky-500"
           />
         </div>
       )}
@@ -4069,7 +4211,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
         <input
           value={name} onChange={(e) => setName(e.target.value)}
           placeholder="My Agent"
-          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500"
+          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-hidden focus:border-sky-500"
         />
       </div>
       <div className="space-y-1.5">
@@ -4080,7 +4222,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
           value={description} onChange={(e) => setDescription(e.target.value)}
           placeholder="What does this agent do?"
           rows={2}
-          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 resize-none focus:outline-none focus:border-sky-500"
+          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 resize-none focus:outline-hidden focus:border-sky-500"
         />
       </div>
       <div className="space-y-1.5">
@@ -4089,7 +4231,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
           value={agentInput} onChange={(e) => setAgentInput(e.target.value)}
           placeholder="Write the agent's system prompt here…"
           rows={5}
-          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 font-mono resize-y focus:outline-none focus:border-sky-500"
+          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 font-mono resize-y focus:outline-hidden focus:border-sky-500"
         />
       </div>
       <div className="space-y-1.5">
@@ -4097,7 +4239,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
         <select
           value={agentProvider}
           onChange={(e) => setAgentProvider(e.target.value)}
-          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-sky-500"
+          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-hidden focus:border-sky-500"
         >
           <option value="">— use default ({defaultProvider ?? "none configured"})</option>
           {providers.map((p) => (
@@ -4115,7 +4257,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
         <input
           value={agentModel} onChange={(e) => setAgentModel(e.target.value)}
           placeholder="claude-sonnet-4-6"
-          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 font-mono focus:outline-none focus:border-sky-500"
+          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 font-mono focus:outline-hidden focus:border-sky-500"
         />
       </div>
       <div className="space-y-1.5">
@@ -4145,7 +4287,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
         <select
           aria-label="Protocol"
           value={protocol} onChange={(e) => setProtocol(e.target.value as "http-poll" | "acp")}
-          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-sky-500"
+          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-hidden focus:border-sky-500"
         >
           <option value="http-poll">HTTP poll (pi-cloud-agent)</option>
           <option value="acp">ACP over WebSocket (acp-web-proxy)</option>
@@ -4160,7 +4302,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
             aria-label="ACP agent"
             value={acpAgent} onChange={(e) => setAcpAgent(e.target.value)}
             placeholder="pi"
-            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 font-mono focus:outline-none focus:border-sky-500"
+            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 font-mono focus:outline-hidden focus:border-sky-500"
           />
         </div>
       )}
@@ -4169,7 +4311,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
         <select
           aria-label="Default Runtime"
           value={defaultRuntime} onChange={(e) => setDefaultRuntime(e.target.value as AgentRuntime)}
-          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-sky-500"
+          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-hidden focus:border-sky-500"
         >
           <option value="local">local</option>
           <option value="docker">docker</option>
@@ -4187,7 +4329,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
             aria-label="Runtime pool"
             value={poolId}
             onChange={(e) => setPoolId(e.target.value)}
-            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-sky-500"
+            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-hidden focus:border-sky-500"
           >
             <option value="">{pools ? "— select a pool —" : "loading…"}</option>
             {(pools ?? []).map((p) => (
@@ -4215,7 +4357,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
               // Start on the machine's default agent; the user can pick another.
               if (next) setAcpAgent(next.default_agent ?? next.agents[0] ?? "");
             }}
-            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-sky-500"
+            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-hidden focus:border-sky-500"
           >
             <option value="">{runners ? "— select a machine —" : "loading…"}</option>
             {(runners ?? []).map((r) => (
@@ -4234,7 +4376,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
             value={acpAgent}
             disabled={!runnerId}
             onChange={(e) => setAcpAgent(e.target.value)}
-            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-sky-500 disabled:opacity-50"
+            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-hidden focus:border-sky-500 disabled:opacity-50"
           >
             <option value="">machine default{runner?.default_agent ? ` (${agentDisplayName(runner.default_agent)})` : ""}</option>
             {(runner?.agents ?? []).map((a) => <option key={a} value={a}>{agentDisplayName(a)}</option>)}
@@ -4275,6 +4417,20 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
         <AddonsEditor value={addons} onChange={setAddons} disabled={readOnly} />
       </div>
       <div className="space-y-1.5">
+        <label htmlFor="agent-roles" className="text-xs font-medium text-slate-400">
+          Roles <span className="text-slate-500 font-normal">— what workflows that ask for a role may choose this agent for: coder, reviewer, researcher… Yours are chosen before the shipped ones</span>
+        </label>
+        <input
+          id="agent-roles"
+          type="text"
+          value={rolesText}
+          onChange={(e) => setRolesText(e.target.value)}
+          placeholder="reviewer, tester"
+          disabled={readOnly}
+          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-hidden focus:border-sky-500"
+        />
+      </div>
+      <div className="space-y-1.5">
         <label htmlFor="agent-max-concurrency" className="text-xs font-medium text-slate-400">
           Max concurrent runs <span className="text-slate-500 font-normal">— across all workflows and users; empty = unlimited, more runs queue</span>
         </label>
@@ -4284,7 +4440,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
           value={maxConcurrency}
           onChange={(e) => setMaxConcurrency(e.target.value === "" ? "" : Number(e.target.value))}
           placeholder="unlimited"
-          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500"
+          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-hidden focus:border-sky-500"
         />
         {(onRunner || onPool) && (
           <p className="text-[11px] text-slate-500">
@@ -4298,7 +4454,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
           <input
             value={image} onChange={(e) => setImage(e.target.value)}
             placeholder="myregistry/my-agent:latest"
-            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500"
+            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-hidden focus:border-sky-500"
           />
         </div>
       )}
@@ -4312,7 +4468,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
             value={healthTimeout}
             onChange={(e) => setHealthTimeout(e.target.value === "" ? "" : Number(e.target.value))}
             placeholder="300"
-            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500"
+            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-hidden focus:border-sky-500"
           />
         </div>
       )}
@@ -4322,7 +4478,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
           <input
             value={helmChart} onChange={(e) => setHelmChart(e.target.value)}
             placeholder="oci://registry/chart:1.0.0"
-            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500"
+            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-hidden focus:border-sky-500"
           />
         </div>
       )}
@@ -4335,7 +4491,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
             value={helmValuesText} onChange={(e) => setHelmValuesText(e.target.value)}
             placeholder={"replicaCount=1\nimage.tag=latest"}
             rows={3}
-            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 font-mono resize-none focus:outline-none focus:border-sky-500"
+            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 font-mono resize-none focus:outline-hidden focus:border-sky-500"
           />
         </div>
       )}
@@ -4609,7 +4765,7 @@ function SecretInput({ value, onChange, placeholder }: {
         tabIndex={-1}
         onClick={() => setVisible((v) => !v)}
         title={visible ? "Hide value" : "Show value"}
-        className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-slate-500 hover:text-slate-300 hover:bg-slate-700 transition-colors"
+        className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-sm text-slate-500 hover:text-slate-300 hover:bg-slate-700 transition-colors"
       >
         {visible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
       </button>
@@ -5562,7 +5718,7 @@ export function DatasourceModal({ datasource, onSave, onClose, surface = "modal"
           <button
             type="button"
             onClick={() => setOps(discovered.operations.map(opToDraft))}
-            className="px-2 py-1 rounded bg-emerald-800/60 hover:bg-emerald-700/60 text-emerald-200 font-medium transition-colors"
+            className="px-2 py-1 rounded-sm bg-emerald-800/60 hover:bg-emerald-700/60 text-emerald-200 font-medium transition-colors"
           >
             Fill operations
           </button>
@@ -5742,7 +5898,7 @@ export function DatasourceModal({ datasource, onSave, onClose, surface = "modal"
                 </span>
               </button>
               <button type="button" onClick={() => removeOp(i)}
-                className="p-1.5 rounded hover:bg-red-900/50 text-slate-500 hover:text-red-300 transition-colors shrink-0" title="Remove operation">
+                className="p-1.5 rounded-sm hover:bg-red-900/50 text-slate-500 hover:text-red-300 transition-colors shrink-0" title="Remove operation">
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -5862,7 +6018,7 @@ export function DatasourceModal({ datasource, onSave, onClose, surface = "modal"
                   </label>
                   <input value={p.description} onChange={(e) => setOpParam(i, j, { description: e.target.value })} placeholder="description" className={clsx(dsFieldCls, "flex-1 text-xs")} />
                   <button type="button" onClick={() => setOp(i, { params: op.params.filter((_, k) => k !== j) })}
-                    className="p-1 rounded hover:bg-slate-700 text-slate-500 hover:text-red-300 transition-colors">
+                    className="p-1 rounded-sm hover:bg-slate-700 text-slate-500 hover:text-red-300 transition-colors">
                     <X className="w-3 h-3" />
                   </button>
                 </div>
@@ -5927,9 +6083,11 @@ function NodePalette({ onAdd, onAddAgent, onAddDatasource, onAddEvent, onAddAddo
   const { available: catalogue, stepTypes } = useStepTypes();
   const catalogueDescription = (type: string) => stepTypes?.find((t) => t.type === type)?.description;
   const gbrainGroup = gbrainPaletteGroup(catalogue);
+  const githubGroup = offeredGroup(GITHUB_PALETTE_GROUP, catalogue);
   const paletteGroups = [
     ...PALETTE_GROUPS,
     ...(sentryConnected(sentryHealth) ? [SENTRY_PALETTE_GROUP] : []),
+    ...(githubGroup ? [githubGroup] : []),
     ...(gbrainGroup ? [gbrainGroup] : []),
   ];
   // What the workflow being edited may use — the rest stays listed (to edit)
@@ -6139,7 +6297,7 @@ function NodePalette({ onAdd, onAddAgent, onAddDatasource, onAddEvent, onAddAddo
                 {dsLoading ? (
                   <p className="text-[10px] text-slate-500 text-center py-3">Loading…</p>
                 ) : dsError ? (
-                  <p className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded px-2 py-1">{dsError}</p>
+                  <p className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded-sm px-2 py-1">{dsError}</p>
                 ) : datasources.length === 0 ? (
                   <p className="text-[10px] text-slate-500 italic text-center py-3">No datasources yet</p>
                 ) : (
@@ -6165,18 +6323,18 @@ function NodePalette({ onAdd, onAddAgent, onAddDatasource, onAddEvent, onAddAddo
                         />
                         <button onClick={() => onAddDatasource?.(ds)}
                           disabled={!!scopeConflict(scope, ds)}
-                          className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-cyan-700 text-slate-400 hover:text-white transition-all shrink-0 disabled:hover:bg-transparent disabled:opacity-30 disabled:cursor-not-allowed"
+                          className="opacity-0 group-hover:opacity-100 p-0.5 rounded-sm hover:bg-cyan-700 text-slate-400 hover:text-white transition-all shrink-0 disabled:hover:bg-transparent disabled:opacity-30 disabled:cursor-not-allowed"
                           title={scopeConflict(scope, ds) ?? "Add to canvas"}>
                           <Plus className="w-3 h-3" />
                         </button>
                         <button onClick={() => setDsModal({ datasource: ds })}
-                          className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-slate-700 text-slate-400 hover:text-white transition-all shrink-0"
+                          className="opacity-0 group-hover:opacity-100 p-0.5 rounded-sm hover:bg-slate-700 text-slate-400 hover:text-white transition-all shrink-0"
                           title="Edit datasource">
                           <Pencil className="w-3 h-3" />
                         </button>
                         {canEdit(ds) && (
                           <button onClick={() => handleDeleteDatasource(ds.id, ds.name || ds.id)}
-                            className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-red-800 text-slate-400 hover:text-red-300 transition-all shrink-0"
+                            className="opacity-0 group-hover:opacity-100 p-0.5 rounded-sm hover:bg-red-800 text-slate-400 hover:text-red-300 transition-all shrink-0"
                             title="Delete datasource">
                             <Trash2 className="w-3 h-3" />
                           </button>
@@ -6201,7 +6359,7 @@ function NodePalette({ onAdd, onAddAgent, onAddDatasource, onAddEvent, onAddAddo
                 {evLoading ? (
                   <p className="text-[10px] text-slate-500 text-center py-3">Loading…</p>
                 ) : evError ? (
-                  <p className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded px-2 py-1">{evError}</p>
+                  <p className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded-sm px-2 py-1">{evError}</p>
                 ) : events.length === 0 ? (
                   <p className="text-[10px] text-slate-500 italic text-center py-3">No events yet</p>
                 ) : (
@@ -6215,17 +6373,17 @@ function NodePalette({ onAdd, onAddAgent, onAddDatasource, onAddEvent, onAddAddo
                           <p className="text-[10px] text-slate-500 truncate">{ev.topic || "(no topic)"}</p>
                         </div>
                         <button onClick={() => onAddEvent?.(ev)}
-                          className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-indigo-700 text-slate-400 hover:text-white transition-all shrink-0"
+                          className="opacity-0 group-hover:opacity-100 p-0.5 rounded-sm hover:bg-indigo-700 text-slate-400 hover:text-white transition-all shrink-0"
                           title="Add trigger to canvas">
                           <Plus className="w-3 h-3" />
                         </button>
                         <button onClick={() => setEventModal({ event: ev })}
-                          className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-slate-700 text-slate-400 hover:text-white transition-all shrink-0"
+                          className="opacity-0 group-hover:opacity-100 p-0.5 rounded-sm hover:bg-slate-700 text-slate-400 hover:text-white transition-all shrink-0"
                           title="Edit event">
                           <Pencil className="w-3 h-3" />
                         </button>
                         <button onClick={() => handleDeleteEvent(ev.id, ev.name || ev.id)}
-                          className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-red-800 text-slate-400 hover:text-red-300 transition-all shrink-0"
+                          className="opacity-0 group-hover:opacity-100 p-0.5 rounded-sm hover:bg-red-800 text-slate-400 hover:text-red-300 transition-all shrink-0"
                           title="Delete event">
                           <Trash2 className="w-3 h-3" />
                         </button>
@@ -6252,7 +6410,7 @@ function NodePalette({ onAdd, onAddAgent, onAddDatasource, onAddEvent, onAddAddo
               {agentsLoading ? (
                 <p className="text-[10px] text-slate-500 text-center py-3">Loading…</p>
               ) : agentsError ? (
-                <p className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded px-2 py-1">{agentsError}</p>
+                <p className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded-sm px-2 py-1">{agentsError}</p>
               ) : agents.length === 0 ? (
                 <p className="text-[10px] text-slate-500 italic text-center py-3">No agents yet</p>
               ) : (
@@ -6272,18 +6430,18 @@ function NodePalette({ onAdd, onAddAgent, onAddDatasource, onAddEvent, onAddAddo
                       </div>
                       <button onClick={() => onAddAgent(a)}
                         disabled={!!scopeConflict(scope, a)}
-                        className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-violet-700 text-slate-400 hover:text-white transition-all shrink-0 disabled:hover:bg-transparent disabled:opacity-30 disabled:cursor-not-allowed"
+                        className="opacity-0 group-hover:opacity-100 p-0.5 rounded-sm hover:bg-violet-700 text-slate-400 hover:text-white transition-all shrink-0 disabled:hover:bg-transparent disabled:opacity-30 disabled:cursor-not-allowed"
                         title={scopeConflict(scope, a) ?? "Add to canvas"}>
                         <Plus className="w-3 h-3" />
                       </button>
                       <button onClick={() => setAgentModal({ agent: a })}
-                        className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-slate-700 text-slate-400 hover:text-white transition-all shrink-0"
+                        className="opacity-0 group-hover:opacity-100 p-0.5 rounded-sm hover:bg-slate-700 text-slate-400 hover:text-white transition-all shrink-0"
                         title="Edit agent">
                         <Pencil className="w-3 h-3" />
                       </button>
                       {canEdit(a) && (
                         <button onClick={() => handleDeleteAgent(a.id, a.name || a.id)}
-                          className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-red-800 text-slate-400 hover:text-red-300 transition-all shrink-0"
+                          className="opacity-0 group-hover:opacity-100 p-0.5 rounded-sm hover:bg-red-800 text-slate-400 hover:text-red-300 transition-all shrink-0"
                           title="Delete agent">
                           <Trash2 className="w-3 h-3" />
                         </button>
@@ -6442,6 +6600,8 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
   const [useMetaLlm, setUseMetaLlm]    = useState<boolean>(workflow.use_meta_llm ?? true);
   const [useStorage, setUseStorage]    = useState<boolean>(workflow.use_storage ?? false);
   const [brainAccess, setBrainAccess]  = useState<BrainAccess>(brainAccessOf(workflow.brain_access));
+  // What saves are merged into; YAML that was applied replaces it.
+  const [loaded, setLoaded] = useState(workflow.loaded);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
   const [pinnedPanel, setPinnedPanel] = useState(true);
   const togglePin = useCallback(() => setPinnedPanel((v) => !v), []);
@@ -6604,6 +6764,10 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
       })),
       isNew:       workflow.isNew,
       layout,
+      use_meta_llm: useMetaLlm,
+      use_storage: useStorage,
+      brain_access: brainAccess,
+      loaded,
     };
     let yaml: string;
     try {
@@ -6617,7 +6781,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
     setYamlText(yaml);
     setYamlError(null);
     setMode("yaml");
-  }, [workflowId, workflowName, workflowDesc, nodes, edges, workflow.isNew]);
+  }, [workflowId, workflowName, workflowDesc, nodes, edges, workflow.isNew, useMetaLlm, useStorage, brainAccess, loaded]);
 
   const switchToVisual = useCallback(() => {
     try {
@@ -6628,6 +6792,10 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
       setWorkflowId(parsed.id);
       setWorkflowName(parsed.name);
       setWorkflowDesc(parsed.description ?? "");
+      if (parsed.use_meta_llm !== undefined) setUseMetaLlm(parsed.use_meta_llm);
+      if (parsed.use_storage !== undefined) setUseStorage(parsed.use_storage);
+      if (parsed.brain_access !== undefined) setBrainAccess(parsed.brain_access);
+      setLoaded(parsed.loaded);
       setNodes(parsed.nodes.map((n, i) => configToRFNode(n, parsed.layout?.[n.id] ?? snakePosition(i), readonly ? undefined : deleteNodeCb)));
       setEdges(parsed.edges.map((e) => {
         const cond = e.data?.condition;
@@ -6705,6 +6873,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
         ...(type === "combined_datasource" ? { parts: [] } : {}),
         ...(type === "sentry_trigger" ? { sentry_actions: ["created"], output_key: "sentry_issue" } : {}),
         ...(type === "sentry" ? { operation: "link_pr" } : {}),
+        ...(type === "github" ? { passthrough: { operation: "get_issue" } } : {}),
         ...(isGbrainStep(type) ? { gbrain: defaultGbrainConfig(type) } : {}),
         ...(type === "dynamic" ? { dynamic: defaultDynamicConfig() } : {}),
       };
@@ -7229,8 +7398,9 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
       use_meta_llm: useMetaLlm,
       use_storage: useStorage,
       brain_access: brainAccess,
+      loaded,
     });
-  }, [mode, yamlText, workflow, workflowId, workflowName, workflowDesc, nodes, edges, onSave, useMetaLlm, useStorage, brainAccess]);
+  }, [mode, yamlText, workflow, workflowId, workflowName, workflowDesc, nodes, edges, onSave, useMetaLlm, useStorage, brainAccess, loaded]);
 
   // ── Auto-save when a node is added ────────────────────────────────────────
   //
@@ -7280,7 +7450,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
               onChange={(e) => setWorkflowId(e.target.value.toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-_]/g, ""))}
               disabled={inYaml}
               className={clsx(
-                "w-36 bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs text-slate-300 font-mono focus:outline-none focus:border-slate-500",
+                "w-36 bg-slate-800 border border-slate-700 rounded-sm px-2 py-1 text-xs text-slate-300 font-mono focus:outline-hidden focus:border-slate-500",
                 inYaml && "opacity-40 cursor-not-allowed",
               )}
               placeholder="workflow-id" />
@@ -7293,7 +7463,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
           onChange={(e) => setWorkflowName(e.target.value)}
           disabled={readonly || inYaml}
           className={clsx(
-            "flex-1 bg-transparent text-white text-sm font-semibold focus:outline-none placeholder-slate-600 min-w-0",
+            "flex-1 bg-transparent text-white text-sm font-semibold focus:outline-hidden placeholder-slate-600 min-w-0",
             (readonly || inYaml) && "cursor-default opacity-60",
           )}
           placeholder="Workflow name…" />
@@ -7303,7 +7473,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
           onChange={(e) => setWorkflowDesc(e.target.value)}
           disabled={readonly || inYaml}
           className={clsx(
-            "w-56 shrink-0 bg-transparent text-slate-400 text-xs focus:outline-none placeholder-slate-600",
+            "w-56 shrink-0 bg-transparent text-slate-400 text-xs focus:outline-hidden placeholder-slate-600",
             (readonly || inYaml) && "cursor-default opacity-60",
           )}
           placeholder="Short description…" />
@@ -7472,7 +7642,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
                   onChange={(e) => setEdgeEditor((prev) => prev ? { ...prev, condition: e.target.value } : null)}
                   placeholder="condition, e.g. passed"
                   autoFocus
-                  className="px-2 py-1 rounded bg-slate-900 border border-slate-600 text-xs text-white font-mono placeholder-slate-600 focus:outline-none focus:border-sky-500"
+                  className="px-2 py-1 rounded-sm bg-slate-900 border border-slate-600 text-xs text-white font-mono placeholder-slate-600 focus:outline-hidden focus:border-sky-500"
                   onKeyDown={(e) => {
                     if (e.key === "Enter") saveEdge();
                     if (e.key === "Escape") setEdgeEditor(null);
@@ -7485,7 +7655,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
                   value={edgeEditor.waitSeconds}
                   onChange={(e) => setEdgeEditor((prev) => prev ? { ...prev, waitSeconds: e.target.value } : null)}
                   placeholder="wait seconds (optional)"
-                  className="px-2 py-1 rounded bg-slate-900 border border-slate-600 text-xs text-white font-mono placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                  className="px-2 py-1 rounded-sm bg-slate-900 border border-slate-600 text-xs text-white font-mono placeholder-slate-600 focus:outline-hidden focus:border-amber-500"
                   onKeyDown={(e) => {
                     if (e.key === "Enter") saveEdge();
                     if (e.key === "Escape") setEdgeEditor(null);
@@ -7494,7 +7664,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
                 <div className="flex gap-1.5 justify-end">
                   <button
                     title="Save"
-                    className="p-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white transition-colors"
+                    className="p-1.5 rounded-sm bg-sky-600 hover:bg-sky-500 text-white transition-colors"
                     onClick={saveEdge}
                   >
                     <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -7503,7 +7673,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
                   </button>
                   <button
                     title="Close"
-                    className="p-1.5 rounded bg-slate-700 hover:bg-slate-600 text-slate-300 transition-colors"
+                    className="p-1.5 rounded-sm bg-slate-700 hover:bg-slate-600 text-slate-300 transition-colors"
                     onClick={() => setEdgeEditor(null)}
                   >
                     <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor">
@@ -7512,7 +7682,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
                   </button>
                   <button
                     title="Remove connection"
-                    className="p-1.5 rounded bg-red-950/60 hover:bg-red-900/60 text-red-400 transition-colors"
+                    className="p-1.5 rounded-sm bg-red-950/60 hover:bg-red-900/60 text-red-400 transition-colors"
                     onClick={() => {
                       setEdges((eds) => eds.filter((e) => e.id !== edgeEditor.edgeId));
                       setEdgeEditor(null);
@@ -7573,8 +7743,11 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
 
 export function WorkflowEditor(props: WorkflowEditorProps) {
   // A dynamic workflow has no graph to draw: its agents are chosen at run
-  // time. The designer shows the orchestration config instead.
-  if (isDynamicWorkflow(props.workflow)) {
+  // time. The designer shows the orchestration config instead. Decided when the
+  // workflow is opened: adding a dynamic step first saves a workflow that has
+  // nothing else yet, and the canvas must not disappear under its author.
+  const [dynamic] = useState(() => isDynamicWorkflow(props.workflow));
+  if (dynamic) {
     return <DynamicWorkflowEditor {...props} />;
   }
   return (

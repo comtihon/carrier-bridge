@@ -86,11 +86,11 @@ function JobNode({ data }: NodeProps<Node<JobNodeData>>) {
       )}
       data-testid={`job-node-${job.id}`}
     >
-      <Handle type="target" position={Position.Left} className="!bg-slate-600 !w-2 !h-2" />
+      <Handle type="target" position={Position.Left} className="bg-slate-600! w-2! h-2!" />
       <div className="flex items-center gap-1.5">
-        <span className={clsx("w-2 h-2 rounded-full flex-shrink-0", STATUS_DOT[job.status])} />
+        <span className={clsx("w-2 h-2 rounded-full shrink-0", STATUS_DOT[job.status])} />
         <span className="text-xs font-semibold text-slate-100 truncate flex-1">{job.title || job.id}</span>
-        <span className={clsx("text-[9px] px-1.5 py-px rounded border", CATEGORY_CLS[job.category])}>{CATEGORY_LABELS[job.category]}</span>
+        <span className={clsx("text-[9px] px-1.5 py-px rounded-sm border", CATEGORY_CLS[job.category])}>{CATEGORY_LABELS[job.category]}</span>
       </div>
       <div className="flex items-center gap-1.5 mt-1 text-[10px] text-slate-400">
         <Bot className="w-3 h-3 text-violet-400" />
@@ -111,7 +111,7 @@ function JobNode({ data }: NodeProps<Node<JobNodeData>>) {
       {job.owns.length > 0 && (
         <p className="mt-1 text-[10px] font-mono text-slate-500 truncate" title={job.owns.join(", ")}>owns: {job.owns.join(", ")}</p>
       )}
-      <Handle type="source" position={Position.Right} className="!bg-slate-600 !w-2 !h-2" />
+      <Handle type="source" position={Position.Right} className="bg-slate-600! w-2! h-2!" />
     </div>
   );
 }
@@ -239,11 +239,11 @@ function QuestionReply({ childRunId, question }: { childRunId: string; question:
   if (sent) return <p className="text-xs text-emerald-300">Answer sent.</p>;
   return (
     <div className="rounded-lg border border-sky-800 bg-sky-950/30 p-2.5 space-y-2">
-      <p className="text-xs text-sky-200 flex items-start gap-1.5"><MessageCircleQuestion className="w-3.5 h-3.5 mt-px flex-shrink-0" />{question.question}</p>
+      <p className="text-xs text-sky-200 flex items-start gap-1.5"><MessageCircleQuestion className="w-3.5 h-3.5 mt-px shrink-0" />{question.question}</p>
       {question.options?.length ? (
         <div className="flex flex-wrap gap-1">
           {question.options.map((o) => (
-            <button key={o} disabled={sending} onClick={() => send(o)} className="text-[11px] px-2 py-0.5 rounded border border-sky-700 text-sky-200 hover:bg-sky-900/50">{o}</button>
+            <button key={o} disabled={sending} onClick={() => send(o)} className="text-[11px] px-2 py-0.5 rounded-sm border border-sky-700 text-sky-200 hover:bg-sky-900/50">{o}</button>
           ))}
         </div>
       ) : null}
@@ -253,9 +253,9 @@ function QuestionReply({ childRunId, question }: { childRunId: string; question:
           onChange={(e) => setAnswer(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") send(answer); }}
           placeholder="Answer…"
-          className="flex-1 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-slate-200"
+          className="flex-1 bg-slate-900 border border-slate-700 rounded-sm px-2 py-1 text-xs text-slate-200"
         />
-        <button disabled={sending || !answer.trim()} onClick={() => send(answer)} className="px-2 rounded bg-sky-700 text-white disabled:opacity-50">
+        <button disabled={sending || !answer.trim()} onClick={() => send(answer)} className="px-2 rounded-sm bg-sky-700 text-white disabled:opacity-50">
           {sending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
         </button>
       </div>
@@ -271,15 +271,15 @@ function JobDetail({ job, live, onClose }: { job: DynamicJob; live?: DynamicJobR
       <div className="flex items-center gap-2 px-4 py-3 border-b border-slate-800">
         <span className={clsx("w-2 h-2 rounded-full", STATUS_DOT[job.status])} />
         <span className="text-sm font-semibold text-slate-100 truncate flex-1">{job.title || job.id}</span>
-        <button onClick={onClose} className="p-1 rounded hover:bg-slate-800 text-slate-400" aria-label="Close job details"><X className="w-4 h-4" /></button>
+        <button onClick={onClose} className="p-1 rounded-sm hover:bg-slate-800 text-slate-400" aria-label="Close job details"><X className="w-4 h-4" /></button>
       </div>
       <div className="flex-1 overflow-y-auto px-4 py-3 space-y-3 text-xs">
         <div className="flex flex-wrap gap-1.5">
-          <span className={clsx("text-[10px] px-1.5 py-px rounded border", CATEGORY_CLS[job.category])}>{CATEGORY_LABELS[job.category]}</span>
-          <span className="text-[10px] px-1.5 py-px rounded border border-slate-700 text-slate-300 font-mono">{job.agent_id}</span>
-          <span className="text-[10px] px-1.5 py-px rounded border border-slate-700 text-slate-400">{job.status}</span>
-          <span className="text-[10px] px-1.5 py-px rounded border border-slate-700 text-slate-500">by {job.created_by}</span>
-          {job.delegated_by && <span className="text-[10px] px-1.5 py-px rounded border border-sky-800 text-sky-300">helps {job.delegated_by}</span>}
+          <span className={clsx("text-[10px] px-1.5 py-px rounded-sm border", CATEGORY_CLS[job.category])}>{CATEGORY_LABELS[job.category]}</span>
+          <span className="text-[10px] px-1.5 py-px rounded-sm border border-slate-700 text-slate-300 font-mono">{job.agent_id}</span>
+          <span className="text-[10px] px-1.5 py-px rounded-sm border border-slate-700 text-slate-400">{job.status}</span>
+          <span className="text-[10px] px-1.5 py-px rounded-sm border border-slate-700 text-slate-500">by {job.created_by}</span>
+          {job.delegated_by && <span className="text-[10px] px-1.5 py-px rounded-sm border border-sky-800 text-sky-300">helps {job.delegated_by}</span>}
         </div>
         {live?.pending_question && childId && <QuestionReply childRunId={childId} question={live.pending_question} />}
         <div>
@@ -384,14 +384,14 @@ function StepDag({ run, state, onUpdate }: { run: WorkflowRun; state: DynamicRun
       </div>
 
       {(job || showEvents) && (
-        <aside className="w-[360px] flex-shrink-0 border-l border-slate-800 bg-slate-950">
+        <aside className="w-[360px] shrink-0 border-l border-slate-800 bg-slate-950">
           {job ? (
             <JobDetail job={job} live={liveByJob[job.id]} onClose={() => setSelectedJob(null)} />
           ) : (
             <div className="h-full flex flex-col">
               <div className="flex items-center px-4 py-3 border-b border-slate-800">
                 <span className="text-sm font-semibold text-slate-100 flex-1">Timeline</span>
-                <button onClick={() => setShowEvents(false)} className="p-1 rounded hover:bg-slate-800 text-slate-400" aria-label="Close timeline"><X className="w-4 h-4" /></button>
+                <button onClick={() => setShowEvents(false)} className="p-1 rounded-sm hover:bg-slate-800 text-slate-400" aria-label="Close timeline"><X className="w-4 h-4" /></button>
               </div>
               <ol className="flex-1 overflow-y-auto px-4 py-3 space-y-1.5 text-[11px]">
                 {[...state.events].reverse().map((e, i) => (
@@ -409,7 +409,7 @@ function StepDag({ run, state, onUpdate }: { run: WorkflowRun; state: DynamicRun
       )}
 
       {showDecision && open.length > 0 && (
-        <div className="absolute inset-0 z-20 bg-slate-950/70 backdrop-blur-sm flex items-start justify-center p-6 overflow-y-auto" onClick={() => setShowDecision(false)}>
+        <div className="absolute inset-0 z-20 bg-slate-950/70 backdrop-blur-xs flex items-start justify-center p-6 overflow-y-auto" onClick={() => setShowDecision(false)}>
           <div className="w-full max-w-3xl" onClick={(e) => e.stopPropagation()}>
             <DynamicDecisionPanel run={run} state={state} onUpdate={(r) => { onUpdate(r); setShowDecision(false); }} onClose={() => setShowDecision(false)} />
           </div>
@@ -436,7 +436,7 @@ export function DynamicRunView({ run, onUpdate }: { run: WorkflowRun; onUpdate: 
       {states.length > 1 && (
         <div className="flex gap-1 px-3 pt-2">
           {states.map((s, i) => (
-            <button key={s.step_id} onClick={() => setActive(i)} className={clsx("text-xs px-2 py-1 rounded", i === active ? "bg-slate-800 text-white" : "text-slate-400")}>{s.step_id}</button>
+            <button key={s.step_id} onClick={() => setActive(i)} className={clsx("text-xs px-2 py-1 rounded-sm", i === active ? "bg-slate-800 text-white" : "text-slate-400")}>{s.step_id}</button>
           ))}
         </div>
       )}

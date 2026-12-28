@@ -52,7 +52,7 @@ export function CodeEditor({
         padding={12}
         readOnly={readOnly}
         placeholder={placeholder}
-        textareaClassName="focus:outline-none"
+        textareaClassName="focus:outline-hidden"
         className="font-mono text-[12px] leading-relaxed text-slate-200 min-h-full"
         style={{
           fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",

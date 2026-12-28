@@ -148,7 +148,7 @@ export function PanelShell({ id, onClose, actions, children, bare = false }: {
           <button
             onClick={onClose}
             title={`Close ${label}`}
-            className="p-1 rounded hover:bg-slate-800 text-slate-500 hover:text-slate-200 transition-colors"
+            className="p-1 rounded-sm hover:bg-slate-800 text-slate-500 hover:text-slate-200 transition-colors"
           >
             <X className="w-3.5 h-3.5" />
           </button>

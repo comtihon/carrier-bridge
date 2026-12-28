@@ -25,8 +25,8 @@ import {
   AUTOMATION_MODES,
   CATEGORY_LABELS,
   DEFAULT_LIMITS,
-  DEFAULT_SLOTS,
   DYNAMIC_STEP_ID,
+  jobSlot,
 } from "./dynamicWorkflow";
 
 export function Section({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
@@ -138,7 +138,7 @@ function PoolAgentCard({ agent, entry, readonly, onToggle, onChange, workflowId 
           {badges.length > 0 && (
             <div className="flex flex-wrap gap-1 mt-2">
               {badges.map((b) => (
-                <span key={b} className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300">{b}</span>
+                <span key={b} className="text-[10px] px-1.5 py-0.5 rounded-sm bg-slate-800 border border-slate-700 text-slate-300">{b}</span>
               ))}
             </div>
           )}
@@ -238,7 +238,8 @@ function PoolAgentCard({ agent, entry, readonly, onToggle, onChange, workflowId 
 }
 
 /** Text edited as lines; parsed on every change but shown as typed (blank lines, half-typed entries). */
-function LinesField({ value, parse, label, placeholder, disabled }: {
+export function LinesField({ id, value, parse, label, placeholder, disabled }: {
+  id?: string;
   value: string;
   parse: (text: string) => void;
   label: string;
@@ -248,6 +249,7 @@ function LinesField({ value, parse, label, placeholder, disabled }: {
   const [text, setText] = useState(value);
   return (
     <textarea
+      id={id}
       aria-label={label}
       className={clsx(dsFieldMonoCls, "min-h-[50px]")}
       disabled={disabled}
@@ -308,7 +310,6 @@ export function DynamicConfigForm({ value, onChange, readonly, compact, outputKe
     return () => { cancelled = true; };
   }, [workflowId]);
 
-  const slots = { ...DEFAULT_SLOTS, ...(cfg.jobs ?? {}) };
   const limits: NonNullable<DynamicStepConfig["limits"]> = { ...DEFAULT_LIMITS, ...(cfg.limits ?? {}) };
   // Limits a newer backend knows (max_retries, max_review_rounds, ...) stay visible and editable.
   const limitKeys = [
@@ -338,7 +339,7 @@ export function DynamicConfigForm({ value, onChange, readonly, compact, outputKe
     setPool(poolById.has(agentId) ? cfg.agent_pool.filter((p) => p.agent_id !== agentId) : [...cfg.agent_pool, { agent_id: agentId, max_instances: 1, categories: [] }]);
   const updatePool = (next: PoolAgent) => setPool(cfg.agent_pool.map((p) => (p.agent_id === next.agent_id ? next : p)));
   const setSlot = (cat: JobCategory, key: "min" | "max", v: number) =>
-    patch({ jobs: { ...slots, [cat]: { ...slots[cat], [key]: v } } });
+    patch({ jobs: { ...cfg.jobs, [cat]: { ...jobSlot(cfg.jobs, cat), [key]: v } } });
 
   const setTokenBudget = (token_budget: number | undefined) => {
     const next = { ...cfg.limits, token_budget };
@@ -469,10 +470,10 @@ export function DynamicConfigForm({ value, onChange, readonly, compact, outputKe
               <tr key={c}>
                 <td className="pr-6 py-1">{CATEGORY_LABELS[c]}</td>
                 <td className="pr-3 py-1">
-                  <NumberField label={`${CATEGORY_LABELS[c]} min`} value={slots[c].min} min={c === "execution" ? 1 : 0} disabled={readonly} onChange={(v) => setSlot(c, "min", v)} />
+                  <NumberField label={`${CATEGORY_LABELS[c]} min`} value={jobSlot(cfg.jobs, c).min} disabled={readonly} onChange={(v) => setSlot(c, "min", v)} />
                 </td>
                 <td className="py-1">
-                  <NumberField label={`${CATEGORY_LABELS[c]} max`} value={slots[c].max} disabled={readonly} onChange={(v) => setSlot(c, "max", v)} />
+                  <NumberField label={`${CATEGORY_LABELS[c]} max`} value={jobSlot(cfg.jobs, c).max} disabled={readonly} onChange={(v) => setSlot(c, "max", v)} />
                 </td>
               </tr>
             ))}
@@ -566,7 +567,7 @@ export function DynamicConfigForm({ value, onChange, readonly, compact, outputKe
           </div>
           <div>
             <Label>Output key</Label>
-            <input className={dsFieldMonoCls} value={cfg.output_key ?? ""} disabled={readonly} placeholder={outputKeyPlaceholder}
+            <input aria-label="Output key" className={dsFieldMonoCls} value={cfg.output_key ?? ""} disabled={readonly} placeholder={outputKeyPlaceholder}
               onChange={(e) => patch({ output_key: e.target.value || null })} />
           </div>
         </div>

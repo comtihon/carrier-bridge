@@ -38,9 +38,9 @@ export function setupMessage(status: GitHubSetupStatus): { text: string; ok: boo
     case "updated":
       return { text: "Installation updated from GitHub.", ok: true };
     case "app_created":
-      return { text: "GitHub App created and its credentials stored (private key and secrets KMS-encrypted). Next step: Install on GitHub, below.", ok: true };
+      return { text: "GitHub App created and its credentials stored (private key and secrets encrypted). Next step: Install on GitHub, below; an additional App has its own Install link.", ok: true };
     case "app_error":
-      return { text: "GitHub sent you back, but carrier could not store the new App (the link expired, was used twice, or an App was configured meanwhile). If GitHub created the App, delete it there and start again with Create GitHub App.", ok: false };
+      return { text: "GitHub sent you back, but carrier could not store the new App (the link expired, was used twice, or an App was configured meanwhile). If GitHub created the App, delete it there and create it again.", ok: false };
     case "requested":
       return { text: "Installation requested: an owner of the GitHub organization has to approve it. Run Install on GitHub again afterwards.", ok: true };
     default:
@@ -92,6 +92,8 @@ export function policyProblem(policy: GitHubPolicy): string | null {
   const protectedBase = policy.auto_merge.base_branches.find((b) => PROTECTED_BRANCHES.includes(b.toLowerCase()));
   if (protectedBase) return `Auto-merge into "${protectedBase}" is never allowed.`;
   if (policy.auto_merge.update_types.includes("major")) return "Auto-merge allows only patch and minor updates.";
+  const notARepo = policy.research_in_public_repos?.find((repo) => !repo.includes("/"));
+  if (notARepo) return `Public repositories: "${notARepo}" is not owner/name.`;
   return null;
 }
 

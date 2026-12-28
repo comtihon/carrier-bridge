@@ -6,7 +6,7 @@ Background: `README.md` (setup, runtime config, deployment).
 ## Stack
 
 Next.js 15 (App Router, **static export**: `output: "export"`; no server
-code, no API routes, no SSR data fetching), React 18, TypeScript `strict`,
+code, no API routes, no SSR data fetching), React 19, TypeScript `strict`,
 Tailwind, SWR, `@xyflow/react` for the workflow canvas, `oidc-client-ts`
 (Zitadel), Vitest + Testing Library on jsdom. Use the Node 22 version in
 `.nvmrc` for local development and CI. It talks to the

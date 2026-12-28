@@ -62,7 +62,7 @@ export function AddonsEditor({ value, onChange, disabled, overrides, workflowId 
   const addable = (Object.keys(ADDON_LABELS) as AddonType[]).filter(
     (t) => t === "datasource" || !value.some((a) => a.type === t),
   );
-  const field = "w-full bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs text-slate-200 focus:outline-none focus:border-sky-500";
+  const field = "w-full bg-slate-800 border border-slate-700 rounded-sm px-2 py-1 text-xs text-slate-200 focus:outline-hidden focus:border-sky-500";
 
   return (
     <div className="space-y-2" data-testid="addons-editor">
@@ -78,7 +78,7 @@ export function AddonsEditor({ value, onChange, disabled, overrides, workflowId 
             <span className="text-[11px] font-semibold text-slate-300 flex-1">{ADDON_LABELS[addon.type]}</span>
             {!disabled && (
               <button type="button" aria-label={`Remove ${ADDON_LABELS[addon.type]} addon`} onClick={() => remove(i)}
-                className="p-0.5 rounded text-slate-500 hover:text-red-400"><Trash2 className="w-3 h-3" /></button>
+                className="p-0.5 rounded-sm text-slate-500 hover:text-red-400"><Trash2 className="w-3 h-3" /></button>
             )}
           </div>
           {addon.type === "s3" && (
@@ -128,7 +128,7 @@ export function AddonsEditor({ value, onChange, disabled, overrides, workflowId 
           </select>
           <button type="button" disabled={!adding}
             onClick={() => { if (adding) { onChange([...value, blank(adding)]); setAdding(""); } }}
-            className="flex items-center gap-1 px-2 py-1 rounded bg-sky-800 text-[11px] text-white hover:bg-sky-700 disabled:opacity-40">
+            className="flex items-center gap-1 px-2 py-1 rounded-sm bg-sky-800 text-[11px] text-white hover:bg-sky-700 disabled:opacity-40">
             <Plus className="w-3 h-3" />Add
           </button>
         </div>

@@ -90,24 +90,24 @@ export function UsersAdmin({ me }: { me: CurrentUser | null }) {
           <Search className="w-3.5 h-3.5 absolute left-2 top-1/2 -translate-y-1/2 text-slate-500" />
           <input aria-label="Search users" placeholder="Search name, email, sub, team or role"
             value={query} onChange={(e) => setQuery(e.target.value)}
-            className="w-full bg-slate-800 border border-slate-700 rounded-lg pl-7 pr-2 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-none focus:border-emerald-500" />
+            className="w-full bg-slate-800 border border-slate-700 rounded-lg pl-7 pr-2 py-1.5 text-xs text-slate-200 placeholder-slate-500 focus:outline-hidden focus:border-emerald-500" />
         </div>
         <span className="text-[11px] text-slate-500">{shown.length} of {users.length}</span>
         <button onClick={load} title="Reload users" aria-label="Reload users"
-          className="p-1.5 rounded hover:bg-slate-800 text-slate-500 hover:text-slate-200">
+          className="p-1.5 rounded-sm hover:bg-slate-800 text-slate-500 hover:text-slate-200">
           {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
         </button>
       </div>
 
       <div className="flex-1 overflow-auto px-4 py-3 space-y-2">
         {scriptSource !== "none" && (
-          <p role="note" className="flex items-start gap-1.5 text-[11px] text-amber-300 bg-amber-950/30 border border-amber-800/60 rounded px-2 py-1.5">
+          <p role="note" className="flex items-start gap-1.5 text-[11px] text-amber-300 bg-amber-950/30 border border-amber-800/60 rounded-sm px-2 py-1.5">
             <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-px" />
             <span>A login script is active. It may overwrite a user&apos;s team membership at their next login, so changes made here can be undone by it.</span>
           </p>
         )}
         {error && (
-          <p role="alert" className="text-[11px] text-red-400 bg-red-950/30 border border-red-800 rounded px-2 py-1">{error}</p>
+          <p role="alert" className="text-[11px] text-red-400 bg-red-950/30 border border-red-800 rounded-sm px-2 py-1">{error}</p>
         )}
         {loading && users.length === 0 ? (
           <p className="text-xs text-slate-500 text-center py-6">Loading…</p>
@@ -163,7 +163,7 @@ function UserRow({ user, teams, isMe, busy, onSetTeam, onDelete }: {
             {isMe && <span className="text-slate-500">(you)</span>}
             {user.is_super_admin && (
               <span title={SUPER_ADMIN_HINT} aria-label="Super admin"
-                className="shrink-0 inline-flex items-center gap-0.5 px-1 rounded border border-amber-700/70 text-amber-300 text-[9px] uppercase tracking-wide">
+                className="shrink-0 inline-flex items-center gap-0.5 px-1 rounded-sm border border-amber-700/70 text-amber-300 text-[9px] uppercase tracking-wide">
                 <ShieldCheck className="w-2.5 h-2.5" />super admin
               </span>
             )}
@@ -175,14 +175,14 @@ function UserRow({ user, teams, isMe, busy, onSetTeam, onDelete }: {
           <div className="flex items-center gap-1">
             <select aria-label={`Team of ${label}`} value={teamId} disabled={busy}
               onChange={(e) => onSetTeam(e.target.value || null, role)}
-              className="bg-slate-800 border border-slate-700 rounded px-1.5 py-1 text-[11px] text-slate-200 focus:outline-none focus:border-emerald-500 disabled:opacity-50">
+              className="bg-slate-800 border border-slate-700 rounded-sm px-1.5 py-1 text-[11px] text-slate-200 focus:outline-hidden focus:border-emerald-500 disabled:opacity-50">
               <option value="">No team</option>
               {!knownTeam && <option value={teamId}>{user.team?.name ?? teamId}</option>}
               {teams.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
             </select>
             <select aria-label={`Team role of ${label}`} value={role} disabled={busy || !teamId}
               onChange={(e) => onSetTeam(teamId, e.target.value as TeamRole)}
-              className="bg-slate-800 border border-slate-700 rounded px-1.5 py-1 text-[11px] text-slate-200 focus:outline-none focus:border-emerald-500 disabled:opacity-50">
+              className="bg-slate-800 border border-slate-700 rounded-sm px-1.5 py-1 text-[11px] text-slate-200 focus:outline-hidden focus:border-emerald-500 disabled:opacity-50">
               <option value="member">member</option>
               <option value="admin">admin</option>
             </select>
@@ -203,7 +203,7 @@ function UserRow({ user, teams, isMe, busy, onSetTeam, onDelete }: {
         <td className="py-2 text-right">
           <button onClick={() => setConfirming(true)} disabled={busy}
             title={`Delete ${label}`} aria-label={`Delete ${label}`}
-            className="p-1 rounded hover:bg-slate-800 text-slate-500 hover:text-red-400 disabled:opacity-40">
+            className="p-1 rounded-sm hover:bg-slate-800 text-slate-500 hover:text-red-400 disabled:opacity-40">
             <Trash2 className="w-3.5 h-3.5" />
           </button>
         </td>
@@ -211,14 +211,14 @@ function UserRow({ user, teams, isMe, busy, onSetTeam, onDelete }: {
       {confirming && (
         <tr>
           <td colSpan={5} className="pb-2">
-            <div className="text-[11px] text-slate-400 bg-red-950/20 border border-red-900/60 rounded px-2 py-1.5 flex items-center gap-2">
+            <div className="text-[11px] text-slate-400 bg-red-950/20 border border-red-900/60 rounded-sm px-2 py-1.5 flex items-center gap-2">
               <p className="flex-1">
                 Delete <span className="text-slate-200">{label}</span>? Their stored record and team membership are removed.
                 If they can still sign in, they come back as a new user at their next login.
               </p>
-              <button onClick={() => setConfirming(false)} className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 hover:bg-slate-700">Cancel</button>
+              <button onClick={() => setConfirming(false)} className="px-2 py-0.5 rounded-sm bg-slate-800 text-slate-300 hover:bg-slate-700">Cancel</button>
               <button onClick={() => { setConfirming(false); onDelete(); }}
-                className="px-2 py-0.5 rounded bg-red-700 text-white hover:bg-red-600">Delete</button>
+                className="px-2 py-0.5 rounded-sm bg-red-700 text-white hover:bg-red-600">Delete</button>
             </div>
           </td>
         </tr>

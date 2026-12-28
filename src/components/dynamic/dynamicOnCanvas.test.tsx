@@ -36,6 +36,7 @@ vi.mock("@/lib/api", async () => {
     listMcpIntegrations: vi.fn(async () => []),
     listAgentTools: vi.fn(async () => []),
     listConfigKeys: vi.fn(async () => []),
+    listGitHubAppNames: vi.fn(async () => []),
     listServiceIdentities: vi.fn(async () => ({ enabled: false, identities: [], default_identity: null, error: null })),
   };
 });

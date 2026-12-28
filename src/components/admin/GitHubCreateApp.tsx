@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Github, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
+import { GithubIcon } from "@/components/GithubIcon";
 import { startGitHubManifest } from "@/lib/api";
 import { defaultAppName } from "@/lib/githubIntegration";
 import type { GitHubSettings } from "@/lib/types";
@@ -89,13 +90,13 @@ export function GitHubCreateApp({ settings, replace = false }: { settings: GitHu
       )}
       {!available && (
         <p className="text-[11px] text-amber-300" data-testid="github-create-app-unavailable">
-          Needs a KMS key on the backend (GITHUB_SECRET_KMS_KEY / INTEGRATION_SECRET_KMS_KEY) to store the App&apos;s
+          Needs INTEGRATION_SECRET_LOCAL_KEY or a KMS key (GITHUB_SECRET_KMS_KEY / INTEGRATION_SECRET_KMS_KEY) on the backend to store the App&apos;s
           private key. Create the App by hand instead and fill in the settings below.
         </p>
       )}
       <button type="button" onClick={() => void create()} disabled={busy || !available || (replace && !confirmReplace)}
         className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs disabled:opacity-40">
-        {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Github className="w-3.5 h-3.5" />}
+        {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <GithubIcon className="w-3.5 h-3.5" />}
         {replace ? "Create a new GitHub App" : "Create GitHub App"}
       </button>
       <ErrorLine error={error} />

@@ -21,7 +21,7 @@ export type SecretKind = "deployment" | "encrypted" | "secret_ref" | null;
 export type IntegrationSource = "env" | "ui" | null;
 export type IntegrationStatus = "not_configured" | "unavailable" | "ok";
 
-/** A secret change: a typed value (KMS-encrypted by the backend), a Secret Manager reference, or a clear. */
+/** A secret change: a typed value (encrypted by the backend), a Secret Manager reference, or a clear. */
 export type SecretInput = { value: string } | { secret_ref: string };
 
 export type SecretMode = "value" | "secret_ref" | "clear";
@@ -34,7 +34,7 @@ export interface SecretDraft {
 
 const KIND_LABEL: Record<Exclude<SecretKind, null>, string> = {
   deployment: "set by the deployment",
-  encrypted: "stored KMS-encrypted",
+  encrypted: "stored encrypted",
   secret_ref: "Secret Manager reference",
 };
 
@@ -134,7 +134,7 @@ export function SourceNote({ name, source, envConfigured, envVars, testId }: {
   }
   return (
     <p role="note" data-testid={testId}
-      className="flex items-start gap-1.5 text-[11px] text-slate-300 bg-slate-800/60 border border-slate-700 rounded px-2 py-1.5">
+      className="flex items-start gap-1.5 text-[11px] text-slate-300 bg-slate-800/60 border border-slate-700 rounded-sm px-2 py-1.5">
       <Info className="w-3.5 h-3.5 shrink-0 mt-px text-slate-400" />
       <span>{text}</span>
     </p>
@@ -143,7 +143,7 @@ export function SourceNote({ name, source, envConfigured, envVars, testId }: {
 
 export function SecretFieldEditor({
   label, hint, kind, secretRef, draft, onChange, kmsAvailable, kmsHint, refPlaceholder,
-  mustReenter, reentryReason, allowClear, testId, disabled,
+  mustReenter, reentryReason, allowClear, testId, disabled, multiline = false,
 }: {
   label: string;
   hint?: string;
@@ -160,8 +160,11 @@ export function SecretFieldEditor({
   allowClear: boolean;
   testId: string;
   disabled?: boolean;
+  /** A value of several lines, such as a PEM key: a password input would drop its line breaks. */
+  multiline?: boolean;
 }) {
   const stored = kind ? `${KIND_LABEL[kind]}${kind === "secret_ref" && secretRef ? `: ${secretRef}` : ""}` : "not set";
+  const valuePlaceholder = kind && kind !== "deployment" ? "Leave blank to keep the stored value" : "Paste the value";
   return (
     <div className="space-y-1">
       <div className="flex items-center gap-2">
@@ -171,12 +174,24 @@ export function SecretFieldEditor({
       <div className="flex items-center gap-1.5">
         <select aria-label={`${label} source`} value={draft.mode} disabled={disabled}
           onChange={(e) => onChange({ mode: e.target.value as SecretMode, text: "" })}
-          className={`${dsFieldCls} !w-44 shrink-0`}>
+          className={`${dsFieldCls} w-44! shrink-0`}>
           <option value="value" disabled={!kmsAvailable}>Type value (encrypted)</option>
           <option value="secret_ref">Secret Manager ref</option>
           {allowClear && <option value="clear">None</option>}
         </select>
-        {draft.mode !== "clear" && (
+        {draft.mode === "value" && multiline ? (
+          <textarea
+            autoComplete="off"
+            spellCheck={false}
+            rows={3}
+            aria-label={label}
+            value={draft.text}
+            disabled={disabled}
+            onChange={(e) => onChange({ ...draft, text: e.target.value })}
+            placeholder={valuePlaceholder}
+            className={`${dsFieldMonoCls} [-webkit-text-security:disc]`}
+          />
+        ) : draft.mode !== "clear" && (
           <input
             type={draft.mode === "value" ? "password" : "text"}
             autoComplete="new-password"
@@ -184,9 +199,7 @@ export function SecretFieldEditor({
             value={draft.text}
             disabled={disabled}
             onChange={(e) => onChange({ ...draft, text: e.target.value })}
-            placeholder={draft.mode === "secret_ref"
-              ? refPlaceholder
-              : kind && kind !== "deployment" ? "Leave blank to keep the stored value" : "Paste the value"}
+            placeholder={draft.mode === "secret_ref" ? refPlaceholder : valuePlaceholder}
             className={dsFieldMonoCls}
           />
         )}
@@ -238,15 +251,15 @@ export function OverrideActions({
         {notice && !dirty && <span className="text-[11px] text-emerald-400">{notice}</span>}
       </div>
       {confirm && (
-        <div className="text-[11px] text-slate-400 bg-red-950/20 border border-red-900/60 rounded px-2 py-1.5 flex items-center gap-2">
+        <div className="text-[11px] text-slate-400 bg-red-950/20 border border-red-900/60 rounded-sm px-2 py-1.5 flex items-center gap-2">
           <p className="flex-1">
             {envConfigured
               ? `Revert ${name} to the deployment's configuration? The settings stored here, with their credentials, are deleted.`
               : `Remove the ${name} integration? Its stored credentials are deleted; ${removeConsequence}`}
           </p>
-          <button onClick={() => setConfirm(false)} className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 hover:bg-slate-700">Cancel</button>
+          <button onClick={() => setConfirm(false)} className="px-2 py-0.5 rounded-sm bg-slate-800 text-slate-300 hover:bg-slate-700">Cancel</button>
           <button onClick={() => { setConfirm(false); onRevert(); }}
-            className="px-2 py-0.5 rounded bg-red-700 text-white hover:bg-red-600">{envConfigured ? "Revert" : "Remove"}</button>
+            className="px-2 py-0.5 rounded-sm bg-red-700 text-white hover:bg-red-600">{envConfigured ? "Revert" : "Remove"}</button>
         </div>
       )}
     </>
@@ -273,6 +286,6 @@ export function LoadError({ title, error }: { title: string; error: string | nul
 export function ErrorLine({ error }: { error: string | null }) {
   if (!error) return null;
   return (
-    <p role="alert" className="text-[11px] text-red-400 bg-red-950/30 border border-red-800 rounded px-2 py-1 whitespace-pre-wrap font-mono">{error}</p>
+    <p role="alert" className="text-[11px] text-red-400 bg-red-950/30 border border-red-800 rounded-sm px-2 py-1 whitespace-pre-wrap font-mono">{error}</p>
   );
 }

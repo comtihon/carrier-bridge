@@ -1,20 +1,23 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CheckCircle2, Copy, Github, Loader2, PlugZap } from "lucide-react";
+import { CheckCircle2, Copy, Loader2, PlugZap } from "lucide-react";
+import { GithubIcon } from "@/components/GithubIcon";
 import { deleteGitHubSettings, saveGitHubSettings, testGitHubConnection } from "@/lib/api";
 import { parseGitHubSetupHash, setupMessage, type GitHubSetupStatus } from "@/lib/githubIntegration";
 import type { GitHubSettings, GitHubSettingsUpdate } from "@/lib/types";
-import { useGitHubSettings } from "@/hooks/useGitHubIntegration";
+import { useGitHubSettings, useReloadGitHubPolicy } from "@/hooks/useGitHubIntegration";
 import { dsFieldMonoCls } from "../fieldStyles";
 import {
   emptySecretDraft, ErrorLine, Field, formatWhen, hostOf, LoadError, LoadingState, needsReentry,
   OverrideActions, SecretFieldEditor, secretDraftDirty, secretInputOf, SourceNote, StatusPill,
   type SecretDraft,
 } from "./IntegrationSettingsParts";
+import { GitHubApps } from "./GitHubApps";
 import { GitHubCreateApp } from "./GitHubCreateApp";
 import { GitHubInstallations } from "./GitHubInstallations";
 import { GitHubRulesEditor } from "./GitHubRulesEditor";
+import { IntegrationSetups } from "./IntegrationSetups";
 
 type SecretField = "private_key" | "webhook_secret" | "client_secret";
 type PlainField = "app_id" | "app_slug" | "kms_key_version" | "client_id" | "api_url" | "web_url";
@@ -22,7 +25,7 @@ type PlainField = "app_id" | "app_slug" | "kms_key_version" | "client_id" | "api
 const SECRET_META: Record<SecretField, { label: string; hint: string; refPlaceholder: string; allowClear: boolean }> = {
   private_key: {
     label: "Private key (PEM)",
-    hint: "Only when the App key is not in Cloud KMS. Paste the whole .pem; it is stored KMS-encrypted.",
+    hint: "Only when the App key is not in Cloud KMS. Paste the whole .pem; it is stored encrypted.",
     refPlaceholder: "github-app-private-key[#prop][@version]",
     allowClear: true,
   },
@@ -110,6 +113,7 @@ function GitHubSettingsView({ settings, setupStatus, onSaved, reload }: {
   onSaved: (s: GitHubSettings) => Promise<unknown>;
   reload: () => Promise<unknown>;
 }) {
+  const reloadPolicy = useReloadGitHubPolicy();
   const plainOf = useCallback((s: GitHubSettings) =>
     Object.fromEntries(PLAIN_FIELDS.map((f) => [f, s[f] || ""])) as Record<PlainField, string>, []);
   const secretsOf = useCallback((s: GitHubSettings) =>
@@ -186,7 +190,7 @@ function GitHubSettingsView({ settings, setupStatus, onSaved, reload }: {
   return (
     <div className="flex-1 overflow-y-auto px-4 py-3 space-y-4 max-w-2xl">
       <div className="flex items-center gap-2">
-        <Github className="w-4 h-4 text-slate-200" />
+        <GithubIcon className="w-4 h-4 text-slate-200" />
         <span className="text-sm font-semibold text-white">GitHub</span>
         <StatusPill status={settings.status} detail={settings.detail} testId="github-status" />
         <span className="flex-1" />
@@ -202,8 +206,8 @@ function GitHubSettingsView({ settings, setupStatus, onSaved, reload }: {
       )}
       {setup && (
         <p role="status" data-testid="github-setup-result"
-          className={setup.ok ? "text-[11px] text-emerald-300 bg-emerald-950/30 border border-emerald-900 rounded px-2 py-1.5"
-            : "text-[11px] text-red-300 bg-red-950/30 border border-red-900 rounded px-2 py-1.5"}>
+          className={setup.ok ? "text-[11px] text-emerald-300 bg-emerald-950/30 border border-emerald-900 rounded-sm px-2 py-1.5"
+            : "text-[11px] text-red-300 bg-red-950/30 border border-red-900 rounded-sm px-2 py-1.5"}>
           {setup.text}
         </p>
       )}
@@ -244,13 +248,14 @@ function GitHubSettingsView({ settings, setupStatus, onSaved, reload }: {
             draft={secrets[field]}
             onChange={(d) => setSecrets((prev) => ({ ...prev, [field]: d }))}
             kmsAvailable={settings.kms_available}
-            kmsHint="No KMS key on this backend (GITHUB_SECRET_KMS_KEY / INTEGRATION_SECRET_KMS_KEY / DATASOURCE_SECRET_KMS_KEY): typed values cannot be stored. Use a Secret Manager reference bound to the GitHub API host in SECRET_HOST_BINDINGS, or the Helm values."
+            kmsHint="No key to encrypt secrets with on this backend (INTEGRATION_SECRET_LOCAL_KEY / GITHUB_SECRET_KMS_KEY / INTEGRATION_SECRET_KMS_KEY / DATASOURCE_SECRET_KMS_KEY): typed values cannot be stored. Use a Secret Manager reference bound to the GitHub API host in SECRET_HOST_BINDINGS, or the Helm values."
             refPlaceholder={SECRET_META[field].refPlaceholder}
             mustReenter={(hostChanged && settings[field] === "encrypted") || (dirty && missing(field))}
             reentryReason={hostChanged && settings[field] === "encrypted"
               ? "The GitHub API host changed: re-enter this secret (its ciphertext is bound to the old host)."
               : "Overriding the deployment's configuration: enter this secret too (deployment secrets are never copied)."}
             allowClear={SECRET_META[field].allowClear}
+            multiline={field === "private_key"}
             testId={`github-${field}`}
           />
         ))}
@@ -290,6 +295,8 @@ function GitHubSettingsView({ settings, setupStatus, onSaved, reload }: {
       )}
 
       {settings.configured && <GitHubInstallations canInstall={settings.can_install} />}
+      {settings.configured && <IntegrationSetups integration="github" onApplied={() => void reloadPolicy()} />}
+      <GitHubApps settings={settings} />
       <GitHubRulesEditor />
     </div>
   );

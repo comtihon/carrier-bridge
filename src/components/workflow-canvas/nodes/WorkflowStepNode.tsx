@@ -106,7 +106,7 @@ export function WorkflowStepNode({ id, data, selected }: NodeProps) {
         <Handle
           type="target"
           position={Position.Left}
-          className="!bg-slate-600 !border-slate-500 !w-2.5 !h-2.5"
+          className="bg-slate-600! border-slate-500! w-2.5! h-2.5!"
         />
         <div
           className={clsx(
@@ -139,16 +139,16 @@ export function WorkflowStepNode({ id, data, selected }: NodeProps) {
           </div>
           {riskBadge}
           {runState === "active" && (
-            <span className="ml-auto w-1.5 h-1.5 rounded-full bg-sky-400 animate-ping flex-shrink-0" />
+            <span className="ml-auto w-1.5 h-1.5 rounded-full bg-sky-400 animate-ping shrink-0" />
           )}
           {runState === "completed" && (
-            <span className="ml-auto text-emerald-400 flex-shrink-0">✓</span>
+            <span className="ml-auto text-emerald-400 shrink-0">✓</span>
           )}
           {runState === "failed" && (
-            <span className="ml-auto text-red-400 flex-shrink-0">✗</span>
+            <span className="ml-auto text-red-400 shrink-0">✗</span>
           )}
           {(runState === "skipped" || runState === "cancelled") && (
-            <span className="ml-auto text-slate-500 flex-shrink-0">⊘</span>
+            <span className="ml-auto text-slate-500 shrink-0">⊘</span>
           )}
           </div>
           {isCombined && <CombinedBody data={nodeData} />}
@@ -156,7 +156,7 @@ export function WorkflowStepNode({ id, data, selected }: NodeProps) {
         <Handle
           type="source"
           position={Position.Right}
-          className="!bg-slate-600 !border-slate-500 !w-2.5 !h-2.5"
+          className="bg-slate-600! border-slate-500! w-2.5! h-2.5!"
         />
       </>
     );
@@ -172,7 +172,7 @@ export function WorkflowStepNode({ id, data, selected }: NodeProps) {
       <Handle
         type="target"
         position={Position.Left}
-        className="!bg-slate-500 !border-slate-400 !w-2.5 !h-2.5"
+        className="bg-slate-500! border-slate-400! w-2.5! h-2.5!"
       />
       <div
         className={clsx(
@@ -206,7 +206,7 @@ export function WorkflowStepNode({ id, data, selected }: NodeProps) {
       <Handle
         type="source"
         position={Position.Right}
-        className="!bg-slate-500 !border-slate-400 !w-2.5 !h-2.5"
+        className="bg-slate-500! border-slate-400! w-2.5! h-2.5!"
       />
       {!!nodeData._addonCount && typeof nodeData._onToggleAddons === "function" && (
         <button
