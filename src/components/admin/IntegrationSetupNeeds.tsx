@@ -1,6 +1,7 @@
 "use client";
 
 import { CheckCircle2, CircleAlert, Info, Wrench } from "lucide-react";
+import { isProposable } from "@/lib/integrationSetups";
 import type { SetupNeed, SetupNeedStatus } from "@/lib/types";
 
 const STATUS: Record<SetupNeedStatus, { label: string; cls: string; Icon: typeof Wrench }> = {
@@ -13,6 +14,23 @@ const STATUS: Record<SetupNeedStatus, { label: string; cls: string; Icon: typeof
 const INFORMING = ["researcher", "forks"];
 const TO_KNOW = { label: "Good to know", cls: "text-slate-300", Icon: Info };
 
+const ON_APPLY = { ...STATUS.carrier, label: "carrier does it when you apply" };
+
+/** Permissions the setup works without. The backend says what is lost; only a person can grant them. */
+const OPTIONAL_PERMISSIONS = ["reruns"];
+const OPTIONAL = { label: "Optional, for you to approve", cls: "text-slate-300", Icon: Info };
+
+function appearance(need: SetupNeed): typeof TO_KNOW {
+  if (need.status === "done" && INFORMING.includes(need.key)) return TO_KNOW;
+  if (need.status === "carrier" && !isProposable(need)) return ON_APPLY;
+  if (asksForPermission(need)) return OPTIONAL;
+  return STATUS[need.status];
+}
+
+function asksForPermission(need: SetupNeed): boolean {
+  return need.status === "user" && !need.required && OPTIONAL_PERMISSIONS.includes(need.key);
+}
+
 /** Links come from other services; anything but https is not opened. */
 function safeLink(url: string | null): string | null {
   return url && /^https:\/\//i.test(url) ? url : null;
@@ -24,7 +42,7 @@ export function SetupNeeds({ needs }: { needs: SetupNeed[] }) {
   return (
     <ul aria-label="Prerequisites" className="divide-y divide-slate-800 border border-slate-800 rounded-lg">
       {needs.map((need, i) => {
-        const { label, cls, Icon } = INFORMING.includes(need.key) && need.status === "done" ? TO_KNOW : STATUS[need.status];
+        const { label, cls, Icon } = appearance(need);
         const link = safeLink(need.link);
         return (
           <li key={`${need.key} ${need.target ?? ""} ${i}`} data-status={need.status} className="px-3 py-2 space-y-1">
@@ -39,6 +57,7 @@ export function SetupNeeds({ needs }: { needs: SetupNeed[] }) {
             </div>
             <p className="text-[11px] text-slate-400">
               {need.detail}
+              {asksForPermission(need) && " carrier cannot approve this itself: a person does it on GitHub."}
               {link && (
                 <> <a href={link} target="_blank" rel="noopener noreferrer" className="text-sky-300 hover:underline">Open</a></>
               )}

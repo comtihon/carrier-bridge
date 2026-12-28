@@ -1626,7 +1626,7 @@ export interface SetupNeed {
   required: boolean;
   detail: string;
   link: string | null;
-  /** Files to add by hand, or that carrier would propose. */
+  /** Files to add by hand, or that carrier would propose; none: carrier does it when the setup is applied. */
   files: { path: string; content: string }[];
 }
 
@@ -1706,13 +1706,20 @@ export interface SetupSelection extends SetupScope {
   propose_changes: boolean;
 }
 
+/** A repository may get several: one for each branch that needs files. */
+export interface SetupProposal {
+  target: string;
+  url: string | null;
+  detail: string;
+}
+
 export interface AppliedSetups {
   setups: string[];
   agents: { id: string; outcome: SetupOutcome }[];
   workflows: { id: string; outcome: SetupOutcome }[];
   /** Routing rules added or extended. */
   rules: string[];
-  proposals: { target: string; url: string | null; detail: string }[];
+  proposals: SetupProposal[];
   open_needs: SetupNeed[];
 }
 

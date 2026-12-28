@@ -189,10 +189,40 @@ describe("options", () => {
     type(option("When").getByLabelText("When"), "05:00");
     press("Check prerequisites");
     fireEvent.click(await screen.findByRole("button", { name: "Apply changes" }));
-    expect(await screen.findByRole("status")).toHaveTextContent("github-nightly was there already, its options were changed");
+    expect(await screen.findByRole("status")).toHaveTextContent("github-nightly was there already and was updated: its options");
     expect(api.applyIntegrationSetups).toHaveBeenCalledWith("github", {
       setups: ["nightly"], targets: [], options: { schedule: "0 5 * * *" }, propose_changes: false,
     });
+  });
+});
+
+describe("options of newer backends", () => {
+  const AFTER: SetupOption = { key: "after_merge_workflow", name: "Workflow to start after a merge", type: "text", default: null, value: null };
+  const FIXES: SetupOption = {
+    key: "merge_base_fixes", name: "Merge repairs", description: "Off by default.", type: "choice", default: null, value: null,
+    choices: [{ value: "no", name: "A person merges them" }, { value: "yes", name: "Merge them when approved" }],
+  };
+  const view = () => ({
+    ...viewWith(), setups: [setup("bump", { options: [AFTER, FIXES] }), setup("nightly", { needs_targets: false, options: [AFTER] })],
+  });
+
+  it("name a workflow to start after a merge, once for all setups", async () => {
+    await open(view());
+    fireEvent.click(screen.getByRole("checkbox", { name: "Setup bump" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "acme/api" }));
+    type(screen.getByRole("textbox", { name: AFTER.name }), " deploy.yml ");
+    expect((await sent()).options).toEqual({ after_merge_workflow: "deploy.yml" });
+  });
+
+  it("merge repairs of the base branch only when somebody chooses it", async () => {
+    await open(view(), "Setup bump");
+    fireEvent.click(screen.getByRole("checkbox", { name: "acme/api" }));
+    const fixes = option(FIXES.name).getByRole("combobox");
+    expect(fixes).toHaveDisplayValue("Not set");
+    expect(fixes).toHaveAccessibleDescription("Off by default.");
+    expect((await sent()).options).toEqual({});
+    type(fixes, "yes");
+    expect((await sent()).options).toEqual({ merge_base_fixes: "yes" });
   });
 });
 

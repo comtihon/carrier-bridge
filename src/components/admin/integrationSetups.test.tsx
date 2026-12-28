@@ -19,7 +19,7 @@ vi.mock("@/lib/api", async () => {
 });
 
 import * as api from "@/lib/api";
-import { needsOf, placesOf, withIncluded } from "@/lib/integrationSetups";
+import { needsOf, placesOf, proposalLink, withIncluded } from "@/lib/integrationSetups";
 import type { IntegrationSetup, IntegrationSetupsView, SetupNeed } from "@/lib/types";
 import { IntegrationSetups } from "./IntegrationSetups";
 
@@ -194,6 +194,99 @@ describe("wizard", () => {
     await check([need()]);
     await press("Set up");
     expect(await screen.findByRole("alert")).toHaveTextContent("there already is an agent");
+  });
+});
+
+describe("an outdated workflow", () => {
+  const outdated = (changes: Partial<SetupNeed>) => need({ key: "workflow", title: "Workflow Fix pull requests", ...changes });
+
+  it("is updated by carrier with the setup, without a pull request", async () => {
+    await check([outdated({ status: "carrier", required: false, detail: "carrier updates the installed workflow." })]);
+    expect(within(screen.getByRole("list", { name: "Prerequisites" })).getByRole("listitem")).toHaveTextContent("carrier does it when you apply");
+    expect(screen.queryByRole("checkbox", { name: /Open a pull request/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "Set up" })).toBeEnabled();
+  });
+
+  it("that somebody changed blocks the setup until a new check finds it done", async () => {
+    await check([outdated({ status: "user", required: true, detail: "Somebody changed it. Reset the workflow." })]);
+    expect(screen.getByText("For you to do (required)")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Set up" })).toBeDisabled();
+    vi.mocked(api.checkIntegrationSetups).mockResolvedValue(checkedWith([need()]));
+    await press("Check again");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Set up" })).toBeEnabled());
+    expect(screen.queryByText(/Reset the workflow/)).toBeNull();
+  });
+
+  it("does not hide another one, or that one setup is blocked", () => {
+    const blocked = outdated({ status: "user" });
+    const other = outdated({ title: "Workflow Update forks", status: "carrier", required: false });
+    const setups = [setup("a", { needs: [blocked] }), setup("b", { needs: [{ ...blocked, status: "carrier", required: false }, other] })];
+    expect(needsOf(setups, ["a", "b"])).toEqual([blocked, other]);
+  });
+});
+
+describe("several branches of one repository", () => {
+  const merging = (path: string, detail: string) => need({
+    key: "fork_merge_workflow", target: "acme/api", title: "Merging updates of forks", status: "carrier", required: false, detail,
+    files: [{ path, content: "on: push" }],
+  });
+
+  it("each have a row and a pull request", async () => {
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const proposal = (number: number) => ({ target: "acme/api", url: `https://github.com/acme/api/pull/${number}`, detail: "carrier opened a pull request." });
+    vi.mocked(api.applyIntegrationSetups).mockResolvedValue({
+      setups: ["autofix"], agents: [], workflows: [], rules: [], proposals: [proposal(8), proposal(9)],
+      open_needs: [merging("a.yml", "For main."), merging("b.yml", "For live.")],
+    });
+    await check([merging("a.yml", "For main."), merging("b.yml", "For live.")], "Setup autofix");
+    const rows = within(screen.getByRole("list", { name: "Prerequisites" })).getAllByRole("listitem");
+    expect(rows.map((row) => row.textContent)).toEqual([expect.stringContaining("For main."), expect.stringContaining("For live.")]);
+    fireEvent.click(await box(/Open a pull request/));
+    await press("Set up");
+    const result = within(await screen.findByRole("status"));
+    expect(result.getByRole("link", { name: "Open the pull request #8" })).toHaveAttribute("href", proposal(8).url);
+    expect(result.getByRole("link", { name: "Open the pull request #9" })).toHaveAttribute("href", proposal(9).url);
+    expect(result.getByText(/For live/)).toBeInTheDocument();
+    expect(errors).not.toHaveBeenCalledWith(expect.stringContaining("two children with the same key"), expect.anything());
+    errors.mockRestore();
+  });
+
+  it("are told apart only where there are several", () => {
+    const one = { target: "acme/api", url: "https://github.com/acme/api/pull/8", detail: "" };
+    expect(proposalLink(one, [one, { ...one, target: "acme/web" }])).toBe("Open the pull request");
+    expect(proposalLink({ ...one, url: null }, [one, one])).toBe("Open the pull request");
+  });
+});
+
+describe("consent to pull requests", () => {
+  it("is asked for again after another check", async () => {
+    await check([need({ key: "dependabot", status: "carrier", required: false, files: [{ path: "a.yml", content: "x" }] })]);
+    fireEvent.click(await box(/Open a pull request/));
+    await press("Check again");
+    await waitFor(() => expect(screen.getByRole("checkbox", { name: /Open a pull request/ })).not.toBeChecked());
+  });
+});
+
+describe("running checks again", () => {
+  const reruns = (changes: Partial<SetupNeed>) => need({ key: "reruns", title: "Running checks again", required: false, ...changes });
+
+  it("is an optional permission a person approves on GitHub", async () => {
+    await check([reruns({
+      target: "acme/api", status: "user", link: "https://github.com/settings/installations/1",
+      detail: "Give the App actions: write. Without it a coder has to find out that the base branch is broken.",
+    })]);
+    const row = within(screen.getByRole("list", { name: "Prerequisites" })).getByRole("listitem");
+    expect(row).toHaveTextContent("Optional, for you to approve");
+    expect(row).toHaveTextContent("Without it a coder has to find out");
+    expect(row).toHaveTextContent("carrier cannot approve this itself: a person does it on GitHub.");
+    expect(within(row).getByRole("link", { name: "Open" })).toHaveAttribute("href", "https://github.com/settings/installations/1");
+    expect(screen.getByRole("button", { name: "Set up" })).toBeEnabled();
+  });
+
+  it("asks for nothing once it is allowed", async () => {
+    await check([reruns({ detail: "Allowed." })]);
+    const row = within(screen.getByRole("list", { name: "Prerequisites" })).getByRole("listitem");
+    expect(row).toHaveTextContent(/Done.*Allowed\.$/);
   });
 });
 

@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 import { CircleAlert, Loader2 } from "lucide-react";
 import { applyIntegrationSetups, checkIntegrationSetups } from "@/lib/api";
-import { isBlocking, isUnstaffed, needsOf, placesOf, withIncluded } from "@/lib/integrationSetups";
+import { isBlocking, isProposable, isUnstaffed, needsOf, placesOf, withIncluded } from "@/lib/integrationSetups";
 import {
   changedOptions, needsTargets, optionsBySetup, refusedOption, type OptionDrafts,
 } from "@/lib/setupOptions";
@@ -106,7 +106,7 @@ export function IntegrationSetupWizard({ view, onApplied, onClose, onSkip }: {
   const setups = checked?.setups ?? view.setups;
   const wanted = withIncluded(view.setups, selected);
   const needs = checked ? needsOf(checked.setups, wanted) : [];
-  const files = needs.filter((n) => n.status === "carrier");
+  const files = needs.filter(isProposable);
   // Of the view: it is loaded again after an attempt that may have stored a part.
   const optionsOf = optionsBySetup(view.setups, wanted);
   const shownOptions = [...optionsOf.values()].flat();
@@ -140,7 +140,10 @@ export function IntegrationSetupWizard({ view, onApplied, onClose, onSkip }: {
   const check = () => attempt(async () => {
     const asked = latest.current;
     const answer = await checkIntegrationSetups(view.integration, { targets: scopeTargets, options });
-    if (asked === latest.current) setChecked(answer);
+    if (asked !== latest.current) return;
+    setChecked(answer);
+    // Checked again: the consent was about the files of the last answer.
+    setPropose(false);
   });
   const apply = () => attempt(async () => {
     try {
@@ -190,8 +193,8 @@ export function IntegrationSetupWizard({ view, onApplied, onClose, onSkip }: {
       {files.length > 0 && (
         <label className="flex items-start gap-2 text-[11px] text-slate-300">
           <input type="checkbox" checked={propose} onChange={(e) => setPropose(e.target.checked)} className="mt-0.5" />
-          Open a pull request with the missing files in each repository. carrier never pushes to the default branch; you
-          review and merge it.
+          Open a pull request with the missing files in each repository, or one for each branch that needs some. carrier
+          never pushes to those branches; you review and merge it.
         </label>
       )}
       <ErrorLine error={refused ? null : error} />
@@ -204,6 +207,9 @@ export function IntegrationSetupWizard({ view, onApplied, onClose, onSkip }: {
           <button type="button" onClick={() => void check()} disabled={busy || !selected.length || (asksForTargets && !targets.length)} className={primaryCls}>
             {busy && <Loader2 className="w-3.5 h-3.5 animate-spin" />}Check prerequisites
           </button>
+        )}
+        {checked && (
+          <button type="button" onClick={() => void check()} disabled={busy} className={plainCls}>Check again</button>
         )}
         <button type="button" onClick={onClose} disabled={busy} className={plainCls}>Close</button>
         {view.suggested && (

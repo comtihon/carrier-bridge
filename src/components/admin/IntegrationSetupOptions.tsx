@@ -145,7 +145,7 @@ function TargetSettingsField({ option, value, onChange, targets, described }: Om
       {named.map((target) => gone.includes(target) ? (
         <Gone key={target} target={target} onRemove={() => remove(target)} />
       ) : (
-        <div key={target} role="group" aria-label={`${option.name}: ${target}`} className="rounded border border-slate-800 p-2 space-y-1">
+        <div key={target} role="group" aria-label={`${option.name}: ${target}`} className="rounded-sm border border-slate-800 p-2 space-y-1">
           <div className={rowCls}>
             <span className="font-mono flex-1">{target}</span>
             <button type="button" aria-label={`Remove ${target}`} onClick={() => remove(target)} className={linkCls}>Remove</button>
