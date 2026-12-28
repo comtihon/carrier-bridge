@@ -41,8 +41,8 @@ export function StepStatusReason({
       <pre
         className={
           failed
-            ? "text-xs text-red-300 whitespace-pre-wrap break-words font-mono"
-            : "text-xs text-slate-300 whitespace-pre-wrap break-words font-mono"
+            ? "text-xs text-red-300 whitespace-pre-wrap wrap-break-word font-mono"
+            : "text-xs text-slate-300 whitespace-pre-wrap wrap-break-word font-mono"
         }
       >
         {reason}

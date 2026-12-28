@@ -35,7 +35,7 @@ export function SharedParallelNode({ id, data, selected }: NodeProps) {
         type="target"
         position={Position.Left}
         style={{ left: -4, top: "50%", transform: "translateY(-50%)" }}
-        className="!bg-slate-500 !border-slate-400 !w-2.5 !h-2.5"
+        className="bg-slate-500! border-slate-400! w-2.5! h-2.5!"
       />
       <svg width={W} height={H} style={{ overflow: "visible" }}>
         <polygon
@@ -50,14 +50,14 @@ export function SharedParallelNode({ id, data, selected }: NodeProps) {
         position={Position.Right}
         id="out0"
         style={{ right: -4, top: "22%", transform: "translateY(-50%)" }}
-        className="!bg-slate-500 !border-slate-400 !w-2.5 !h-2.5"
+        className="bg-slate-500! border-slate-400! w-2.5! h-2.5!"
       />
       <Handle
         type="source"
         position={Position.Right}
         id="out1"
         style={{ right: -4, top: "78%", transform: "translateY(-50%)" }}
-        className="!bg-slate-500 !border-slate-400 !w-2.5 !h-2.5"
+        className="bg-slate-500! border-slate-400! w-2.5! h-2.5!"
       />
       <span className="text-[9px] text-cyan-300 font-medium mt-0.5 truncate max-w-[56px]">
         {nodeData.name || nodeData.label || "parallel"}
@@ -107,7 +107,7 @@ export function SharedSwitchNode({ id, data, selected }: NodeProps) {
         type="target"
         position={Position.Left}
         style={{ left: -4, top: "50%", transform: "translateY(-50%)" }}
-        className="!bg-slate-500 !border-slate-400 !w-2.5 !h-2.5"
+        className="bg-slate-500! border-slate-400! w-2.5! h-2.5!"
       />
       <svg width={W} height={H} style={{ overflow: "visible" }}>
         <polygon
@@ -122,7 +122,7 @@ export function SharedSwitchNode({ id, data, selected }: NodeProps) {
         position={Position.Right}
         id="out"
         style={{ right: -4, top: "50%", transform: "translateY(-50%)" }}
-        className="!bg-amber-500/60 !border-amber-400 !w-3 !h-3"
+        className="bg-amber-500/60! border-amber-400! w-3! h-3!"
       />
       <span className="text-[9px] text-amber-300 font-medium mt-0.5 truncate max-w-[56px]">
         {nodeData.name || nodeData.label || "switch"}
@@ -173,21 +173,21 @@ export function SharedJoinNode({ id, data, selected }: NodeProps) {
         position={Position.Left}
         id="in0"
         style={{ left: -4, top: "25%", transform: "translateY(-50%)" }}
-        className="!bg-slate-500 !border-slate-400 !w-2.5 !h-2.5"
+        className="bg-slate-500! border-slate-400! w-2.5! h-2.5!"
       />
       <Handle
         type="target"
         position={Position.Left}
         id="in1"
         style={{ left: -4, top: "50%", transform: "translateY(-50%)" }}
-        className="!bg-slate-500 !border-slate-400 !w-2.5 !h-2.5"
+        className="bg-slate-500! border-slate-400! w-2.5! h-2.5!"
       />
       <Handle
         type="target"
         position={Position.Left}
         id="in2"
         style={{ left: -4, top: "75%", transform: "translateY(-50%)" }}
-        className="!bg-slate-500 !border-slate-400 !w-2.5 !h-2.5"
+        className="bg-slate-500! border-slate-400! w-2.5! h-2.5!"
       />
       <svg width={W} height={H} style={{ overflow: "visible" }}>
         <rect
@@ -203,7 +203,7 @@ export function SharedJoinNode({ id, data, selected }: NodeProps) {
         type="source"
         position={Position.Right}
         style={{ right: -4, top: "50%", transform: "translateY(-50%)" }}
-        className="!bg-slate-500 !border-slate-400 !w-2.5 !h-2.5"
+        className="bg-slate-500! border-slate-400! w-2.5! h-2.5!"
       />
       <span className="text-[9px] text-violet-300 font-medium mt-0.5 truncate max-w-[40px]">
         {nodeData.name || nodeData.label || "join"}
@@ -263,7 +263,7 @@ export function SharedProceedOrNode({ id, data, selected }: NodeProps) {
           position={Position.Left}
           id={handleId}
           style={{ left: -4, top: `${25 * (idx + 1)}%`, transform: "translateY(-50%)" }}
-          className="!bg-slate-500 !border-slate-400 !w-2.5 !h-2.5"
+          className="bg-slate-500! border-slate-400! w-2.5! h-2.5!"
         />
       ))}
       <svg width={W} height={H} style={{ overflow: "visible" }}>
@@ -288,7 +288,7 @@ export function SharedProceedOrNode({ id, data, selected }: NodeProps) {
         type="source"
         position={Position.Right}
         style={{ right: -4, top: "50%", transform: "translateY(-50%)" }}
-        className="!bg-slate-500 !border-slate-400 !w-2.5 !h-2.5"
+        className="bg-slate-500! border-slate-400! w-2.5! h-2.5!"
       />
       <span className="text-[9px] text-amber-300 font-medium mt-0.5 truncate max-w-[40px]">
         {nodeData.name || nodeData.label || "or"}

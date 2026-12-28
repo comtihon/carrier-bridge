@@ -56,7 +56,7 @@ export function StatusBadge({
     >
       <span
         className={clsx(
-          "rounded-full flex-shrink-0",
+          "rounded-full shrink-0",
           STATUS_DOTS[status],
           size === "xs" && "w-1.5 h-1.5",
           size === "sm" && "w-2 h-2",
@@ -93,7 +93,7 @@ export function ApprovalBadge({ status }: { status: ApprovalStatus }) {
   return (
     <span
       className={clsx(
-        "inline-flex items-center px-2 py-0.5 rounded text-xs font-medium",
+        "inline-flex items-center px-2 py-0.5 rounded-sm text-xs font-medium",
         APPROVAL_STYLES[status]
       )}
     >

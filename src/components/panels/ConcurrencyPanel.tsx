@@ -76,7 +76,7 @@ export function ConcurrencyPanel({ onClose, onOpenRun, onOpenWorkflow, onOpenAge
       actions={keys === null && !error ? <Loader2 className="w-3 h-3 text-slate-500 animate-spin" /> : null}>
       <div className="flex-1 overflow-y-auto p-2 space-y-2">
         {error && (
-          <p role="alert" className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded px-2 py-1">{error}</p>
+          <p role="alert" className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded-sm px-2 py-1">{error}</p>
         )}
         {keys !== null && keys.length === 0 && (
           <p className="text-xs text-slate-500 text-center py-6">No agent runtime is limited or busy.</p>
@@ -166,7 +166,7 @@ function EntryRow({ entry, time, onOpenRun, onOpenWorkflow, onOpenAgent }: {
   }
   const runId = entry.run_id;
   return (
-    <p className="text-[10px] text-slate-400 break-words">
+    <p className="text-[10px] text-slate-400 wrap-break-word">
       {onOpenRun ? (
         <button onClick={() => onOpenRun(runId)} title={`Open run ${runId}`}
           className="font-mono text-sky-300 hover:underline">{runId}</button>

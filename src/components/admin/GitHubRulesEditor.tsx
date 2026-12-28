@@ -217,25 +217,25 @@ function RuleCard({ rule, index, count, canRestart, onChange, onMove, onRemove }
         <input type="checkbox" checked={rule.enabled} aria-label={`Enable ${rule.name}`}
           onChange={(e) => onChange({ enabled: e.target.checked })} />
         <input aria-label="Rule name" value={rule.name} onChange={(e) => onChange({ name: e.target.value })}
-          className={`${dsFieldCls} !w-48 !py-1`} />
+          className={`${dsFieldCls} w-48! py-1!`} />
         <span className="flex-1 text-[10px] text-slate-500 truncate" title={summary}>{summary}</span>
         <button onClick={() => onMove(-1)} disabled={index === 0} aria-label={`Move ${rule.name} up`}
-          className="p-1 rounded hover:bg-slate-800 text-slate-400 disabled:opacity-30"><ArrowUp className="w-3.5 h-3.5" /></button>
+          className="p-1 rounded-sm hover:bg-slate-800 text-slate-400 disabled:opacity-30"><ArrowUp className="w-3.5 h-3.5" /></button>
         <button onClick={() => onMove(1)} disabled={index === count - 1} aria-label={`Move ${rule.name} down`}
-          className="p-1 rounded hover:bg-slate-800 text-slate-400 disabled:opacity-30"><ArrowDown className="w-3.5 h-3.5" /></button>
+          className="p-1 rounded-sm hover:bg-slate-800 text-slate-400 disabled:opacity-30"><ArrowDown className="w-3.5 h-3.5" /></button>
         <button onClick={onRemove} aria-label={`Delete ${rule.name}`}
-          className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-red-300"><Trash2 className="w-3.5 h-3.5" /></button>
+          className="p-1 rounded-sm hover:bg-slate-800 text-slate-400 hover:text-red-300"><Trash2 className="w-3.5 h-3.5" /></button>
       </div>
       <div className="grid grid-cols-2 gap-2">
         {LIST_FIELDS.map(({ field, label, placeholder }) => (
           <Field key={field} label={label}>
             <input aria-label={`${rule.name} ${label}`} value={rule.lists[field]} placeholder={placeholder}
               onChange={(e) => onChange({ lists: { ...rule.lists, [field]: e.target.value } })}
-              className={`${dsFieldMonoCls} !py-1`} />
+              className={`${dsFieldMonoCls} py-1!`} />
           </Field>
         ))}
         <Field label="Pull request">
-          <select aria-label={`${rule.name} Pull request`} className={`${dsFieldCls} !py-1`}
+          <select aria-label={`${rule.name} Pull request`} className={`${dsFieldCls} py-1!`}
             value={rule.pull_request === null ? "any" : rule.pull_request ? "yes" : "no"}
             onChange={(e) => onChange({ pull_request: e.target.value === "any" ? null : e.target.value === "yes" })}>
             <option value="any">either</option>
@@ -246,14 +246,14 @@ function RuleCard({ rule, index, count, canRestart, onChange, onMove, onRemove }
       </div>
       <div className="flex items-center gap-2">
         <span className="text-[11px] font-semibold text-slate-300">Then</span>
-        <select aria-label={`${rule.name} action`} className={`${dsFieldCls} !w-48 !py-1`} value={rule.action}
+        <select aria-label={`${rule.name} action`} className={`${dsFieldCls} w-48! py-1!`} value={rule.action}
           onChange={(e) => onChange({ action: e.target.value as GitHubRule["action"] })}>
           <option value="workflow">start a workflow</option>
           <option value="auto_merge">auto-merge the pull request</option>
         </select>
         {rule.action === "workflow" && (
           <input aria-label={`${rule.name} workflow`} placeholder="workflow id" value={rule.workflow_id}
-            onChange={(e) => onChange({ workflow_id: e.target.value })} className={`${dsFieldMonoCls} !py-1`} />
+            onChange={(e) => onChange({ workflow_id: e.target.value })} className={`${dsFieldMonoCls} py-1!`} />
         )}
       </div>
       {showsRestart && (

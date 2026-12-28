@@ -74,7 +74,7 @@ function Section({
         <span className="text-slate-400">{icon}</span>
         <span className="text-sm font-semibold text-slate-200 flex-1">{title}</span>
         {count !== undefined && (
-          <span className="text-xs text-slate-500 px-1.5 py-0.5 bg-slate-800 rounded">
+          <span className="text-xs text-slate-500 px-1.5 py-0.5 bg-slate-800 rounded-sm">
             {count}
           </span>
         )}
@@ -184,7 +184,7 @@ function LiveProgressView({ progress, title = "Full context" }: { progress: stri
           onClick={() => setAutoScroll(v => !v)}
           title={autoScroll ? "Disable autoscroll" : "Enable autoscroll"}
           className={clsx(
-            "flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[9px] font-medium transition-colors",
+            "flex items-center gap-0.5 px-1.5 py-0.5 rounded-sm text-[9px] font-medium transition-colors",
             autoScroll
               ? "text-sky-400 bg-sky-900/30 hover:bg-sky-900/50"
               : "text-slate-600 hover:text-slate-400"
@@ -196,7 +196,7 @@ function LiveProgressView({ progress, title = "Full context" }: { progress: stri
       </div>
       <div ref={containerRef} className="max-h-48 overflow-y-auto space-y-0.5">
         {progress.map((msg, i) => (
-          <p key={i} className="text-[10px] text-slate-400 font-mono leading-relaxed whitespace-pre-wrap break-words">{msg}</p>
+          <p key={i} className="text-[10px] text-slate-400 font-mono leading-relaxed whitespace-pre-wrap wrap-break-word">{msg}</p>
         ))}
       </div>
     </div>
@@ -285,7 +285,7 @@ function StepDetail({
       return <MarkdownView text={value} />;
     }
     return (
-      <pre className="text-xs text-slate-200 whitespace-pre-wrap break-words bg-slate-800/60 rounded-lg px-3 py-2 max-h-64 overflow-y-auto">
+      <pre className="text-xs text-slate-200 whitespace-pre-wrap wrap-break-word bg-slate-800/60 rounded-lg px-3 py-2 max-h-64 overflow-y-auto">
         {JSON.stringify(value, null, 2)}
       </pre>
     );
@@ -298,7 +298,7 @@ function StepDetail({
         <span className="text-sm font-semibold text-slate-200 flex-1">
           {step.name ?? step.id}
         </span>
-        <span className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 font-mono uppercase">
+        <span className="text-[10px] px-1.5 py-0.5 rounded-sm bg-slate-800 text-slate-400 font-mono uppercase">
           {STEP_TYPE_LABELS[step.type] ?? step.type}
         </span>
         {step.type === "agent" && (() => {
@@ -317,7 +317,7 @@ function StepDetail({
         {step.status && (
           <span
             className={clsx(
-              "text-[10px] px-1.5 py-0.5 rounded font-medium",
+              "text-[10px] px-1.5 py-0.5 rounded-sm font-medium",
               step.status === "finished" && "bg-emerald-900/50 text-emerald-300",
               step.status === "failed"   && "bg-red-900/50 text-red-300",
               step.status === "skipped"  && "bg-slate-800 text-slate-500",
@@ -331,13 +331,13 @@ function StepDetail({
         <button
           onClick={() => setShowRestartConfirm(true)}
           disabled={restarting}
-          className="flex items-center gap-1 px-2 py-1 text-xs text-orange-600 border border-orange-300 rounded hover:bg-orange-50 disabled:opacity-50"
+          className="flex items-center gap-1 px-2 py-1 text-xs text-orange-600 border border-orange-300 rounded-sm hover:bg-orange-50 disabled:opacity-50"
         >
           ↺ Restart from here
         </button>
         <button
           onClick={onClose}
-          className="ml-1 p-1 rounded hover:bg-slate-800 text-slate-500 hover:text-slate-300 transition-colors"
+          className="ml-1 p-1 rounded-sm hover:bg-slate-800 text-slate-500 hover:text-slate-300 transition-colors"
         >
           <X className="w-3.5 h-3.5" />
         </button>
@@ -347,20 +347,20 @@ function StepDetail({
       <div className="px-4 py-3 space-y-3">
         {/* Restart confirmation */}
         {showRestartConfirm && (
-          <div className="flex items-center gap-2 mb-3 p-3 bg-yellow-50 border border-yellow-200 rounded">
+          <div className="flex items-center gap-2 mb-3 p-3 bg-yellow-50 border border-yellow-200 rounded-sm">
             <span className="text-sm text-yellow-800 flex-1">
               Restart from this step? All results from this step onwards will be cleared.
             </span>
             <button
               onClick={handleRestart}
               disabled={restarting}
-              className="px-3 py-1 text-sm bg-yellow-600 text-white rounded hover:bg-yellow-700 disabled:opacity-50"
+              className="px-3 py-1 text-sm bg-yellow-600 text-white rounded-sm hover:bg-yellow-700 disabled:opacity-50"
             >
               {restarting ? 'Restarting…' : 'Confirm'}
             </button>
             <button
               onClick={() => setShowRestartConfirm(false)}
-              className="px-3 py-1 text-sm border rounded hover:bg-gray-50"
+              className="px-3 py-1 text-sm border rounded-sm hover:bg-gray-50"
             >
               Cancel
             </button>
@@ -378,7 +378,7 @@ function StepDetail({
           return (
             <div className="space-y-2 mb-4">
               {liveTokens && (
-                <div className="flex gap-3 text-[10px] font-mono text-slate-400 bg-slate-800/60 rounded px-3 py-1.5">
+                <div className="flex gap-3 text-[10px] font-mono text-slate-400 bg-slate-800/60 rounded-sm px-3 py-1.5">
                   <span>in: {liveTokens.input_tokens?.toLocaleString() ?? 0}</span>
                   <span>out: {liveTokens.output_tokens?.toLocaleString() ?? 0}</span>
                   <span className="text-slate-300 font-semibold">total: {liveTokens.total_tokens?.toLocaleString() ?? 0}</span>
@@ -397,7 +397,7 @@ function StepDetail({
         {stepError && (
           <div className="rounded-lg border border-red-800/60 bg-red-950/40 px-3 py-2.5">
             <p className="text-[10px] text-red-400 uppercase font-semibold tracking-wide mb-1">Error</p>
-            <pre className="text-xs text-red-300 whitespace-pre-wrap break-words font-mono">
+            <pre className="text-xs text-red-300 whitespace-pre-wrap wrap-break-word font-mono">
               {stepError}
             </pre>
           </div>
@@ -409,14 +409,14 @@ function StepDetail({
             <p className={`text-[10px] uppercase font-semibold tracking-wide ${metaLLMResult.passed ? "text-emerald-400" : "text-amber-400"}`}>
               Quality gate — {metaLLMResult.passed ? "passed ✓" : "rejected ✗"}
             </p>
-            <pre className={`text-xs whitespace-pre-wrap break-words font-mono ${metaLLMResult.passed ? "text-emerald-300" : "text-amber-300"}`}>{metaLLMResult.reason}</pre>
+            <pre className={`text-xs whitespace-pre-wrap wrap-break-word font-mono ${metaLLMResult.passed ? "text-emerald-300" : "text-amber-300"}`}>{metaLLMResult.reason}</pre>
           </div>
         )}
         {/* Legacy rejection field (before _meta_llm_result was added) */}
         {!metaLLMResult && metaLLMRejection && (
           <div className="rounded-lg border border-amber-800/50 bg-amber-950/30 px-3 py-2 space-y-1">
             <p className="text-[10px] text-amber-400 uppercase font-semibold tracking-wide">Quality gate — rejected</p>
-            <pre className="text-xs text-amber-300 whitespace-pre-wrap break-words font-mono">{metaLLMRejection}</pre>
+            <pre className="text-xs text-amber-300 whitespace-pre-wrap wrap-break-word font-mono">{metaLLMRejection}</pre>
           </div>
         )}
 
@@ -553,7 +553,7 @@ function AgentQuestionCard({ run, onUpdate }: { run: WorkflowRun; onUpdate: (r: 
           <input type="text" value={answer} onChange={(e) => setAnswer(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && answer.trim() && submit(answer.trim())}
             placeholder="Type your answer…"
-            className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-sky-500" />
+            className="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-hidden focus:border-sky-500" />
           <button onClick={() => submit(answer.trim())} disabled={loading || !answer.trim()}
             className="px-3 py-1.5 rounded-lg bg-sky-700 hover:bg-sky-600 text-white text-xs font-medium disabled:opacity-50">
             Send
@@ -632,7 +632,7 @@ function S3FileBrowserModal({
 
       {!loading && error && (
         <div className="flex items-start gap-2 bg-red-950/60 border border-red-800 rounded-lg px-4 py-3">
-          <AlertTriangle className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />
+          <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
           <p className="text-sm text-red-300">{error}</p>
         </div>
       )}
@@ -649,16 +649,16 @@ function S3FileBrowserModal({
                 <p className="text-sm text-slate-200 truncate">{f.name}</p>
                 <p className="text-xs text-slate-500 font-mono truncate">{f.path}</p>
               </div>
-              <span className="text-xs text-slate-400 flex-shrink-0">{formatBytes(f.size)}</span>
+              <span className="text-xs text-slate-400 shrink-0">{formatBytes(f.size)}</span>
               {f.updated && (
-                <span className="text-xs text-slate-500 flex-shrink-0 hidden sm:block">
+                <span className="text-xs text-slate-500 shrink-0 hidden sm:block">
                   {new Date(f.updated).toLocaleDateString()}
                 </span>
               )}
               <button
                 onClick={() => handleDownload(f.path)}
                 disabled={downloadingPath === f.path}
-                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-900/40 hover:bg-sky-900/70 border border-sky-700/50 text-sky-300 text-xs font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0"
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-900/40 hover:bg-sky-900/70 border border-sky-700/50 text-sky-300 text-xs font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
               >
                 {downloadingPath === f.path ? (
                   <div className="w-3 h-3 border border-sky-400 border-t-transparent rounded-full animate-spin" />
@@ -709,14 +709,14 @@ function ActionIndicator({ color, label, onClick }: { color: "amber" | "sky"; la
     <button
       onClick={onClick}
       className={clsx(
-        "flex items-center gap-2 px-3 py-2 rounded-full text-xs font-semibold border shadow-lg backdrop-blur-sm transition-transform hover:scale-105",
+        "flex items-center gap-2 px-3 py-2 rounded-full text-xs font-semibold border shadow-lg backdrop-blur-xs transition-transform hover:scale-105",
         color === "amber"
           ? "bg-amber-900/80 border-amber-600/60 text-amber-200"
           : "bg-sky-900/80 border-sky-600/60 text-sky-200"
       )}
     >
       <span className={clsx(
-        "w-2 h-2 rounded-full flex-shrink-0",
+        "w-2 h-2 rounded-full shrink-0",
         color === "amber" ? "bg-amber-400 animate-pulse" : "bg-sky-400 animate-pulse"
       )} />
       {label}
@@ -801,10 +801,10 @@ export function WorkflowDetail({ run, onUpdate, onRefresh }: Props) {
     <div className="flex flex-col h-full relative overflow-hidden">
       {/* Floating header */}
       <div className="absolute top-0 left-0 right-0 z-10 pointer-events-none">
-        <div className="pointer-events-auto flex items-center gap-2 px-4 py-2 bg-slate-950/80 backdrop-blur-sm border-b border-slate-800">
+        <div className="pointer-events-auto flex items-center gap-2 px-4 py-2 bg-slate-950/80 backdrop-blur-xs border-b border-slate-800">
           <span className="flex items-baseline gap-2 flex-1 min-w-0">
             <span className="text-sm font-semibold text-slate-200 truncate">{run.workflow_name ?? run.workflow_id}</span>
-            <span className="text-[10px] font-mono text-slate-500 truncate flex-shrink-0">ID: {run.id}</span>
+            <span className="text-[10px] font-mono text-slate-500 truncate shrink-0">ID: {run.id}</span>
           </span>
           <RunStatusBadge run={run} />
           {(() => {
@@ -812,7 +812,7 @@ export function WorkflowDetail({ run, onUpdate, onRefresh }: Props) {
               ?._judge_token_usage as { total_tokens?: number } | undefined;
             if (!judgeUsage?.total_tokens) return null;
             return (
-              <span className="text-[10px] text-slate-500 font-mono flex-shrink-0">
+              <span className="text-[10px] text-slate-500 font-mono shrink-0">
                 judge: {formatTokensK(judgeUsage.total_tokens)} tok
               </span>
             );
@@ -824,7 +824,7 @@ export function WorkflowDetail({ run, onUpdate, onRefresh }: Props) {
             <button
               onClick={handleTerminate}
               disabled={terminating}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-900/40 hover:bg-red-900/70 border border-red-700/50 text-red-300 text-xs font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-900/40 hover:bg-red-900/70 border border-red-700/50 text-red-300 text-xs font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
               title="Terminate running agent"
             >
               <Square className={clsx("w-3.5 h-3.5", terminating && "animate-pulse")} />
@@ -835,7 +835,7 @@ export function WorkflowDetail({ run, onUpdate, onRefresh }: Props) {
             <button
               onClick={handleRetry}
               disabled={retrying}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-900/40 hover:bg-amber-900/70 border border-amber-700/50 text-amber-300 text-xs font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0"
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-900/40 hover:bg-amber-900/70 border border-amber-700/50 text-amber-300 text-xs font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
               title="Retry from last completed step"
             >
               <RotateCcw className={clsx("w-3.5 h-3.5", retrying && "animate-spin")} />
@@ -844,7 +844,7 @@ export function WorkflowDetail({ run, onUpdate, onRefresh }: Props) {
           )}
           <button
             onClick={() => setDataOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800/60 hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs font-medium transition-colors flex-shrink-0"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800/60 hover:bg-slate-800 border border-slate-700 text-slate-300 text-xs font-medium transition-colors shrink-0"
             title="Files this run's data steps captured"
           >
             <Download className="w-3.5 h-3.5" />
@@ -852,7 +852,7 @@ export function WorkflowDetail({ run, onUpdate, onRefresh }: Props) {
           </button>
           <button
             onClick={onRefresh}
-            className="p-2 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition-colors flex-shrink-0"
+            className="p-2 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white transition-colors shrink-0"
             title="Refresh"
           >
             <RefreshCw className="w-4 h-4" />
@@ -916,8 +916,8 @@ export function WorkflowDetail({ run, onUpdate, onRefresh }: Props) {
       {/* Bottom-right: error (sits above action indicators) */}
       {run.error && (
         <div className="absolute bottom-24 right-4 z-10 max-w-sm">
-          <div className="flex items-start gap-2 bg-red-950/80 border border-red-800 rounded-xl px-4 py-3 backdrop-blur-sm">
-            <AlertTriangle className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />
+          <div className="flex items-start gap-2 bg-red-950/80 border border-red-800 rounded-xl px-4 py-3 backdrop-blur-xs">
+            <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
             <p className="text-sm text-red-300">{run.error}</p>
           </div>
         </div>

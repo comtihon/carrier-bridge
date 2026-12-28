@@ -58,7 +58,7 @@ export function accessLabel(kind: GrantableKind, access: GrantAccess): string {
 }
 
 const fieldCls =
-  "rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-sky-500 disabled:opacity-50";
+  "rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-sky-500 disabled:opacity-50";
 
 /** What a grantee is told about their own access. */
 export function GrantedAccessNote({ kind, resource }: { kind: GrantableKind; resource: Shareable }) {
@@ -173,7 +173,7 @@ export function ResourceGrants({ kind, resource }: { kind: GrantableKind; resour
           ) : grants.length === 0 ? (
             <p className="text-[11px] text-slate-500">Not shared beyond its visibility.</p>
           ) : (
-            <ul className="divide-y divide-slate-800 rounded border border-slate-800">
+            <ul className="divide-y divide-slate-800 rounded-sm border border-slate-800">
               {grants.map((g) => (
                 <li key={g.id} className="flex items-center gap-2 px-2 py-1.5" data-testid="grant-row">
                   {g.grantee_type === "user"
@@ -212,7 +212,7 @@ export function ResourceGrants({ kind, resource }: { kind: GrantableKind; resour
                     disabled={busy}
                     title="Revoke"
                     aria-label={`Revoke access for ${granteeLabel(g)}`}
-                    className="p-1 rounded text-slate-500 hover:text-red-400 hover:bg-slate-800 disabled:opacity-50"
+                    className="p-1 rounded-sm text-slate-500 hover:text-red-400 hover:bg-slate-800 disabled:opacity-50"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                   </button>
@@ -222,7 +222,7 @@ export function ResourceGrants({ kind, resource }: { kind: GrantableKind; resour
           )}
 
           <div className="flex items-center gap-2 flex-wrap">
-            <div className="flex rounded overflow-hidden border border-slate-600 text-[11px]" role="radiogroup" aria-label="Grant to">
+            <div className="flex rounded-sm overflow-hidden border border-slate-600 text-[11px]" role="radiogroup" aria-label="Grant to">
               {(["user", "workflow"] as const).map((t) => (
                 <button
                   key={t}
@@ -247,7 +247,7 @@ export function ResourceGrants({ kind, resource }: { kind: GrantableKind; resour
               // Inside the editor's form: Enter grants rather than saving the form.
               onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); add(); } }}
               placeholder={type === "user" ? "user id or pick…" : "workflow id or pick…"}
-              className={clsx(fieldCls, "flex-1 min-w-[10rem]")}
+              className={clsx(fieldCls, "flex-1 min-w-40")}
             />
             <datalist id={`grant-candidates-${kind}-${type}`}>
               {options.filter((o) => !granted.has(o.id)).map((o) => (
@@ -269,7 +269,7 @@ export function ResourceGrants({ kind, resource }: { kind: GrantableKind; resour
               type="button"
               onClick={add}
               disabled={busy || !grantee.trim()}
-              className="px-2.5 py-1 rounded bg-sky-700 hover:bg-sky-600 text-white text-xs disabled:opacity-50"
+              className="px-2.5 py-1 rounded-sm bg-sky-700 hover:bg-sky-600 text-white text-xs disabled:opacity-50"
             >
               Grant
             </button>

@@ -119,14 +119,14 @@ export function EditableEdge({
             className="flex gap-1"
           >
             {condition && (
-              <span className="bg-indigo-950/90 text-indigo-300 text-[10px] font-mono px-1.5 py-0.5 rounded border border-indigo-800/50">
+              <span className="bg-indigo-950/90 text-indigo-300 text-[10px] font-mono px-1.5 py-0.5 rounded-sm border border-indigo-800/50">
                 {condition}
               </span>
             )}
             {waitSeconds && (
               <span
                 title="delay before next node"
-                className="bg-amber-950/90 text-amber-300 text-[10px] font-mono px-1.5 py-0.5 rounded border border-amber-800/50"
+                className="bg-amber-950/90 text-amber-300 text-[10px] font-mono px-1.5 py-0.5 rounded-sm border border-amber-800/50"
               >
                 wait {waitSeconds}s
               </span>

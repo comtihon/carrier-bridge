@@ -116,7 +116,7 @@ export function LoginScriptAdmin() {
       </div>
 
       {script.source === "config" && (
-        <p role="note" className="flex items-start gap-1.5 text-[11px] text-slate-300 bg-slate-800/60 border border-slate-700 rounded px-2 py-1.5">
+        <p role="note" className="flex items-start gap-1.5 text-[11px] text-slate-300 bg-slate-800/60 border border-slate-700 rounded-sm px-2 py-1.5">
           <Lock className="w-3.5 h-3.5 shrink-0 mt-px text-slate-400" />
           <span>
             This script is set in the deployment&apos;s configuration, so it is read-only here. Change it in the
@@ -156,15 +156,15 @@ export function LoginScriptAdmin() {
           </div>
         )}
         {confirmDisable && (
-          <div className="text-[11px] text-slate-400 bg-red-950/20 border border-red-900/60 rounded px-2 py-1.5 flex items-center gap-2">
+          <div className="text-[11px] text-slate-400 bg-red-950/20 border border-red-900/60 rounded-sm px-2 py-1.5 flex items-center gap-2">
             <p className="flex-1">Disable the login script? It is removed and stops running at login; teams and roles already set stay as they are.</p>
-            <button onClick={() => setConfirmDisable(false)} className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 hover:bg-slate-700">Cancel</button>
+            <button onClick={() => setConfirmDisable(false)} className="px-2 py-0.5 rounded-sm bg-slate-800 text-slate-300 hover:bg-slate-700">Cancel</button>
             <button onClick={() => { setConfirmDisable(false); store(null, "Login script disabled."); }}
-              className="px-2 py-0.5 rounded bg-red-700 text-white hover:bg-red-600">Disable</button>
+              className="px-2 py-0.5 rounded-sm bg-red-700 text-white hover:bg-red-600">Disable</button>
           </div>
         )}
         {error && (
-          <p role="alert" className="text-[11px] text-red-400 bg-red-950/30 border border-red-800 rounded px-2 py-1 whitespace-pre-wrap font-mono">{error}</p>
+          <p role="alert" className="text-[11px] text-red-400 bg-red-950/30 border border-red-800 rounded-sm px-2 py-1 whitespace-pre-wrap font-mono">{error}</p>
         )}
       </section>
 
@@ -175,7 +175,7 @@ export function LoginScriptAdmin() {
 
 function LoginScriptHelp() {
   return (
-    <details className="text-[11px] text-slate-400 bg-slate-900/40 border border-slate-800 rounded px-3 py-2">
+    <details className="text-[11px] text-slate-400 bg-slate-900/40 border border-slate-800 rounded-sm px-3 py-2">
       <summary className="cursor-pointer text-slate-300">How the login script works</summary>
       <div className="mt-2 space-y-1.5">
         <p>
@@ -251,10 +251,10 @@ function LoginScriptTester({ draft }: { draft: string | null }) {
           <label className="text-[10px] uppercase tracking-wide text-slate-500" htmlFor="login-script-claims">Claims (JSON)</label>
           <textarea id="login-script-claims" value={claims} onChange={(e) => setClaims(e.target.value)} spellCheck={false}
             rows={8}
-            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 font-mono text-[12px] text-slate-200 focus:outline-none focus:border-emerald-500" />
+            className="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 font-mono text-[12px] text-slate-200 focus:outline-hidden focus:border-emerald-500" />
           <div className="flex items-center gap-2">
             <select aria-label="Test as user" value={sub} onChange={(e) => setSub(e.target.value)}
-              className="flex-1 min-w-0 bg-slate-800 border border-slate-700 rounded px-1.5 py-1 text-[11px] text-slate-200 focus:outline-none focus:border-emerald-500">
+              className="flex-1 min-w-0 bg-slate-800 border border-slate-700 rounded-sm px-1.5 py-1 text-[11px] text-slate-200 focus:outline-hidden focus:border-emerald-500">
               <option value="">No stored user</option>
               {users.map((u) => <option key={u.sub} value={u.sub}>{u.name || u.email || u.sub}</option>)}
             </select>
@@ -266,7 +266,7 @@ function LoginScriptTester({ draft }: { draft: string | null }) {
         </div>
         <div className="space-y-1" data-testid="login-script-test-result">
           <span className="text-[10px] uppercase tracking-wide text-slate-500">Result</span>
-          {error && <p role="alert" className="text-[11px] text-red-400 bg-red-950/30 border border-red-800 rounded px-2 py-1">{error}</p>}
+          {error && <p role="alert" className="text-[11px] text-red-400 bg-red-950/30 border border-red-800 rounded-sm px-2 py-1">{error}</p>}
           {!error && !result && <p className="text-[11px] text-slate-600">Not run yet.</p>}
           {result && (
             <div className="space-y-1">
@@ -275,9 +275,9 @@ function LoginScriptTester({ draft }: { draft: string | null }) {
                 {result.ok ? "OK" : "Failed"}
                 <span className="text-slate-500">· {result.duration_ms} ms</span>
               </p>
-              {result.error && <pre className="text-[11px] text-red-300 bg-red-950/20 border border-red-900/60 rounded px-2 py-1 whitespace-pre-wrap">{result.error}</pre>}
+              {result.error && <pre className="text-[11px] text-red-300 bg-red-950/20 border border-red-900/60 rounded-sm px-2 py-1 whitespace-pre-wrap">{result.error}</pre>}
               {result.ok && (
-                <pre className="text-[11px] text-slate-200 bg-slate-950 border border-slate-800 rounded px-2 py-1 overflow-auto max-h-64">
+                <pre className="text-[11px] text-slate-200 bg-slate-950 border border-slate-800 rounded-sm px-2 py-1 overflow-auto max-h-64">
                   {result.result === null ? "null (no changes)" : JSON.stringify(result.result, null, 2)}
                 </pre>
               )}

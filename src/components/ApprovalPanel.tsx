@@ -168,7 +168,7 @@ function AskContextPanel({ run, onUpdate }: Props) {
             <MarkdownEditableField
               value={answers[String(i)] ?? ""}
               onChange={(v) => setAnswers((prev) => ({ ...prev, [String(i)]: v }))}
-              textareaClassName="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-xs text-slate-200 resize-none focus:outline-none focus:border-fuchsia-500"
+              textareaClassName="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-xs text-slate-200 resize-none focus:outline-hidden focus:border-fuchsia-500"
             />
           </div>
         ))}
@@ -446,7 +446,7 @@ function CorrectionApprovalPanel({ run, onUpdate }: Props) {
                     <MarkdownEditableField
                       value={corrections[key] ?? ""}
                       onChange={(v) => setCorrections((prev) => ({ ...prev, [key]: v }))}
-                      textareaClassName="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-xs text-slate-200 resize-none focus:outline-none focus:border-sky-500"
+                      textareaClassName="w-full bg-slate-900 border border-slate-600 rounded-lg px-3 py-2 text-xs text-slate-200 resize-none focus:outline-hidden focus:border-sky-500"
                     />
                   </div>
                 </div>

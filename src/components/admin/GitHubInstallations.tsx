@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { ExternalLink, Github, Loader2, RefreshCw, Trash2 } from "lucide-react";
+import { ExternalLink, Loader2, RefreshCw, Trash2 } from "lucide-react";
+import { GithubIcon } from "@/components/GithubIcon";
 import { getGitHubInstallUrl, refreshGitHubInstallation, removeGitHubInstallation } from "@/lib/api";
 import type { GitHubInstallation } from "@/lib/types";
 import { useGitHubInstallations } from "@/hooks/useGitHubIntegration";
@@ -49,7 +50,7 @@ export function GitHubInstallations({ canInstall }: { canInstall: boolean }) {
         <button onClick={() => void install()} disabled={!canInstall || busy !== null}
           title={canInstall ? undefined : "Save the App slug and webhook secret first"}
           className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-white text-slate-900 text-xs font-semibold disabled:opacity-40 disabled:cursor-not-allowed">
-          {busy === "install" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Github className="w-3.5 h-3.5" />}
+          {busy === "install" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <GithubIcon className="w-3.5 h-3.5" />}
           Install on GitHub
         </button>
       </div>
@@ -101,28 +102,28 @@ function InstallationRow({ inst, busy, confirming, onRefresh, onRemove, onCancel
         {inst.html_url && (
           <a href={inst.html_url} target="_blank" rel="noreferrer" aria-label={`Manage ${inst.account} on GitHub`}
             title="Change repositories or uninstall on GitHub"
-            className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-100">
+            className="p-1 rounded-sm hover:bg-slate-800 text-slate-400 hover:text-slate-100">
             <ExternalLink className="w-3.5 h-3.5" />
           </a>
         )}
         <button onClick={onRefresh} disabled={busy !== null} aria-label={`Refresh ${inst.account}`} title="Re-read from GitHub"
-          className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-100 disabled:opacity-40">
+          className="p-1 rounded-sm hover:bg-slate-800 text-slate-400 hover:text-slate-100 disabled:opacity-40">
           <RefreshCw className={busy === `refresh-${inst.installation_id}` ? "w-3.5 h-3.5 animate-spin" : "w-3.5 h-3.5"} />
         </button>
         <button onClick={onRemove} disabled={busy !== null} aria-label={`Remove ${inst.account}`} title="Stop acting on this installation"
-          className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-red-300 disabled:opacity-40">
+          className="p-1 rounded-sm hover:bg-slate-800 text-slate-400 hover:text-red-300 disabled:opacity-40">
           <Trash2 className="w-3.5 h-3.5" />
         </button>
       </div>
-      <p className="text-[11px] text-slate-400 font-mono break-words">{repos}</p>
+      <p className="text-[11px] text-slate-400 font-mono wrap-break-word">{repos}</p>
       {(added || inst.created_by) && (
         <p className="text-[10px] text-slate-500">Connected{added ? ` ${added}` : ""}{inst.created_by ? ` by ${inst.created_by}` : ""}</p>
       )}
       {confirming && (
-        <div className="text-[11px] text-slate-400 bg-red-950/20 border border-red-900/60 rounded px-2 py-1.5 flex items-center gap-2">
+        <div className="text-[11px] text-slate-400 bg-red-950/20 border border-red-900/60 rounded-sm px-2 py-1.5 flex items-center gap-2">
           <p className="flex-1">Stop carrier acting on {inst.account}? Its events are ignored from now on. The App stays installed on GitHub: uninstall it there to revoke its access.</p>
-          <button onClick={onCancel} className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 hover:bg-slate-700">Cancel</button>
-          <button onClick={onConfirm} className="px-2 py-0.5 rounded bg-red-700 text-white hover:bg-red-600">Remove</button>
+          <button onClick={onCancel} className="px-2 py-0.5 rounded-sm bg-slate-800 text-slate-300 hover:bg-slate-700">Cancel</button>
+          <button onClick={onConfirm} className="px-2 py-0.5 rounded-sm bg-red-700 text-white hover:bg-red-600">Remove</button>
         </div>
       )}
     </li>

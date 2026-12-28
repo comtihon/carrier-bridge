@@ -101,7 +101,7 @@ export function DefinitionReposAdmin({ me }: { me: CurrentUser | null }) {
           Git repositories of agents, workflows, runtime pools and runners that carrier keeps in step with.
         </p>
         <button onClick={() => reload()} title="Reload repositories" aria-label="Reload repositories"
-          className="p-1.5 rounded hover:bg-slate-800 text-slate-500 hover:text-slate-200">
+          className="p-1.5 rounded-sm hover:bg-slate-800 text-slate-500 hover:text-slate-200">
           {isLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
         </button>
         <button onClick={() => { setEditing({ kind: "new" }); setSecret(null); }} disabled={editing !== null}
@@ -124,7 +124,7 @@ export function DefinitionReposAdmin({ me }: { me: CurrentUser | null }) {
           />
         )}
         {(error || loadError) && (
-          <p role="alert" className="text-[11px] text-red-400 bg-red-950/30 border border-red-800 rounded px-2 py-1">
+          <p role="alert" className="text-[11px] text-red-400 bg-red-950/30 border border-red-800 rounded-sm px-2 py-1">
             {error ?? loadError?.message}
           </p>
         )}
@@ -164,7 +164,7 @@ export function DefinitionReposAdmin({ me }: { me: CurrentUser | null }) {
 
 function StateBadge({ state }: { state: string }) {
   return (
-    <span data-testid="repo-state" className={clsx("inline-flex items-center gap-1 px-1.5 rounded border text-[10px]",
+    <span data-testid="repo-state" className={clsx("inline-flex items-center gap-1 px-1.5 rounded-sm border text-[10px]",
       state === "ok" ? "border-emerald-800 text-emerald-300"
         : state === "error" ? "border-red-800 text-red-300"
           : state === "syncing" ? "border-sky-800 text-sky-300"
@@ -198,7 +198,7 @@ function RepoRow({ repo, busy, visibilityText, onSync, onEdit, onDelete, onRotat
         <td className="py-2 pr-2">
           <button onClick={() => setOpen((v) => !v)} aria-expanded={open}
             aria-label={`${open ? "Hide" : "Show"} details of ${repo.name}`}
-            className="p-0.5 rounded hover:bg-slate-800 text-slate-500 hover:text-slate-200">
+            className="p-0.5 rounded-sm hover:bg-slate-800 text-slate-500 hover:text-slate-200">
             {open ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
           </button>
         </td>
@@ -207,12 +207,12 @@ function RepoRow({ repo, busy, visibilityText, onSync, onEdit, onDelete, onRotat
             <span className="font-medium text-slate-200">{repo.name}</span>
             {repo.trusted && (
               <span title="May bring executable content and runners"
-                className="inline-flex items-center gap-0.5 px-1 rounded border border-amber-700/70 text-amber-300 text-[9px] uppercase tracking-wide">
+                className="inline-flex items-center gap-0.5 px-1 rounded-sm border border-amber-700/70 text-amber-300 text-[9px] uppercase tracking-wide">
                 <ShieldAlert className="w-2.5 h-2.5" aria-hidden />trusted
               </span>
             )}
             {!repo.enabled && (
-              <span className="px-1 rounded border border-slate-700 text-slate-400 text-[9px] uppercase tracking-wide">disabled</span>
+              <span className="px-1 rounded-sm border border-slate-700 text-slate-400 text-[9px] uppercase tracking-wide">disabled</span>
             )}
           </div>
           <div className="text-[11px] text-slate-400 font-mono break-all">{repo.url}</div>
@@ -240,16 +240,16 @@ function RepoRow({ repo, busy, visibilityText, onSync, onEdit, onDelete, onRotat
         <td className="py-2 text-right whitespace-nowrap">
           <button onClick={onSync} disabled={busy || !repo.enabled || status.state === "syncing"}
             title={repo.enabled ? "Sync now" : "Enable the repository to sync it"} aria-label={`Sync ${repo.name} now`}
-            className="p-1 rounded hover:bg-slate-800 text-slate-500 hover:text-emerald-300 disabled:opacity-40">
+            className="p-1 rounded-sm hover:bg-slate-800 text-slate-500 hover:text-emerald-300 disabled:opacity-40">
             {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
           </button>
           <button onClick={onEdit} disabled={busy} title="Edit" aria-label={`Edit ${repo.name}`}
-            className="p-1 rounded hover:bg-slate-800 text-slate-500 hover:text-slate-200 disabled:opacity-40">
+            className="p-1 rounded-sm hover:bg-slate-800 text-slate-500 hover:text-slate-200 disabled:opacity-40">
             <Pencil className="w-3.5 h-3.5" />
           </button>
           <button onClick={() => { setKeepItems(false); setConfirming(true); }} disabled={busy}
             title="Delete" aria-label={`Delete ${repo.name}`}
-            className="p-1 rounded hover:bg-slate-800 text-slate-500 hover:text-red-400 disabled:opacity-40">
+            className="p-1 rounded-sm hover:bg-slate-800 text-slate-500 hover:text-red-400 disabled:opacity-40">
             <Trash2 className="w-3.5 h-3.5" />
           </button>
         </td>
@@ -258,7 +258,7 @@ function RepoRow({ repo, busy, visibilityText, onSync, onEdit, onDelete, onRotat
         <tr>
           <td colSpan={6} className="pb-2">
             <div role="alertdialog" aria-label={`Delete ${repo.name}`}
-              className="text-[11px] text-slate-400 bg-red-950/20 border border-red-900/60 rounded px-2 py-1.5 space-y-1.5">
+              className="text-[11px] text-slate-400 bg-red-950/20 border border-red-900/60 rounded-sm px-2 py-1.5 space-y-1.5">
               <p>
                 Delete <span className="text-slate-200">{repo.name}</span>? Its agents, workflows and pools are deleted
                 and its runners revoked, unless you keep them.
@@ -268,9 +268,9 @@ function RepoRow({ repo, busy, visibilityText, onSync, onEdit, onDelete, onRotat
                 Keep items (detach): they stay in carrier as ordinary items
               </label>
               <div className="flex gap-2 justify-end">
-                <button onClick={() => setConfirming(false)} className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 hover:bg-slate-700">Cancel</button>
+                <button onClick={() => setConfirming(false)} className="px-2 py-0.5 rounded-sm bg-slate-800 text-slate-300 hover:bg-slate-700">Cancel</button>
                 <button onClick={() => { setConfirming(false); onDelete(keepItems); }}
-                  className="px-2 py-0.5 rounded bg-red-700 text-white hover:bg-red-600">Delete</button>
+                  className="px-2 py-0.5 rounded-sm bg-red-700 text-white hover:bg-red-600">Delete</button>
               </div>
             </div>
           </td>
@@ -282,7 +282,7 @@ function RepoRow({ repo, busy, visibilityText, onSync, onEdit, onDelete, onRotat
           <td colSpan={5} className="pb-3">
             <div className="space-y-2 text-[11px]" data-testid={`repo-details-${repo.id}`}>
               {status.error && (
-                <p role="alert" className="text-red-300 bg-red-950/30 border border-red-800 rounded px-2 py-1 whitespace-pre-wrap font-mono">
+                <p role="alert" className="text-red-300 bg-red-950/30 border border-red-800 rounded-sm px-2 py-1 whitespace-pre-wrap font-mono">
                   {status.error}
                 </p>
               )}
@@ -302,7 +302,7 @@ function RepoRow({ repo, busy, visibilityText, onSync, onEdit, onDelete, onRotat
                 <span>Webhook:</span>
                 <code className="font-mono text-[10px] text-slate-300 break-all">{definitionRepoWebhookUrl(repo)}</code>
                 <button onClick={onRotate} disabled={busy}
-                  className="flex items-center gap-1 px-2 py-0.5 rounded border border-slate-700 hover:bg-slate-800 text-slate-300 disabled:opacity-40">
+                  className="flex items-center gap-1 px-2 py-0.5 rounded-sm border border-slate-700 hover:bg-slate-800 text-slate-300 disabled:opacity-40">
                   <KeyRound className="w-3 h-3" />Rotate webhook secret
                 </button>
               </div>
@@ -322,7 +322,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
   return (
     <button type="button" aria-label={`Copy ${label}`} title="Copy" onClick={() => {
       void navigator.clipboard?.writeText(value).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); });
-    }} className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-200 shrink-0">
+    }} className="p-1 rounded-sm hover:bg-slate-800 text-slate-400 hover:text-slate-200 shrink-0">
       {copied ? <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
     </button>
   );
@@ -338,12 +338,12 @@ export function WebhookSecretBox({ shown, onDismiss }: { shown: ShownSecret; onD
       </p>
       <div className="flex items-center gap-1.5">
         <span className="w-16 shrink-0 text-slate-400">URL</span>
-        <code className="flex-1 min-w-0 font-mono text-[10px] break-all bg-slate-900 border border-slate-800 rounded px-2 py-1">{shown.url}</code>
+        <code className="flex-1 min-w-0 font-mono text-[10px] break-all bg-slate-900 border border-slate-800 rounded-sm px-2 py-1">{shown.url}</code>
         <CopyButton value={shown.url} label="webhook URL" />
       </div>
       <div className="flex items-center gap-1.5">
         <span className="w-16 shrink-0 text-slate-400">Secret</span>
-        <code data-testid="webhook-secret" className="flex-1 min-w-0 font-mono text-[10px] break-all bg-slate-900 border border-slate-800 rounded px-2 py-1">{shown.secret}</code>
+        <code data-testid="webhook-secret" className="flex-1 min-w-0 font-mono text-[10px] break-all bg-slate-900 border border-slate-800 rounded-sm px-2 py-1">{shown.secret}</code>
         <CopyButton value={shown.secret} label="webhook secret" />
       </div>
       <ul className="list-disc pl-5 text-[10px] text-slate-400 space-y-0.5">
@@ -352,7 +352,7 @@ export function WebhookSecretBox({ shown, onDismiss }: { shown: ShownSecret; onD
         <li>Bitbucket: a push webhook with this URL and secret (X-Hub-Signature).</li>
       </ul>
       <button type="button" onClick={onDismiss}
-        className="px-2 py-0.5 rounded border border-slate-700 hover:bg-slate-800 text-slate-300">I have copied it</button>
+        className="px-2 py-0.5 rounded-sm border border-slate-700 hover:bg-slate-800 text-slate-300">I have copied it</button>
     </div>
   );
 }

@@ -134,7 +134,7 @@ export function SourceNote({ name, source, envConfigured, envVars, testId }: {
   }
   return (
     <p role="note" data-testid={testId}
-      className="flex items-start gap-1.5 text-[11px] text-slate-300 bg-slate-800/60 border border-slate-700 rounded px-2 py-1.5">
+      className="flex items-start gap-1.5 text-[11px] text-slate-300 bg-slate-800/60 border border-slate-700 rounded-sm px-2 py-1.5">
       <Info className="w-3.5 h-3.5 shrink-0 mt-px text-slate-400" />
       <span>{text}</span>
     </p>
@@ -174,7 +174,7 @@ export function SecretFieldEditor({
       <div className="flex items-center gap-1.5">
         <select aria-label={`${label} source`} value={draft.mode} disabled={disabled}
           onChange={(e) => onChange({ mode: e.target.value as SecretMode, text: "" })}
-          className={`${dsFieldCls} !w-44 shrink-0`}>
+          className={`${dsFieldCls} w-44! shrink-0`}>
           <option value="value" disabled={!kmsAvailable}>Type value (encrypted)</option>
           <option value="secret_ref">Secret Manager ref</option>
           {allowClear && <option value="clear">None</option>}
@@ -251,15 +251,15 @@ export function OverrideActions({
         {notice && !dirty && <span className="text-[11px] text-emerald-400">{notice}</span>}
       </div>
       {confirm && (
-        <div className="text-[11px] text-slate-400 bg-red-950/20 border border-red-900/60 rounded px-2 py-1.5 flex items-center gap-2">
+        <div className="text-[11px] text-slate-400 bg-red-950/20 border border-red-900/60 rounded-sm px-2 py-1.5 flex items-center gap-2">
           <p className="flex-1">
             {envConfigured
               ? `Revert ${name} to the deployment's configuration? The settings stored here, with their credentials, are deleted.`
               : `Remove the ${name} integration? Its stored credentials are deleted; ${removeConsequence}`}
           </p>
-          <button onClick={() => setConfirm(false)} className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 hover:bg-slate-700">Cancel</button>
+          <button onClick={() => setConfirm(false)} className="px-2 py-0.5 rounded-sm bg-slate-800 text-slate-300 hover:bg-slate-700">Cancel</button>
           <button onClick={() => { setConfirm(false); onRevert(); }}
-            className="px-2 py-0.5 rounded bg-red-700 text-white hover:bg-red-600">{envConfigured ? "Revert" : "Remove"}</button>
+            className="px-2 py-0.5 rounded-sm bg-red-700 text-white hover:bg-red-600">{envConfigured ? "Revert" : "Remove"}</button>
         </div>
       )}
     </>
@@ -286,6 +286,6 @@ export function LoadError({ title, error }: { title: string; error: string | nul
 export function ErrorLine({ error }: { error: string | null }) {
   if (!error) return null;
   return (
-    <p role="alert" className="text-[11px] text-red-400 bg-red-950/30 border border-red-800 rounded px-2 py-1 whitespace-pre-wrap font-mono">{error}</p>
+    <p role="alert" className="text-[11px] text-red-400 bg-red-950/30 border border-red-800 rounded-sm px-2 py-1 whitespace-pre-wrap font-mono">{error}</p>
   );
 }

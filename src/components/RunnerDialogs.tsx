@@ -67,7 +67,7 @@ function DialogShell({ title, onClose, children }: {
           <Laptop className="w-4 h-4 text-teal-400" />
           <p className="flex-1 text-sm font-semibold text-slate-100">{title}</p>
           <button onClick={onClose} title="Close"
-            className="p-1 rounded hover:bg-slate-800 text-slate-500 hover:text-slate-200 transition-colors">
+            className="p-1 rounded-sm hover:bg-slate-800 text-slate-500 hover:text-slate-200 transition-colors">
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -82,7 +82,7 @@ const primaryBtn =
 const secondaryBtn =
   "px-3 py-1.5 text-xs rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 transition-colors disabled:opacity-50";
 const fieldCls =
-  "w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-teal-500";
+  "w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 placeholder-slate-500 focus:outline-hidden focus:border-teal-500";
 
 // ─── Connect a machine ────────────────────────────────────────────────────────
 
@@ -117,7 +117,7 @@ export function ConnectRunnerDialog({ onClose, onHaveNumber }: {
           {text}
         </pre>
         <button onClick={copy} title={copied ? "Copied" : "Copy"}
-          className="absolute top-1.5 right-1.5 p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-200">
+          className="absolute top-1.5 right-1.5 p-1 rounded-sm hover:bg-slate-800 text-slate-400 hover:text-slate-200">
           {copied ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
         </button>
       </div>
@@ -303,7 +303,7 @@ function ConfirmEnrollment({ enrollment, code, onBack, onApproved, onDenied }: {
         {rows.map(([label, value]) => (
           <div key={label} className="contents">
             <dt className="text-slate-500">{label}</dt>
-            <dd className="text-slate-300 min-w-0 break-words">{value}</dd>
+            <dd className="text-slate-300 min-w-0 wrap-break-word">{value}</dd>
           </div>
         ))}
       </dl>
@@ -327,7 +327,7 @@ function ConfirmEnrollment({ enrollment, code, onBack, onApproved, onDenied }: {
         />
         {superAdmin && visibility === "team" && (
           <select aria-label="Team" value={teamId} onChange={(e) => setTeamId(e.target.value)}
-            className="block rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs text-slate-100 focus:outline-none">
+            className="block rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs text-slate-100 focus:outline-hidden">
             <option value="">{teams ? "— select a team —" : "loading…"}</option>
             {(teams ?? []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
           </select>

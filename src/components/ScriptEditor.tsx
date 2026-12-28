@@ -22,7 +22,7 @@ export interface ScriptDraft extends Ownership {
 
 const inputCls =
   "w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-200 " +
-  "placeholder-slate-500 focus:outline-none focus:border-amber-500 transition-colors";
+  "placeholder-slate-500 focus:outline-hidden focus:border-amber-500 transition-colors";
 
 /**
  * Centre-pane editor for one library script.

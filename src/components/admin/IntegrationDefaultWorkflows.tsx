@@ -110,7 +110,7 @@ export function IntegrationDefaultWorkflows({ integration, onOpenWorkflow, teamI
 
       {forbidden ? (
         <p role="note" data-testid="default-workflows-forbidden"
-          className="text-[11px] text-slate-400 bg-slate-800/60 border border-slate-700 rounded px-2 py-1.5">
+          className="text-[11px] text-slate-400 bg-slate-800/60 border border-slate-700 rounded-sm px-2 py-1.5">
           Only admins who may change the {label} integration see its workflows.
         </p>
       ) : notFound ? (
@@ -119,7 +119,7 @@ export function IntegrationDefaultWorkflows({ integration, onOpenWorkflow, teamI
         </p>
       ) : notConfigured ? (
         <p role="note" data-testid="default-workflows-not-configured"
-          className="text-[11px] text-slate-400 bg-slate-800/60 border border-slate-700 rounded px-2 py-1.5">
+          className="text-[11px] text-slate-400 bg-slate-800/60 border border-slate-700 rounded-sm px-2 py-1.5">
           Connect {label} first: its default workflows are created, switched off, once the integration is configured.
         </p>
       ) : error ? (
@@ -141,13 +141,13 @@ export function IntegrationDefaultWorkflows({ integration, onOpenWorkflow, teamI
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span className="text-xs font-semibold text-slate-200 truncate">{e.name || e.default_key}</span>
                     {e.name && <span className="text-[10px] font-mono text-slate-500 truncate">{e.default_key}</span>}
-                    <span title={st.hint} className={clsx("px-1.5 py-px rounded border text-[9px] font-semibold shrink-0", st.cls)}>
+                    <span title={st.hint} className={clsx("px-1.5 py-px rounded-sm border text-[9px] font-semibold shrink-0", st.cls)}>
                       {st.label}
                     </span>
                     {outdated && (
                       <span data-testid={`default-workflow-${e.default_key}-update`}
                         title={`Installed ${e.installed_version}, the integration now ships ${e.pack_version}`}
-                        className="px-1.5 py-px rounded border border-sky-800 text-sky-300 text-[9px] font-semibold shrink-0">
+                        className="px-1.5 py-px rounded-sm border border-sky-800 text-sky-300 text-[9px] font-semibold shrink-0">
                         Update available — recreate
                       </span>
                     )}
@@ -161,7 +161,7 @@ export function IntegrationDefaultWorkflows({ integration, onOpenWorkflow, teamI
                       aria-pressed={e.enabled}
                       aria-label={`${e.enabled ? "Disable" : "Enable"} ${e.name || e.default_key}`}
                       className={clsx(
-                        "flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-semibold disabled:opacity-40",
+                        "flex items-center gap-1 px-2 py-0.5 rounded-sm border text-[10px] font-semibold disabled:opacity-40",
                         e.enabled ? "border-emerald-800 text-emerald-300 hover:bg-emerald-950/40" : "border-slate-700 text-slate-400 hover:bg-slate-800",
                       )}>
                       {toggling === id ? <Loader2 className="w-3 h-3 animate-spin" />
@@ -171,7 +171,7 @@ export function IntegrationDefaultWorkflows({ integration, onOpenWorkflow, teamI
                     {onOpenWorkflow && (
                       <button type="button" onClick={() => onOpenWorkflow(id)}
                         aria-label={`Open ${e.name || e.default_key}`} title="Open in the editor"
-                        className="p-1 rounded hover:bg-slate-800 text-slate-500 hover:text-violet-300">
+                        className="p-1 rounded-sm hover:bg-slate-800 text-slate-500 hover:text-violet-300">
                         <ExternalLink className="w-3 h-3" />
                       </button>
                     )}

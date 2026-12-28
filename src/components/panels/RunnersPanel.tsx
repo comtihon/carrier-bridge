@@ -98,7 +98,7 @@ export function RunnersPanel({ onClose, onConnect, onOpenAgent, onAgentAdded, re
     >
       <div className="flex-1 overflow-y-auto p-2 space-y-2">
         {error && (
-          <p role="alert" className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded px-2 py-1">{error}</p>
+          <p role="alert" className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded-sm px-2 py-1">{error}</p>
         )}
         {loading && runners.length === 0 && (
           <p className="text-[10px] text-slate-500 text-center py-3">Loading…</p>
@@ -157,9 +157,9 @@ function RunnerCard({ runner, me, now, act, onOpenAgent, onAgentAdded }: {
         {settable && (
           <>
             <button onClick={() => setEditing((v) => !v)} title="Rename / visibility"
-              className="p-0.5 rounded hover:bg-slate-700 text-slate-500 hover:text-slate-200"><Pencil className="w-3 h-3" /></button>
+              className="p-0.5 rounded-sm hover:bg-slate-700 text-slate-500 hover:text-slate-200"><Pencil className="w-3 h-3" /></button>
             <button onClick={() => setConfirmRevoke(true)} title="Disconnect / revoke"
-              className="p-0.5 rounded hover:bg-slate-700 text-slate-500 hover:text-red-400"><Unplug className="w-3 h-3" /></button>
+              className="p-0.5 rounded-sm hover:bg-slate-700 text-slate-500 hover:text-red-400"><Unplug className="w-3 h-3" /></button>
           </>
         )}
       </div>
@@ -171,18 +171,18 @@ function RunnerCard({ runner, me, now, act, onOpenAgent, onAgentAdded }: {
       </p>
       <ProxyUpdateLine runner={runner} editable={editable} act={act} />
       {owner && <p className="text-[10px] text-slate-500">Owned by <span className="text-slate-300">{owner}</span></p>}
-      <SourceNotice source={runner.source} duplicable={false} className="!text-[10px] !px-2 !py-1" />
+      <SourceNotice source={runner.source} duplicable={false} className="text-[10px]! px-2! py-1!" />
 
       {confirmRevoke && (
-        <div className="text-[10px] text-slate-400 bg-red-950/20 border border-red-900/60 rounded px-2 py-1.5 space-y-1.5">
+        <div className="text-[10px] text-slate-400 bg-red-950/20 border border-red-900/60 rounded-sm px-2 py-1.5 space-y-1.5">
           <p>
             Disconnect <span className="text-slate-200">{runner.name}</span>? The machine&apos;s credential is revoked and it
             stops reconnecting; steps using its agents fail until it is connected again.
           </p>
           <div className="flex gap-1.5 justify-end">
-            <button onClick={() => setConfirmRevoke(false)} className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 hover:bg-slate-700">Cancel</button>
+            <button onClick={() => setConfirmRevoke(false)} className="px-2 py-0.5 rounded-sm bg-slate-800 text-slate-300 hover:bg-slate-700">Cancel</button>
             <button onClick={() => { setConfirmRevoke(false); act(() => deleteRunner(runner.id)); }}
-              className="px-2 py-0.5 rounded bg-red-700 text-white hover:bg-red-600">Disconnect</button>
+              className="px-2 py-0.5 rounded-sm bg-red-700 text-white hover:bg-red-600">Disconnect</button>
           </div>
         </div>
       )}
@@ -212,22 +212,22 @@ function RunnerCard({ runner, me, now, act, onOpenAgent, onAgentAdded }: {
                   <button onClick={() => setCapEditing((a) => (a === agent ? null : agent))}
                     aria-label={`Concurrency cap for ${agent}`}
                     title={cap != null ? `At most ${cap} run(s) of ${agentDisplayName(agent)} at once — click to change` : "No concurrency cap — click to set one"}
-                    className={clsx("shrink-0 px-1 rounded border text-[10px] hover:bg-slate-800",
+                    className={clsx("shrink-0 px-1 rounded-sm border text-[10px] hover:bg-slate-800",
                       cap != null ? "border-violet-800 text-violet-300" : "border-slate-800 text-slate-500")}>
                     {cap != null ? `max ${cap}` : "no cap"}
                   </button>
                 ) : cap != null ? (
                   <span title={`At most ${cap} run(s) of ${agentDisplayName(agent)} at once`}
-                    className="shrink-0 px-1 rounded border border-violet-800 text-[10px] text-violet-300">max {cap}</span>
+                    className="shrink-0 px-1 rounded-sm border border-violet-800 text-[10px] text-violet-300">max {cap}</span>
                 ) : null}
                 {!onMachine ? null : def ? (
                   <button onClick={() => onOpenAgent?.(def.id)} title={`Open agent ${def.id}`}
-                    className="truncate max-w-[7rem] text-[10px] text-fuchsia-300 hover:underline">
+                    className="truncate max-w-28 text-[10px] text-fuchsia-300 hover:underline">
                     {def.name || def.id}
                   </button>
                 ) : editable ? (
                   <button onClick={() => act(async () => { await addRunnerAgent(runner.id, { acp_agent: agent }); onAgentAdded?.(); })}
-                    className="shrink-0 px-1.5 py-0.5 rounded border border-slate-700 hover:bg-slate-800 text-[10px] text-slate-300">
+                    className="shrink-0 px-1.5 py-0.5 rounded-sm border border-slate-700 hover:bg-slate-800 text-[10px] text-slate-300">
                     Add as agent
                   </button>
                 ) : null}
@@ -271,7 +271,7 @@ function ProxyUpdateLine({ runner, editable, act }: {
       )}
       {status?.canRetry && editable && (
         <button onClick={() => act(() => retryRunnerUpdate(runner.id))}
-          className="shrink-0 px-1 rounded border border-slate-700 hover:bg-slate-800 text-slate-300">
+          className="shrink-0 px-1 rounded-sm border border-slate-700 hover:bg-slate-800 text-slate-300">
           {status.tone === "warn" ? "Retry" : "Update"}
         </button>
       )}
@@ -297,19 +297,19 @@ function CapEditor({ agent, value, onSave, onCancel }: {
   const parsed = text.trim() === "" ? null : Number(text);
   const invalid = parsed !== null && (!Number.isInteger(parsed) || parsed < 1);
   return (
-    <form className="ml-4 flex items-center gap-1 rounded border border-slate-800 bg-slate-950/40 p-1"
+    <form className="ml-4 flex items-center gap-1 rounded-sm border border-slate-800 bg-slate-950/40 p-1"
       onSubmit={(e) => { e.preventDefault(); if (!invalid) onSave(parsed); }}>
       <input type="number" min={1} step={1} aria-label={`Max concurrent runs of ${agent}`}
         value={text} onChange={(e) => setText(e.target.value)} placeholder="no cap"
-        className="w-16 bg-slate-800 border border-slate-700 rounded px-1 py-0.5 text-[11px] text-slate-200 focus:outline-none focus:border-teal-500" />
+        className="w-16 bg-slate-800 border border-slate-700 rounded-sm px-1 py-0.5 text-[11px] text-slate-200 focus:outline-hidden focus:border-teal-500" />
       <button type="submit" disabled={invalid}
-        className="px-1.5 py-0.5 rounded bg-teal-700 text-[10px] text-white hover:bg-teal-600 disabled:opacity-40">Save</button>
+        className="px-1.5 py-0.5 rounded-sm bg-teal-700 text-[10px] text-white hover:bg-teal-600 disabled:opacity-40">Save</button>
       {value != null && (
         <button type="button" onClick={() => onSave(null)}
-          className="px-1.5 py-0.5 rounded bg-slate-800 text-[10px] text-slate-300 hover:bg-slate-700">No cap</button>
+          className="px-1.5 py-0.5 rounded-sm bg-slate-800 text-[10px] text-slate-300 hover:bg-slate-700">No cap</button>
       )}
       <button type="button" onClick={onCancel}
-        className="px-1.5 py-0.5 rounded text-[10px] text-slate-500 hover:text-slate-300">Cancel</button>
+        className="px-1.5 py-0.5 rounded-sm text-[10px] text-slate-500 hover:text-slate-300">Cancel</button>
     </form>
   );
 }
@@ -340,7 +340,7 @@ function RunnerSettings({ runner, me, onCancel, onSave }: {
         });
       }}>
       <input aria-label="Runner name" value={name} onChange={(e) => setName(e.target.value)}
-        className="w-full bg-slate-800 border border-slate-700 rounded px-1.5 py-1 text-xs text-slate-200 focus:outline-none focus:border-teal-500" />
+        className="w-full bg-slate-800 border border-slate-700 rounded-sm px-1.5 py-1 text-xs text-slate-200 focus:outline-hidden focus:border-teal-500" />
       <VisibilityControl
         value={visibility}
         onChange={setVisibility}
@@ -350,15 +350,15 @@ function RunnerSettings({ runner, me, onCancel, onSave }: {
       />
       {superAdmin && visibility === "team" && (
         <select aria-label="Team" value={teamId} onChange={(e) => setTeamId(e.target.value)}
-          className="w-full rounded bg-slate-800 border border-slate-600 px-1.5 py-1 text-[11px] text-slate-100 focus:outline-none">
+          className="w-full rounded-sm bg-slate-800 border border-slate-600 px-1.5 py-1 text-[11px] text-slate-100 focus:outline-hidden">
           <option value="">{teams ? "— select a team —" : "loading…"}</option>
           {(teams ?? []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
         </select>
       )}
       <div className="flex gap-1.5 justify-end">
-        <button type="button" onClick={onCancel} className="px-2 py-0.5 rounded bg-slate-800 text-[11px] text-slate-300 hover:bg-slate-700">Cancel</button>
+        <button type="button" onClick={onCancel} className="px-2 py-0.5 rounded-sm bg-slate-800 text-[11px] text-slate-300 hover:bg-slate-700">Cancel</button>
         <button type="submit" disabled={!name.trim() || (visibility === "team" && superAdmin && !teamId)}
-          className="px-2 py-0.5 rounded bg-teal-700 text-[11px] text-white hover:bg-teal-600 disabled:opacity-40">Save</button>
+          className="px-2 py-0.5 rounded-sm bg-teal-700 text-[11px] text-white hover:bg-teal-600 disabled:opacity-40">Save</button>
       </div>
     </form>
   );

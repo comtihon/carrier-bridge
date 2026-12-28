@@ -143,7 +143,7 @@ export function DynamicDecisionPanel({ run, state, onUpdate, onClose }: {
         <span className="text-sm font-semibold text-amber-100 flex-1">
           {open.length === 1 ? KIND_LABEL[open[0].kind] : `${open.length} decisions`} — {state.step_id}
         </span>
-        {onClose && <button onClick={onClose} className="p-1 rounded hover:bg-slate-800 text-slate-400" aria-label="Close"><X className="w-4 h-4" /></button>}
+        {onClose && <button onClick={onClose} className="p-1 rounded-sm hover:bg-slate-800 text-slate-400" aria-label="Close"><X className="w-4 h-4" /></button>}
       </div>
       <div className="px-4 py-3 space-y-4 max-h-[70vh] overflow-y-auto">
         {open.length > 1 && (
@@ -152,7 +152,7 @@ export function DynamicDecisionPanel({ run, state, onUpdate, onClose }: {
         {open.map((d) => (
           <div key={d.id} className="space-y-2">
             <div className="flex items-center gap-2">
-              <span className={clsx("text-[10px] px-1.5 py-px rounded border", d.kind === "escalation" ? "border-red-700 text-red-300" : "border-amber-700 text-amber-200")}>
+              <span className={clsx("text-[10px] px-1.5 py-px rounded-sm border", d.kind === "escalation" ? "border-red-700 text-red-300" : "border-amber-700 text-amber-200")}>
                 {KIND_LABEL[d.kind]}
               </span>
               <span className="text-xs text-slate-200">{d.summary}</span>
@@ -186,7 +186,7 @@ export function DynamicDecisionPanel({ run, state, onUpdate, onClose }: {
                 <p className="text-xs text-sky-200 mb-1">{q}</p>
                 <input
                   aria-label={`Answer: ${q}`}
-                  className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-xs text-slate-200"
+                  className="w-full bg-slate-950 border border-slate-700 rounded-sm px-2 py-1 text-xs text-slate-200"
                   value={answers[q] ?? ""}
                   onChange={(e) => setAnswers((a) => ({ ...a, [q]: e.target.value }))}
                 />
@@ -218,7 +218,7 @@ export function DynamicDecisionPanel({ run, state, onUpdate, onClose }: {
             )}
 
             {d.kind === "escalation" && !!d.payload.error && (
-              <pre className="text-[11px] text-red-300 whitespace-pre-wrap bg-red-950/30 rounded p-2">{String(d.payload.error)}</pre>
+              <pre className="text-[11px] text-red-300 whitespace-pre-wrap bg-red-950/30 rounded-sm p-2">{String(d.payload.error)}</pre>
             )}
           </div>
         ))}

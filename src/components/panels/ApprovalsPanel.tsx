@@ -106,7 +106,7 @@ function CaseRow({ item, now, onAct, onOpen, selected, busy }: {
         </div>
         <span
           className={clsx(
-            "shrink-0 px-1.5 py-0.5 rounded border text-[10px] font-mono leading-none",
+            "shrink-0 px-1.5 py-0.5 rounded-sm border text-[10px] font-mono leading-none",
             STATUS_CLS[item.status],
           )}
         >
@@ -146,7 +146,7 @@ function CaseRow({ item, now, onAct, onOpen, selected, busy }: {
           <button
             onClick={(e) => { e.stopPropagation(); onAct("veto", item); }}
             disabled={busy}
-            className="px-2 py-1 rounded bg-orange-800 hover:bg-orange-700 text-white text-[10px] font-semibold disabled:opacity-50"
+            className="px-2 py-1 rounded-sm bg-orange-800 hover:bg-orange-700 text-white text-[10px] font-semibold disabled:opacity-50"
           >
             Cancel
           </button>
@@ -271,7 +271,7 @@ export function ApprovalsPanel({ onClose, onOpen, selectedId, reloadToken }: {
           <p className="text-[10px] text-slate-500 text-center py-3">Loading…</p>
         )}
         {error && (
-          <p className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded px-2 py-1">
+          <p className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded-sm px-2 py-1">
             {error}
           </p>
         )}

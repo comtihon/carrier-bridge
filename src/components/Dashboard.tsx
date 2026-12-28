@@ -62,6 +62,8 @@ import { RuntimesPanel } from "./panels/RuntimesPanel";
 import { useRunDeepLink } from "@/lib/runDeepLink";
 import { ConcurrencyPanel } from "./panels/ConcurrencyPanel";
 import { ApproveRunnerDialog, ConnectRunnerDialog, useApproveRunnerDeepLink } from "./RunnerDialogs";
+import { ApproveAppDialog, useConnectAppDeepLink } from "./AppDialogs";
+import type { ConnectAppLink } from "@/lib/connectedApps";
 import { ApprovalsPanel } from "./panels/ApprovalsPanel";
 import { ApprovalDetail } from "./ApprovalDetail";
 import { DatasourcesPanel } from "./panels/DatasourcesPanel";
@@ -275,6 +277,8 @@ export function Dashboard() {
   // rather than in the Runners panel so `#approve-runner` works with it closed.
   const [runnerDialog, setRunnerDialog] = useState<"connect" | "approve" | null>(null);
   const [runnersToken, setRunnersToken] = useState(0);
+  // An app (Immich) that sent its admin here to be connected.
+  const [connectApp, setConnectApp] = useState<ConnectAppLink | null>(null);
   const [dsTarget, setDsTarget] = useState<{ datasource: DataSourceDefinition | null } | null>(null);
   const [dsToken, setDsToken] = useState(0);
 
@@ -638,6 +642,8 @@ export function Dashboard() {
     setRunnerDialog("approve");
     openPanel("runners");
   }, [openPanel]));
+
+  useConnectAppDeepLink(setConnectApp);
 
   // ── Datasources ───────────────────────────────────────────────────────────
   const handleOpenDatasource = useCallback(async (id: string) => {
@@ -1055,6 +1061,13 @@ export function Dashboard() {
           onApproved={() => { setRunnersToken((t) => t + 1); setAgentsToken((t) => t + 1); }}
         />
       )}
+      {connectApp && (
+        <ApproveAppDialog
+          link={connectApp}
+          onClose={() => setConnectApp(null)}
+          onApproved={() => setAgentsToken((t) => t + 1)}
+        />
+      )}
     </div>
   );
 }
@@ -1109,7 +1122,7 @@ export function WorkflowDefinitionCard({ workflow, selected, loading, hidden, di
             <p className="text-xs font-semibold text-slate-200 truncate" title={workflow.name}>{workflow.name}</p>
             <div className="flex flex-wrap items-center gap-1 mt-0.5 empty:hidden">
               {disabled && (
-                <span className="shrink-0 px-1.5 py-px rounded border border-dotted border-amber-700 text-[9px] font-semibold text-amber-400">
+                <span className="shrink-0 px-1.5 py-px rounded-sm border border-dotted border-amber-700 text-[9px] font-semibold text-amber-400">
                   Disabled
                 </span>
               )}
@@ -1134,7 +1147,7 @@ export function WorkflowDefinitionCard({ workflow, selected, loading, hidden, di
               <button
                 onClick={(e) => { e.stopPropagation(); onToggleEnabled(); }}
                 className={clsx(
-                  "p-1 rounded transition-colors",
+                  "p-1 rounded-sm transition-colors",
                   disabled
                     ? "text-amber-500 hover:text-amber-400"
                     : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-slate-500 hover:text-emerald-400",
@@ -1149,7 +1162,7 @@ export function WorkflowDefinitionCard({ workflow, selected, loading, hidden, di
             {onDuplicate && (
               <button
                 onClick={(e) => { e.stopPropagation(); onDuplicate(); }}
-                className="p-1 rounded hover:bg-slate-700 text-slate-500 hover:text-violet-400 transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100"
+                className="p-1 rounded-sm hover:bg-slate-700 text-slate-500 hover:text-violet-400 transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100"
                 title="Duplicate" aria-label={`Duplicate ${workflow.name}`}
               >
                 <Copy className="w-3 h-3" />
@@ -1159,7 +1172,7 @@ export function WorkflowDefinitionCard({ workflow, selected, loading, hidden, di
             <button
               onClick={(e) => { e.stopPropagation(); onToggleHidden(); }}
               className={clsx(
-                "p-1 rounded transition-colors",
+                "p-1 rounded-sm transition-colors",
                 hidden
                   ? "text-slate-500 hover:text-slate-300"
                   : "opacity-0 group-hover:opacity-100 text-slate-500 hover:text-slate-300",
@@ -1172,11 +1185,11 @@ export function WorkflowDefinitionCard({ workflow, selected, loading, hidden, di
             {!locked && (
               <>
                 <button onClick={(e) => { e.stopPropagation(); onEdit(); }}
-                  className="p-1 rounded hover:bg-slate-700 text-slate-500 hover:text-violet-400 transition-colors opacity-0 group-hover:opacity-100" title="Edit">
+                  className="p-1 rounded-sm hover:bg-slate-700 text-slate-500 hover:text-violet-400 transition-colors opacity-0 group-hover:opacity-100" title="Edit">
                   <Pencil className="w-3 h-3" />
                 </button>
                 <button onClick={(e) => { e.stopPropagation(); setConfirming(true); }}
-                  className="p-1 rounded hover:bg-slate-700 text-slate-500 hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100" title="Delete">
+                  className="p-1 rounded-sm hover:bg-slate-700 text-slate-500 hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100" title="Delete">
                   <Trash2 className="w-3 h-3" />
                 </button>
               </>

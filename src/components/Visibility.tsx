@@ -155,7 +155,7 @@ export function VisibilityControl({
           title={off}
           onClick={() => onChange(v)}
           className={clsx(
-            "flex items-center gap-1 px-2.5 py-1.5 transition-colors disabled:cursor-not-allowed max-w-[10rem]",
+            "flex items-center gap-1 px-2.5 py-1.5 transition-colors disabled:cursor-not-allowed max-w-40",
             value === v ? "bg-sky-700 text-white" : "bg-slate-800 text-slate-400 hover:text-slate-200",
             (disabled || off) && value !== v && "opacity-50",
           )}>
@@ -197,7 +197,7 @@ export function IntegrationAccessNote({ integration }: { integration: string }) 
   return (
     <div className="flex items-center gap-3 flex-wrap" data-testid="integration-access">
       <span className="text-xs font-medium text-slate-400">Visibility</span>
-      <span className="px-1.5 py-0.5 rounded border border-indigo-800 bg-indigo-950/50 text-[11px] font-semibold text-indigo-200">
+      <span className="px-1.5 py-0.5 rounded-sm border border-indigo-800 bg-indigo-950/50 text-[11px] font-semibold text-indigo-200">
         Integration admins only
       </span>
       <span className="text-[11px] text-slate-500">
@@ -254,7 +254,7 @@ export function AccessSection({
             disabled={!scopeEditable}
             value={draft.teamId}
             onChange={(e) => draft.setTeamId(e.target.value)}
-            className="rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-sky-500"
+            className="rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-sky-500"
           >
             <option value="">{draft.teams ? "— select a team —" : "loading…"}</option>
             {(draft.teams ?? []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
@@ -368,7 +368,7 @@ export function TeamTag({ me }: { me: CurrentUser | null }) {
   if (!me?.team) return null;
   const role = me.team.role === "admin" ? "admin" : "member";
   return (
-    <span title={`Team ${me.team.name} — ${role}`} className="flex flex-col items-center gap-0.5 text-[9px] text-slate-500 max-w-[2.5rem]">
+    <span title={`Team ${me.team.name} — ${role}`} className="flex flex-col items-center gap-0.5 text-[9px] text-slate-500 max-w-10">
       <Users className="w-3.5 h-3.5 text-emerald-500/80" />
       <span className="truncate w-full text-center">{me.team.name}</span>
     </span>
