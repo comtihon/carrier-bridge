@@ -6,8 +6,8 @@ const nextConfig = {
   output: "export",
   reactStrictMode: true,
   images: { unoptimized: true },
-  // Release name for error reports; the release job builds after VERSION and
-  // package.json agree, so this is the tag being published.
+  // Release name for error reports; the release job writes the
+  // version it publishes into package.json before it builds.
   env: { NEXT_PUBLIC_BRIDGE_VERSION: version },
 };
 

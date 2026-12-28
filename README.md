@@ -43,7 +43,7 @@ see `src/lib/config.ts`:
 
 Opt-in per deployment via the three `NEXT_PUBLIC_SENTRY_*` keys above (runtime
 only, so the same release tarball can report to a different project per
-environment). The release is reported as `carrier-bridge@<VERSION>`.
+environment). The release is reported as `carrier-bridge@X.Y.Z`.
 Privacy: no session replay, no user info or IP, no cookies, headers or
 request/response bodies; OIDC `code`/`state`/tokens are removed from URLs,
 messages and breadcrumbs before anything is sent (`src/lib/sentry.ts`). Also
@@ -56,9 +56,9 @@ otherwise the browser blocks the reports.
 
 ## Releases and deployment
 
-Every push to `main` runs CI (typecheck, tests, build), tags `v<VERSION>`,
-publishes a GitHub Release with `carrier-bridge-v<VERSION>.tar.gz` (the static
-export), and bumps the patch version.
+Every push to `main` runs CI (typecheck, tests, build), tags `vX.Y.Z` and
+publishes a GitHub Release with `carrier-bridge-vX.Y.Z.tar.gz` (the static
+export). `X.Y` is `VERSION`, `Z` the number of commits on `main`.
 
 The build is environment-agnostic. To deploy, unpack the tarball onto any
 static host (bucket + CDN, nginx, ...) and overwrite `config.js` with your
