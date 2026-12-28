@@ -93,7 +93,7 @@ export function PoolsPanel({ onClose, reloadToken, embedded }: {
     >
       <div className="flex-1 overflow-y-auto p-2 space-y-2">
         {error && (
-          <p role="alert" className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded px-2 py-1">{error}</p>
+          <p role="alert" className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded-sm px-2 py-1">{error}</p>
         )}
         {creating && (
           <NewPoolForm me={me} onCancel={() => setCreating(false)}
@@ -145,7 +145,7 @@ function PoolCard({ pool, me, now, ownAgents, act }: {
         <p className="flex-1 text-xs font-semibold text-slate-200 truncate" title={pool.description ?? pool.id}>{pool.name || pool.id}</p>
         <span data-testid="pool-online"
           title={`${pool.online_count} of ${pool.member_count} member(s) online, ${pool.available_count} in quota`}
-          className={clsx("shrink-0 px-1 rounded border text-[10px]",
+          className={clsx("shrink-0 px-1 rounded-sm border text-[10px]",
             pool.available_count > 0 ? "border-emerald-800 text-emerald-300" : "border-slate-700 text-slate-500")}>
           {pool.online_count}/{pool.member_count} online
         </span>
@@ -153,11 +153,11 @@ function PoolCard({ pool, me, now, ownAgents, act }: {
         <SourceBadge source={pool.source} />
         {editable && (
           <button onClick={() => setConfirmDelete(true)} title="Delete pool"
-            className="p-0.5 rounded hover:bg-slate-700 text-slate-500 hover:text-red-400"><Trash2 className="w-3 h-3" /></button>
+            className="p-0.5 rounded-sm hover:bg-slate-700 text-slate-500 hover:text-red-400"><Trash2 className="w-3 h-3" /></button>
         )}
       </div>
       {pool.description && <p className="text-[10px] text-slate-500">{pool.description}</p>}
-      <SourceNotice source={pool.source} duplicable={false} className="!text-[10px] !px-2 !py-1" />
+      <SourceNotice source={pool.source} duplicable={false} className="text-[10px]! px-2! py-1!" />
       {(Object.keys(pool.platforms ?? {}).length > 0 || Object.keys(pool.agents ?? {}).length > 0) && (
         <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-slate-400" data-testid="pool-summary">
           {Object.keys(pool.platforms ?? {}).length > 0 && (
@@ -170,12 +170,12 @@ function PoolCard({ pool, me, now, ownAgents, act }: {
       )}
 
       {confirmDelete && (
-        <div className="text-[10px] text-slate-400 bg-red-950/20 border border-red-900/60 rounded px-2 py-1.5 space-y-1.5">
+        <div className="text-[10px] text-slate-400 bg-red-950/20 border border-red-900/60 rounded-sm px-2 py-1.5 space-y-1.5">
           <p>Delete <span className="text-slate-200">{pool.name || pool.id}</span>? Refused while an agent runs on it.</p>
           <div className="flex gap-1.5 justify-end">
-            <button onClick={() => setConfirmDelete(false)} className="px-2 py-0.5 rounded bg-slate-800 text-slate-300 hover:bg-slate-700">Cancel</button>
+            <button onClick={() => setConfirmDelete(false)} className="px-2 py-0.5 rounded-sm bg-slate-800 text-slate-300 hover:bg-slate-700">Cancel</button>
             <button onClick={() => { setConfirmDelete(false); act(() => deleteRuntimePool(pool.id)); }}
-              className="px-2 py-0.5 rounded bg-red-700 text-white hover:bg-red-600">Delete</button>
+              className="px-2 py-0.5 rounded-sm bg-red-700 text-white hover:bg-red-600">Delete</button>
           </div>
         </div>
       )}
@@ -201,7 +201,7 @@ function PoolCard({ pool, me, now, ownAgents, act }: {
                 </span>
                 {m.runs.length > 0 && (
                   <span title={m.runs.map((r) => r.run_id).join("\n")}
-                    className="shrink-0 px-1 rounded border border-violet-800 text-[10px] text-violet-300">
+                    className="shrink-0 px-1 rounded-sm border border-violet-800 text-[10px] text-violet-300">
                     {m.runs.length} run{m.runs.length === 1 ? "" : "s"}
                   </span>
                 )}
@@ -209,7 +209,7 @@ function PoolCard({ pool, me, now, ownAgents, act }: {
                   <button onClick={() => act(() => leaveRuntimePool(pool.id, m.agent_id))}
                     aria-label={`Remove ${m.agent_id} from ${pool.id}`}
                     title={ownIds.has(m.agent_id) ? "Take my agent out of this pool" : "Remove from pool"}
-                    className="p-0.5 rounded hover:bg-slate-700 text-slate-500 hover:text-red-400"><LogOut className="w-3 h-3" /></button>
+                    className="p-0.5 rounded-sm hover:bg-slate-700 text-slate-500 hover:text-red-400"><LogOut className="w-3 h-3" /></button>
                 )}
               </div>
               <p className="pl-4 text-[10px] text-slate-500">
@@ -233,13 +233,13 @@ function PoolCard({ pool, me, now, ownAgents, act }: {
           if (joinId) act(() => joinRuntimePool(pool.id, joinId)).then(() => setJoinId(""));
         }}>
           <select aria-label={`Add my agent to ${pool.id}`} value={joinId} onChange={(e) => setJoinId(e.target.value)}
-            className="flex-1 min-w-0 rounded bg-slate-800 border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-200 focus:outline-none">
+            className="flex-1 min-w-0 rounded-sm bg-slate-800 border border-slate-700 px-1.5 py-0.5 text-[11px] text-slate-200 focus:outline-hidden">
             <option value="">Add my agent…</option>
             {joinable.map((a) => <option key={a.id} value={a.id}>{a.name || a.id}</option>)}
           </select>
           <button type="submit" disabled={!joinId}
             title="Workflows using this pool may then run on that machine"
-            className="px-1.5 py-0.5 rounded bg-teal-700 text-[10px] text-white hover:bg-teal-600 disabled:opacity-40">Add</button>
+            className="px-1.5 py-0.5 rounded-sm bg-teal-700 text-[10px] text-white hover:bg-teal-600 disabled:opacity-40">Add</button>
         </form>
       )}
     </div>
@@ -271,9 +271,9 @@ function NewPoolForm({ me, onCancel, onSave }: {
         });
       }}>
       <input aria-label="Pool id" value={id} onChange={(e) => setId(e.target.value.toLowerCase())} placeholder="id, e.g. engineering"
-        className="w-full bg-slate-800 border border-slate-700 rounded px-1.5 py-1 text-xs text-slate-200 font-mono focus:outline-none focus:border-teal-500" />
+        className="w-full bg-slate-800 border border-slate-700 rounded-sm px-1.5 py-1 text-xs text-slate-200 font-mono focus:outline-hidden focus:border-teal-500" />
       <input aria-label="Pool name" value={name} onChange={(e) => setName(e.target.value)} placeholder="name"
-        className="w-full bg-slate-800 border border-slate-700 rounded px-1.5 py-1 text-xs text-slate-200 focus:outline-none focus:border-teal-500" />
+        className="w-full bg-slate-800 border border-slate-700 rounded-sm px-1.5 py-1 text-xs text-slate-200 focus:outline-hidden focus:border-teal-500" />
       <VisibilityControl
         value={visibility}
         onChange={setVisibility}
@@ -283,15 +283,15 @@ function NewPoolForm({ me, onCancel, onSave }: {
       />
       {superAdmin && visibility === "team" && (
         <select aria-label="Team" value={teamId} onChange={(e) => setTeamId(e.target.value)}
-          className="w-full rounded bg-slate-800 border border-slate-600 px-1.5 py-1 text-[11px] text-slate-100 focus:outline-none">
+          className="w-full rounded-sm bg-slate-800 border border-slate-600 px-1.5 py-1 text-[11px] text-slate-100 focus:outline-hidden">
           <option value="">{teams ? "— select a team —" : "loading…"}</option>
           {(teams ?? []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
         </select>
       )}
       <div className="flex gap-1.5 justify-end">
-        <button type="button" onClick={onCancel} className="px-2 py-0.5 rounded bg-slate-800 text-[11px] text-slate-300 hover:bg-slate-700">Cancel</button>
+        <button type="button" onClick={onCancel} className="px-2 py-0.5 rounded-sm bg-slate-800 text-[11px] text-slate-300 hover:bg-slate-700">Cancel</button>
         <button type="submit" disabled={!validId || (visibility === "team" && superAdmin && !teamId)}
-          className="px-2 py-0.5 rounded bg-teal-700 text-[11px] text-white hover:bg-teal-600 disabled:opacity-40">Create</button>
+          className="px-2 py-0.5 rounded-sm bg-teal-700 text-[11px] text-white hover:bg-teal-600 disabled:opacity-40">Create</button>
       </div>
     </form>
   );

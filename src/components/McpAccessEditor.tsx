@@ -50,7 +50,7 @@ import { mergeAddons } from "@/lib/agentUsage";
 import { useMcpAccessPresets } from "@/hooks/useMcpAccessPresets";
 import { useUsageScope } from "./Visibility";
 
-const field = "bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs text-slate-200 focus:outline-none focus:border-sky-500";
+const field = "bg-slate-800 border border-slate-700 rounded-sm px-2 py-1 text-xs text-slate-200 focus:outline-hidden focus:border-sky-500";
 
 const LEVEL_RANK: Record<string, number> = { none: 0, read: 1, write: 2 };
 
@@ -88,7 +88,7 @@ export function McpCustomAccessEditor({ server, value, info, disabled, onChange 
   const withheld = withheldReason(value, githubApp);
 
   return (
-    <div className="rounded border border-slate-700/70 bg-slate-950/40 p-2 space-y-2" data-testid={`mcp-custom-${server}`}>
+    <div className="rounded-sm border border-slate-700/70 bg-slate-950/40 p-2 space-y-2" data-testid={`mcp-custom-${server}`}>
       {githubApp && (
         <div className="space-y-1">
           <label className="flex items-center gap-1.5 text-[11px] text-slate-300">
@@ -196,7 +196,7 @@ export function McpServersEditor({ integrations, value, onChange, disabled }: {
         return (
           <div key={name} className="space-y-1" data-testid={`mcp-server-${name}`}>
             <div className="flex items-center gap-2 flex-wrap">
-              <label className="flex items-center gap-1 text-[11px] text-slate-300 min-w-[7rem]">
+              <label className="flex items-center gap-1 text-[11px] text-slate-300 min-w-28">
                 <input type="checkbox" checked={on} disabled={disabled}
                   onChange={(e) => onChange({ ...value, [name]: withEnabled(setting, e.target.checked) })} />
                 {name}
@@ -270,7 +270,7 @@ export function McpAccessNarrowing({ servers, settingFor, value, onChange, disab
         return (
           <div key={server} className="space-y-1" data-testid={`mcp-narrow-${server}`}>
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[11px] font-mono text-slate-300 min-w-[6rem]">{server}</span>
+              <span className="text-[11px] font-mono text-slate-300 min-w-24">{server}</span>
               <select aria-label={`Access for ${server} in ${label}`} value={choice} disabled={disabled} className={field}
                 onChange={(e) => onChange(withStepChoice(value, server, e.target.value as StepAccessChoice, info))}>
                 {shown.map((c) => <option key={c} value={c}>{STEP_CHOICE_LABELS[c]}</option>)}

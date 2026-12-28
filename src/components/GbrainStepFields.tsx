@@ -17,7 +17,7 @@ import {
 import { useUsageScope } from "./Visibility";
 
 const inputCls =
-  "w-full px-2.5 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-slate-500 transition-colors";
+  "w-full px-2.5 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-hidden focus:border-slate-500 transition-colors";
 
 function Field({ label, hint, htmlFor, children }: {
   label: string; hint?: string; htmlFor?: string; children: React.ReactNode;

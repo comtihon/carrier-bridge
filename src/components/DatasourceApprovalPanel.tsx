@@ -238,7 +238,7 @@ export function DatasourceApprovalPanel({ run, onUpdate }: {
         value={reason}
         onChange={(e) => setReason(e.target.value)}
         placeholder="Reason (recorded with the decision)"
-        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-sky-500"
+        className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 placeholder:text-slate-600 focus:outline-hidden focus:border-sky-500"
       />
 
       {error && <p className="text-[11px] text-red-400">{error}</p>}

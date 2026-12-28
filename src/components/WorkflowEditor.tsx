@@ -1239,7 +1239,7 @@ function YamlEditor({
           onScroll={syncScroll}
           readOnly={readonly}
           spellCheck={false}
-          className="absolute inset-0 overflow-auto p-4 bg-transparent text-transparent resize-none focus:outline-none w-full h-full font-mono text-xs leading-5 whitespace-pre"
+          className="absolute inset-0 overflow-auto p-4 bg-transparent text-transparent resize-none focus:outline-hidden w-full h-full font-mono text-xs leading-5 whitespace-pre"
           style={{ caretColor: "white" }}
         />
       </div>
@@ -1276,7 +1276,7 @@ function SlackAddonToggle({
           onClick={onClear}
           disabled={readonly}
           className={clsx(
-            "px-2 py-0.5 rounded text-[10px] font-medium transition-colors",
+            "px-2 py-0.5 rounded-sm text-[10px] font-medium transition-colors",
             !isCustom ? "bg-slate-600 text-slate-100" : "bg-slate-800 text-slate-500 hover:text-slate-300",
           )}
         >Default</button>
@@ -1284,7 +1284,7 @@ function SlackAddonToggle({
           onClick={onEnable}
           disabled={readonly}
           className={clsx(
-            "px-2 py-0.5 rounded text-[10px] font-medium transition-colors",
+            "px-2 py-0.5 rounded-sm text-[10px] font-medium transition-colors",
             isCustom ? "bg-sky-700 text-sky-100" : "bg-slate-800 text-slate-500 hover:text-slate-300",
           )}
         >Custom</button>
@@ -1389,7 +1389,7 @@ function McpAddonPanel({ servers, attachedTo, agentId, readonly, onServersChange
           value={nameFilter}
           onChange={(e) => setNameFilter(e.target.value)}
           disabled={readonly}
-          className="flex-1 rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-orange-500"
+          className="flex-1 rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-orange-500"
         />
       </div>
       <label className="flex items-center gap-2 text-xs text-slate-400 cursor-pointer select-none">
@@ -1429,13 +1429,13 @@ function McpAddonPanel({ servers, attachedTo, agentId, readonly, onServersChange
                 <span className="text-[9px] text-slate-600 font-mono">{mc.transport}</span>
                 {mc.configured === false && (
                   <span title="Declared on the backend but not reachable — missing endpoint, command, or bearer token"
-                    className="text-[9px] px-1 rounded bg-amber-900/50 text-amber-300">
+                    className="text-[9px] px-1 rounded-sm bg-amber-900/50 text-amber-300">
                     incomplete
                   </span>
                 )}
                 {mc.enabled === false && (
                   <span title="Turned off on the backend — checking it here grants nothing"
-                    className="text-[9px] px-1 rounded bg-slate-700/70 text-slate-400">
+                    className="text-[9px] px-1 rounded-sm bg-slate-700/70 text-slate-400">
                     disabled
                   </span>
                 )}
@@ -1504,7 +1504,7 @@ function ToolsAddonPanel({ tools, attachedTo, agentId, readonly, onToolsChange }
         backend&apos;s tool registry.
       </div>
       {loadError && (
-        <p className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded px-2 py-1">{loadError}</p>
+        <p className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded-sm px-2 py-1">{loadError}</p>
       )}
       {!loadError && available.length === 0 && stale.length === 0 && (
         <p className="text-[10px] text-slate-500 italic">
@@ -1526,7 +1526,7 @@ function ToolsAddonPanel({ tools, attachedTo, agentId, readonly, onToolsChange }
                 {tool.label || tool.name}
                 {!tool.configured && (
                   <span title="Some of this tool's env vars have no value on the backend"
-                    className="text-[9px] px-1 rounded bg-amber-900/50 text-amber-300">
+                    className="text-[9px] px-1 rounded-sm bg-amber-900/50 text-amber-300">
                     incomplete
                   </span>
                 )}
@@ -1550,7 +1550,7 @@ function ToolsAddonPanel({ tools, attachedTo, agentId, readonly, onToolsChange }
               className="accent-amber-500"
             />
             {name}
-            <span className="text-[9px] px-1 rounded bg-amber-900/50 text-amber-300">not in registry</span>
+            <span className="text-[9px] px-1 rounded-sm bg-amber-900/50 text-amber-300">not in registry</span>
           </label>
         ))}
       </div>
@@ -1604,7 +1604,7 @@ function S3AddonPanel({ s3Bucket, s3Path, attachedTo, agentId, readonly, onChang
           onChange={(e) => handleChange(e.target.value, s3Path)}
           disabled={readonly}
           className={clsx(
-            "w-full rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-none focus:ring-1 focus:ring-amber-500",
+            "w-full rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-amber-500",
             readonly && "opacity-60 cursor-not-allowed",
           )}
         />
@@ -1617,7 +1617,7 @@ function S3AddonPanel({ s3Bucket, s3Path, attachedTo, agentId, readonly, onChang
           onChange={(e) => handleChange(s3Bucket, e.target.value)}
           disabled={readonly}
           className={clsx(
-            "w-full rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-none focus:ring-1 focus:ring-amber-500",
+            "w-full rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-amber-500",
             readonly && "opacity-60 cursor-not-allowed",
           )}
         />
@@ -1805,7 +1805,7 @@ export function DatasourceAddonPanel({
           disabled={readonly}
           aria-label="Datasource"
           className={clsx(
-            "w-full rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500",
+            "w-full rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-cyan-500",
             readonly && "opacity-60 cursor-not-allowed",
           )}
         >
@@ -1849,7 +1849,7 @@ export function DatasourceAddonPanel({
                     onChange={(e) => setOpFilter(e.target.value)}
                     placeholder="filter operations…"
                     aria-label="Filter operations"
-                    className="w-full rounded bg-slate-800 border border-slate-600 pl-7 pr-2 py-1 text-xs font-mono text-slate-100 focus:outline-none focus:ring-1 focus:ring-cyan-500"
+                    className="w-full rounded-sm bg-slate-800 border border-slate-600 pl-7 pr-2 py-1 text-xs font-mono text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-cyan-500"
                   />
                 </div>
                 <button
@@ -2206,7 +2206,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
           <button
             onClick={onTogglePin}
             title="Unpin panel"
-            className="p-1 rounded text-sky-400 hover:bg-slate-800 transition-colors"
+            className="p-1 rounded-sm text-sky-400 hover:bg-slate-800 transition-colors"
           >
             <Pin className="w-3.5 h-3.5" />
           </button>
@@ -2220,7 +2220,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
               onChange={(e) => onWorkflowNameChange?.(e.target.value)}
               disabled={readonly}
               className={clsx(
-                "w-full rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-amber-500",
+                "w-full rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-amber-500",
                 readonly && "opacity-60 cursor-not-allowed",
               )}
             />
@@ -2232,7 +2232,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
               disabled={readonly}
               rows={3}
               className={clsx(
-                "w-full rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-amber-500 resize-none",
+                "w-full rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-amber-500 resize-none",
                 readonly && "opacity-60 cursor-not-allowed",
               )}
             />
@@ -2271,7 +2271,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
               hint="Agents in this workflow get at most this access."
               hintClassName="mt-1"
               className={clsx(
-                "w-full rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-amber-500",
+                "w-full rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-amber-500",
                 readonly && "opacity-60 cursor-not-allowed",
               )}
             />
@@ -2323,7 +2323,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                 />
                 {cond && (
                   <button type="button" onClick={() => onEdgeConditionChange?.(edge.id, null)}
-                    className="text-[10px] text-slate-500 hover:text-red-400 px-1 flex-shrink-0">✕</button>
+                    className="text-[10px] text-slate-500 hover:text-red-400 px-1 shrink-0">✕</button>
                 )}
               </div>
               <div className="text-[9px] text-slate-600">
@@ -2352,7 +2352,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
 
   return (
     // The dynamic config (agent pool cards, job table) needs more room than a field list.
-    <div className={clsx(config.type === "dynamic" ? "w-[26rem]" : "w-72", "shrink-0 border-l border-slate-800 bg-slate-900/40 flex flex-col overflow-hidden")}>
+    <div className={clsx(config.type === "dynamic" ? "w-104" : "w-72", "shrink-0 border-l border-slate-800 bg-slate-900/40 flex flex-col overflow-hidden")}>
       {/* Header */}
       <div className="px-4 py-3 flex items-center gap-2.5"
         style={{
@@ -2372,7 +2372,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
           onClick={onTogglePin}
           title={pinned ? "Unpin panel" : "Pin panel"}
           className={clsx(
-            "p-1 rounded transition-colors hover:bg-slate-800 shrink-0",
+            "p-1 rounded-sm transition-colors hover:bg-slate-800 shrink-0",
             pinned ? "text-sky-400" : "text-slate-500 hover:text-slate-300",
           )}
         >
@@ -2506,7 +2506,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                                 : cur.filter((n) => n !== f.name);
                               onChange(node.id, { fail_if_false: next.length ? next : undefined });
                             }}
-                            className="rounded border-slate-600 bg-slate-800 text-red-500"
+                            className="rounded-sm border-slate-600 bg-slate-800 text-red-500"
                           />
                           <span className="font-mono text-xs text-slate-300 group-hover:text-white transition-colors">
                             {f.name}
@@ -2522,7 +2522,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                 <input type="checkbox"
                   checked={config.bind_mcp_tools !== false}
                   onChange={(e) => onChange(node.id, { bind_mcp_tools: e.target.checked })}
-                  className="rounded border-slate-600 bg-slate-800 text-sky-500" />
+                  className="rounded-sm border-slate-600 bg-slate-800 text-sky-500" />
                 <span className="text-xs text-slate-300">Bind MCP tools</span>
               </label>
             </PropField>
@@ -2536,7 +2536,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                   const val = e.target.value;
                   onChange(node.id, { max_iterations: val === "" ? undefined : Number(val) });
                 }}
-                className="w-full rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-none focus:ring-1 focus:ring-sky-500"
+                className="w-full rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-sky-500"
               />
             </PropField>
           </>
@@ -2651,7 +2651,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                 <input type="checkbox"
                   checked={!!config.stop_on_failure}
                   onChange={(e) => onChange(node.id, { stop_on_failure: e.target.checked || undefined })}
-                  className="rounded border-slate-600 bg-slate-800 text-sky-500" />
+                  className="rounded-sm border-slate-600 bg-slate-800 text-sky-500" />
                 <span className="text-xs text-slate-300">Stop on failure</span>
               </label>
             </PropField>
@@ -2929,7 +2929,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                             }
                             onChange(node.id, { env_vars: updated });
                           }}
-                          className={`${inputCls} flex-shrink-0 w-28`}
+                          className={`${inputCls} shrink-0 w-28`}
                         >
                           <option value="__custom__">custom</option>
                           <option value="__config__">from config</option>
@@ -2951,7 +2951,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                             const updated = (config.env_vars ?? []).filter((_: EnvVarEntry, j: number) => j !== i);
                             onChange(node.id, { env_vars: updated });
                           }}
-                          className="text-slate-500 hover:text-red-400 text-xs px-1 flex-shrink-0"
+                          className="text-slate-500 hover:text-red-400 text-xs px-1 shrink-0"
                         >✕</button>
                       </div>
                       {/* Row 2: full-width value */}
@@ -3346,7 +3346,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                         checked={!!config.skip_if_replied}
                         onChange={(e) => onChange(node.id, { skip_if_replied: e.target.checked || undefined })}
                         disabled={readonly}
-                        className="rounded border-slate-600 bg-slate-800 text-sky-500" />
+                        className="rounded-sm border-slate-600 bg-slate-800 text-sky-500" />
                       <span className="text-xs text-slate-300">Skip if already replied</span>
                     </label>
                   </PropField>
@@ -3365,7 +3365,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                     checked={!!config.ignore_errors}
                     onChange={(e) => onChange(node.id, { ignore_errors: e.target.checked || undefined })}
                     disabled={readonly}
-                    className="rounded border-slate-600 bg-slate-800 text-sky-500" />
+                    className="rounded-sm border-slate-600 bg-slate-800 text-sky-500" />
                   <span className="text-xs text-slate-300">Ignore provider errors</span>
                 </label>
               </PropField>
@@ -3478,7 +3478,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                       onChange={(e) => onChange(node.id, { slack_token: e.target.value || undefined })}
                       disabled={readonly}
                       className={clsx(
-                        "w-full rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-none focus:ring-1 focus:ring-sky-500",
+                        "w-full rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-sky-500",
                         readonly && "opacity-60 cursor-not-allowed",
                       )}
                     />
@@ -3501,7 +3501,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                       onChange={(e) => onChange(node.id, { slack_channel: e.target.value || undefined })}
                       disabled={readonly}
                       className={clsx(
-                        "w-full rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-none focus:ring-1 focus:ring-sky-500",
+                        "w-full rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-sky-500",
                         readonly && "opacity-60 cursor-not-allowed",
                       )}
                     />
@@ -3524,7 +3524,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                       onChange={(e) => onChange(node.id, { slack_payload: e.target.value || undefined })}
                       disabled={readonly}
                       className={clsx(
-                        "w-full rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-none focus:ring-1 focus:ring-sky-500 resize-y",
+                        "w-full rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-sky-500 resize-y",
                         readonly && "opacity-60 cursor-not-allowed",
                       )}
                     />
@@ -3539,7 +3539,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                     onChange={(e) => onChange(node.id, { slack_input_key: e.target.value || undefined })}
                     disabled={readonly}
                     className={clsx(
-                      "w-full rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-none focus:ring-1 focus:ring-sky-500",
+                      "w-full rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-sky-500",
                       readonly && "opacity-60 cursor-not-allowed",
                     )}
                   />
@@ -3560,7 +3560,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                 value={config.pvc_name ?? ""}
                 onChange={e => onChange(node.id, { pvc_name: e.target.value })}
                 disabled={readonly}
-                className="w-full rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs text-slate-100 focus:outline-none focus:ring-1 focus:ring-teal-500"
+                className="w-full rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-teal-500"
               />
             </PropField>
             <PropField label="Mount point">
@@ -3570,7 +3570,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                 value={config.pvc_mount_point ?? ""}
                 onChange={e => onChange(node.id, { pvc_mount_point: e.target.value })}
                 disabled={readonly}
-                className="w-full rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-none focus:ring-1 focus:ring-teal-500"
+                className="w-full rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-teal-500"
               />
             </PropField>
             <PropField label="TTL" hint="e.g. 1h, 30m, 7d">
@@ -3580,7 +3580,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
                 value={config.pvc_ttl ?? ""}
                 onChange={e => onChange(node.id, { pvc_ttl: e.target.value })}
                 disabled={readonly}
-                className="w-full rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-none focus:ring-1 focus:ring-teal-500"
+                className="w-full rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-teal-500"
               />
             </PropField>
           </div>
@@ -3696,7 +3696,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
             }}
             disabled={readonly}
             className={clsx(
-              "w-full rounded bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-none focus:ring-1 focus:ring-sky-500",
+              "w-full rounded-sm bg-slate-800 border border-slate-600 px-2 py-1 text-xs font-mono text-slate-100 focus:outline-hidden focus:ring-1 focus:ring-sky-500",
               readonly && "opacity-60 cursor-not-allowed",
             )}
           />
@@ -3733,7 +3733,7 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
 
 // ── Shared input style ────────────────────────────────────────────────────────
 const inputCls =
-  "w-full px-2.5 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-slate-500 transition-colors";
+  "w-full px-2.5 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-hidden focus:border-slate-500 transition-colors";
 
 function PropField({
   label, hint, children,
@@ -3781,11 +3781,11 @@ function KVEditor({
             <input value={k}
               onChange={(e) => setEntry(i, e.target.value, v)}
               placeholder="key"
-              className="w-[45%] px-2 py-1 rounded-md bg-slate-800 border border-slate-700 text-[11px] text-slate-300 font-mono placeholder-slate-600 focus:outline-none focus:border-slate-500" />
+              className="w-[45%] px-2 py-1 rounded-md bg-slate-800 border border-slate-700 text-[11px] text-slate-300 font-mono placeholder-slate-600 focus:outline-hidden focus:border-slate-500" />
             <input value={v}
               onChange={(e) => setEntry(i, k, e.target.value)}
               placeholder="value or {key}"
-              className="flex-1 px-2 py-1 rounded-md bg-slate-800 border border-slate-700 text-[11px] text-slate-300 font-mono placeholder-slate-600 focus:outline-none focus:border-slate-500" />
+              className="flex-1 px-2 py-1 rounded-md bg-slate-800 border border-slate-700 text-[11px] text-slate-300 font-mono placeholder-slate-600 focus:outline-hidden focus:border-slate-500" />
             <button onClick={() => removeEntry(i)}
               className="shrink-0 text-slate-600 hover:text-red-400 transition-colors">
               <X className="w-3 h-3" />
@@ -3835,10 +3835,10 @@ function StructuredOutputEditor({
                 <input value={f.name}
                   onChange={(e) => update(i, { name: e.target.value })}
                   placeholder="name"
-                  className="flex-1 px-2 py-1 rounded bg-slate-800 border border-slate-700 text-[11px] text-white font-mono placeholder-slate-600 focus:outline-none focus:border-slate-500" />
+                  className="flex-1 px-2 py-1 rounded-sm bg-slate-800 border border-slate-700 text-[11px] text-white font-mono placeholder-slate-600 focus:outline-hidden focus:border-slate-500" />
                 <select value={f.type}
                   onChange={(e) => update(i, { type: e.target.value as StructuredOutputField["type"] })}
-                  className="px-1.5 py-1 rounded bg-slate-800 border border-slate-700 text-[11px] text-slate-300 focus:outline-none focus:border-slate-500">
+                  className="px-1.5 py-1 rounded-sm bg-slate-800 border border-slate-700 text-[11px] text-slate-300 focus:outline-hidden focus:border-slate-500">
                   {["str", "bool", "int", "float"].map((t) => (
                     <option key={t} value={t}>{t}</option>
                   ))}
@@ -3850,7 +3850,7 @@ function StructuredOutputEditor({
               <input value={f.description ?? ""}
                 onChange={(e) => update(i, { description: e.target.value })}
                 placeholder="Description…"
-                className="w-full px-2 py-1 rounded bg-slate-800 border border-slate-700 text-[11px] text-slate-400 placeholder-slate-600 focus:outline-none focus:border-slate-500" />
+                className="w-full px-2 py-1 rounded-sm bg-slate-800 border border-slate-700 text-[11px] text-slate-400 placeholder-slate-600 focus:outline-hidden focus:border-slate-500" />
             </div>
           ))}
           <button onClick={add}
@@ -4202,7 +4202,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
             value={id} onChange={(e) => setId(e.target.value)}
             placeholder="my-agent"
             required
-            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500"
+            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-hidden focus:border-sky-500"
           />
         </div>
       )}
@@ -4211,7 +4211,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
         <input
           value={name} onChange={(e) => setName(e.target.value)}
           placeholder="My Agent"
-          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500"
+          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-hidden focus:border-sky-500"
         />
       </div>
       <div className="space-y-1.5">
@@ -4222,7 +4222,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
           value={description} onChange={(e) => setDescription(e.target.value)}
           placeholder="What does this agent do?"
           rows={2}
-          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 resize-none focus:outline-none focus:border-sky-500"
+          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 resize-none focus:outline-hidden focus:border-sky-500"
         />
       </div>
       <div className="space-y-1.5">
@@ -4231,7 +4231,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
           value={agentInput} onChange={(e) => setAgentInput(e.target.value)}
           placeholder="Write the agent's system prompt here…"
           rows={5}
-          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 font-mono resize-y focus:outline-none focus:border-sky-500"
+          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 font-mono resize-y focus:outline-hidden focus:border-sky-500"
         />
       </div>
       <div className="space-y-1.5">
@@ -4239,7 +4239,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
         <select
           value={agentProvider}
           onChange={(e) => setAgentProvider(e.target.value)}
-          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-sky-500"
+          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-hidden focus:border-sky-500"
         >
           <option value="">— use default ({defaultProvider ?? "none configured"})</option>
           {providers.map((p) => (
@@ -4257,7 +4257,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
         <input
           value={agentModel} onChange={(e) => setAgentModel(e.target.value)}
           placeholder="claude-sonnet-4-6"
-          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 font-mono focus:outline-none focus:border-sky-500"
+          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 font-mono focus:outline-hidden focus:border-sky-500"
         />
       </div>
       <div className="space-y-1.5">
@@ -4287,7 +4287,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
         <select
           aria-label="Protocol"
           value={protocol} onChange={(e) => setProtocol(e.target.value as "http-poll" | "acp")}
-          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-sky-500"
+          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-hidden focus:border-sky-500"
         >
           <option value="http-poll">HTTP poll (pi-cloud-agent)</option>
           <option value="acp">ACP over WebSocket (acp-web-proxy)</option>
@@ -4302,7 +4302,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
             aria-label="ACP agent"
             value={acpAgent} onChange={(e) => setAcpAgent(e.target.value)}
             placeholder="pi"
-            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 font-mono focus:outline-none focus:border-sky-500"
+            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 font-mono focus:outline-hidden focus:border-sky-500"
           />
         </div>
       )}
@@ -4311,7 +4311,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
         <select
           aria-label="Default Runtime"
           value={defaultRuntime} onChange={(e) => setDefaultRuntime(e.target.value as AgentRuntime)}
-          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-sky-500"
+          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-hidden focus:border-sky-500"
         >
           <option value="local">local</option>
           <option value="docker">docker</option>
@@ -4329,7 +4329,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
             aria-label="Runtime pool"
             value={poolId}
             onChange={(e) => setPoolId(e.target.value)}
-            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-sky-500"
+            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-hidden focus:border-sky-500"
           >
             <option value="">{pools ? "— select a pool —" : "loading…"}</option>
             {(pools ?? []).map((p) => (
@@ -4357,7 +4357,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
               // Start on the machine's default agent; the user can pick another.
               if (next) setAcpAgent(next.default_agent ?? next.agents[0] ?? "");
             }}
-            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-sky-500"
+            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-hidden focus:border-sky-500"
           >
             <option value="">{runners ? "— select a machine —" : "loading…"}</option>
             {(runners ?? []).map((r) => (
@@ -4376,7 +4376,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
             value={acpAgent}
             disabled={!runnerId}
             onChange={(e) => setAcpAgent(e.target.value)}
-            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-none focus:border-sky-500 disabled:opacity-50"
+            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-hidden focus:border-sky-500 disabled:opacity-50"
           >
             <option value="">machine default{runner?.default_agent ? ` (${agentDisplayName(runner.default_agent)})` : ""}</option>
             {(runner?.agents ?? []).map((a) => <option key={a} value={a}>{agentDisplayName(a)}</option>)}
@@ -4427,7 +4427,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
           onChange={(e) => setRolesText(e.target.value)}
           placeholder="reviewer, tester"
           disabled={readOnly}
-          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500"
+          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-hidden focus:border-sky-500"
         />
       </div>
       <div className="space-y-1.5">
@@ -4440,7 +4440,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
           value={maxConcurrency}
           onChange={(e) => setMaxConcurrency(e.target.value === "" ? "" : Number(e.target.value))}
           placeholder="unlimited"
-          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500"
+          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-hidden focus:border-sky-500"
         />
         {(onRunner || onPool) && (
           <p className="text-[11px] text-slate-500">
@@ -4454,7 +4454,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
           <input
             value={image} onChange={(e) => setImage(e.target.value)}
             placeholder="myregistry/my-agent:latest"
-            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500"
+            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-hidden focus:border-sky-500"
           />
         </div>
       )}
@@ -4468,7 +4468,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
             value={healthTimeout}
             onChange={(e) => setHealthTimeout(e.target.value === "" ? "" : Number(e.target.value))}
             placeholder="300"
-            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500"
+            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-hidden focus:border-sky-500"
           />
         </div>
       )}
@@ -4478,7 +4478,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
           <input
             value={helmChart} onChange={(e) => setHelmChart(e.target.value)}
             placeholder="oci://registry/chart:1.0.0"
-            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-none focus:border-sky-500"
+            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-hidden focus:border-sky-500"
           />
         </div>
       )}
@@ -4491,7 +4491,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
             value={helmValuesText} onChange={(e) => setHelmValuesText(e.target.value)}
             placeholder={"replicaCount=1\nimage.tag=latest"}
             rows={3}
-            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 font-mono resize-none focus:outline-none focus:border-sky-500"
+            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 font-mono resize-none focus:outline-hidden focus:border-sky-500"
           />
         </div>
       )}
@@ -4765,7 +4765,7 @@ function SecretInput({ value, onChange, placeholder }: {
         tabIndex={-1}
         onClick={() => setVisible((v) => !v)}
         title={visible ? "Hide value" : "Show value"}
-        className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded text-slate-500 hover:text-slate-300 hover:bg-slate-700 transition-colors"
+        className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-sm text-slate-500 hover:text-slate-300 hover:bg-slate-700 transition-colors"
       >
         {visible ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
       </button>
@@ -5718,7 +5718,7 @@ export function DatasourceModal({ datasource, onSave, onClose, surface = "modal"
           <button
             type="button"
             onClick={() => setOps(discovered.operations.map(opToDraft))}
-            className="px-2 py-1 rounded bg-emerald-800/60 hover:bg-emerald-700/60 text-emerald-200 font-medium transition-colors"
+            className="px-2 py-1 rounded-sm bg-emerald-800/60 hover:bg-emerald-700/60 text-emerald-200 font-medium transition-colors"
           >
             Fill operations
           </button>
@@ -5898,7 +5898,7 @@ export function DatasourceModal({ datasource, onSave, onClose, surface = "modal"
                 </span>
               </button>
               <button type="button" onClick={() => removeOp(i)}
-                className="p-1.5 rounded hover:bg-red-900/50 text-slate-500 hover:text-red-300 transition-colors shrink-0" title="Remove operation">
+                className="p-1.5 rounded-sm hover:bg-red-900/50 text-slate-500 hover:text-red-300 transition-colors shrink-0" title="Remove operation">
                 <Trash2 className="w-3.5 h-3.5" />
               </button>
             </div>
@@ -6018,7 +6018,7 @@ export function DatasourceModal({ datasource, onSave, onClose, surface = "modal"
                   </label>
                   <input value={p.description} onChange={(e) => setOpParam(i, j, { description: e.target.value })} placeholder="description" className={clsx(dsFieldCls, "flex-1 text-xs")} />
                   <button type="button" onClick={() => setOp(i, { params: op.params.filter((_, k) => k !== j) })}
-                    className="p-1 rounded hover:bg-slate-700 text-slate-500 hover:text-red-300 transition-colors">
+                    className="p-1 rounded-sm hover:bg-slate-700 text-slate-500 hover:text-red-300 transition-colors">
                     <X className="w-3 h-3" />
                   </button>
                 </div>
@@ -6297,7 +6297,7 @@ function NodePalette({ onAdd, onAddAgent, onAddDatasource, onAddEvent, onAddAddo
                 {dsLoading ? (
                   <p className="text-[10px] text-slate-500 text-center py-3">Loading…</p>
                 ) : dsError ? (
-                  <p className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded px-2 py-1">{dsError}</p>
+                  <p className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded-sm px-2 py-1">{dsError}</p>
                 ) : datasources.length === 0 ? (
                   <p className="text-[10px] text-slate-500 italic text-center py-3">No datasources yet</p>
                 ) : (
@@ -6323,18 +6323,18 @@ function NodePalette({ onAdd, onAddAgent, onAddDatasource, onAddEvent, onAddAddo
                         />
                         <button onClick={() => onAddDatasource?.(ds)}
                           disabled={!!scopeConflict(scope, ds)}
-                          className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-cyan-700 text-slate-400 hover:text-white transition-all shrink-0 disabled:hover:bg-transparent disabled:opacity-30 disabled:cursor-not-allowed"
+                          className="opacity-0 group-hover:opacity-100 p-0.5 rounded-sm hover:bg-cyan-700 text-slate-400 hover:text-white transition-all shrink-0 disabled:hover:bg-transparent disabled:opacity-30 disabled:cursor-not-allowed"
                           title={scopeConflict(scope, ds) ?? "Add to canvas"}>
                           <Plus className="w-3 h-3" />
                         </button>
                         <button onClick={() => setDsModal({ datasource: ds })}
-                          className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-slate-700 text-slate-400 hover:text-white transition-all shrink-0"
+                          className="opacity-0 group-hover:opacity-100 p-0.5 rounded-sm hover:bg-slate-700 text-slate-400 hover:text-white transition-all shrink-0"
                           title="Edit datasource">
                           <Pencil className="w-3 h-3" />
                         </button>
                         {canEdit(ds) && (
                           <button onClick={() => handleDeleteDatasource(ds.id, ds.name || ds.id)}
-                            className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-red-800 text-slate-400 hover:text-red-300 transition-all shrink-0"
+                            className="opacity-0 group-hover:opacity-100 p-0.5 rounded-sm hover:bg-red-800 text-slate-400 hover:text-red-300 transition-all shrink-0"
                             title="Delete datasource">
                             <Trash2 className="w-3 h-3" />
                           </button>
@@ -6359,7 +6359,7 @@ function NodePalette({ onAdd, onAddAgent, onAddDatasource, onAddEvent, onAddAddo
                 {evLoading ? (
                   <p className="text-[10px] text-slate-500 text-center py-3">Loading…</p>
                 ) : evError ? (
-                  <p className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded px-2 py-1">{evError}</p>
+                  <p className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded-sm px-2 py-1">{evError}</p>
                 ) : events.length === 0 ? (
                   <p className="text-[10px] text-slate-500 italic text-center py-3">No events yet</p>
                 ) : (
@@ -6373,17 +6373,17 @@ function NodePalette({ onAdd, onAddAgent, onAddDatasource, onAddEvent, onAddAddo
                           <p className="text-[10px] text-slate-500 truncate">{ev.topic || "(no topic)"}</p>
                         </div>
                         <button onClick={() => onAddEvent?.(ev)}
-                          className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-indigo-700 text-slate-400 hover:text-white transition-all shrink-0"
+                          className="opacity-0 group-hover:opacity-100 p-0.5 rounded-sm hover:bg-indigo-700 text-slate-400 hover:text-white transition-all shrink-0"
                           title="Add trigger to canvas">
                           <Plus className="w-3 h-3" />
                         </button>
                         <button onClick={() => setEventModal({ event: ev })}
-                          className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-slate-700 text-slate-400 hover:text-white transition-all shrink-0"
+                          className="opacity-0 group-hover:opacity-100 p-0.5 rounded-sm hover:bg-slate-700 text-slate-400 hover:text-white transition-all shrink-0"
                           title="Edit event">
                           <Pencil className="w-3 h-3" />
                         </button>
                         <button onClick={() => handleDeleteEvent(ev.id, ev.name || ev.id)}
-                          className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-red-800 text-slate-400 hover:text-red-300 transition-all shrink-0"
+                          className="opacity-0 group-hover:opacity-100 p-0.5 rounded-sm hover:bg-red-800 text-slate-400 hover:text-red-300 transition-all shrink-0"
                           title="Delete event">
                           <Trash2 className="w-3 h-3" />
                         </button>
@@ -6410,7 +6410,7 @@ function NodePalette({ onAdd, onAddAgent, onAddDatasource, onAddEvent, onAddAddo
               {agentsLoading ? (
                 <p className="text-[10px] text-slate-500 text-center py-3">Loading…</p>
               ) : agentsError ? (
-                <p className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded px-2 py-1">{agentsError}</p>
+                <p className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded-sm px-2 py-1">{agentsError}</p>
               ) : agents.length === 0 ? (
                 <p className="text-[10px] text-slate-500 italic text-center py-3">No agents yet</p>
               ) : (
@@ -6430,18 +6430,18 @@ function NodePalette({ onAdd, onAddAgent, onAddDatasource, onAddEvent, onAddAddo
                       </div>
                       <button onClick={() => onAddAgent(a)}
                         disabled={!!scopeConflict(scope, a)}
-                        className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-violet-700 text-slate-400 hover:text-white transition-all shrink-0 disabled:hover:bg-transparent disabled:opacity-30 disabled:cursor-not-allowed"
+                        className="opacity-0 group-hover:opacity-100 p-0.5 rounded-sm hover:bg-violet-700 text-slate-400 hover:text-white transition-all shrink-0 disabled:hover:bg-transparent disabled:opacity-30 disabled:cursor-not-allowed"
                         title={scopeConflict(scope, a) ?? "Add to canvas"}>
                         <Plus className="w-3 h-3" />
                       </button>
                       <button onClick={() => setAgentModal({ agent: a })}
-                        className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-slate-700 text-slate-400 hover:text-white transition-all shrink-0"
+                        className="opacity-0 group-hover:opacity-100 p-0.5 rounded-sm hover:bg-slate-700 text-slate-400 hover:text-white transition-all shrink-0"
                         title="Edit agent">
                         <Pencil className="w-3 h-3" />
                       </button>
                       {canEdit(a) && (
                         <button onClick={() => handleDeleteAgent(a.id, a.name || a.id)}
-                          className="opacity-0 group-hover:opacity-100 p-0.5 rounded hover:bg-red-800 text-slate-400 hover:text-red-300 transition-all shrink-0"
+                          className="opacity-0 group-hover:opacity-100 p-0.5 rounded-sm hover:bg-red-800 text-slate-400 hover:text-red-300 transition-all shrink-0"
                           title="Delete agent">
                           <Trash2 className="w-3 h-3" />
                         </button>
@@ -7450,7 +7450,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
               onChange={(e) => setWorkflowId(e.target.value.toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-_]/g, ""))}
               disabled={inYaml}
               className={clsx(
-                "w-36 bg-slate-800 border border-slate-700 rounded px-2 py-1 text-xs text-slate-300 font-mono focus:outline-none focus:border-slate-500",
+                "w-36 bg-slate-800 border border-slate-700 rounded-sm px-2 py-1 text-xs text-slate-300 font-mono focus:outline-hidden focus:border-slate-500",
                 inYaml && "opacity-40 cursor-not-allowed",
               )}
               placeholder="workflow-id" />
@@ -7463,7 +7463,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
           onChange={(e) => setWorkflowName(e.target.value)}
           disabled={readonly || inYaml}
           className={clsx(
-            "flex-1 bg-transparent text-white text-sm font-semibold focus:outline-none placeholder-slate-600 min-w-0",
+            "flex-1 bg-transparent text-white text-sm font-semibold focus:outline-hidden placeholder-slate-600 min-w-0",
             (readonly || inYaml) && "cursor-default opacity-60",
           )}
           placeholder="Workflow name…" />
@@ -7473,7 +7473,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
           onChange={(e) => setWorkflowDesc(e.target.value)}
           disabled={readonly || inYaml}
           className={clsx(
-            "w-56 shrink-0 bg-transparent text-slate-400 text-xs focus:outline-none placeholder-slate-600",
+            "w-56 shrink-0 bg-transparent text-slate-400 text-xs focus:outline-hidden placeholder-slate-600",
             (readonly || inYaml) && "cursor-default opacity-60",
           )}
           placeholder="Short description…" />
@@ -7642,7 +7642,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
                   onChange={(e) => setEdgeEditor((prev) => prev ? { ...prev, condition: e.target.value } : null)}
                   placeholder="condition, e.g. passed"
                   autoFocus
-                  className="px-2 py-1 rounded bg-slate-900 border border-slate-600 text-xs text-white font-mono placeholder-slate-600 focus:outline-none focus:border-sky-500"
+                  className="px-2 py-1 rounded-sm bg-slate-900 border border-slate-600 text-xs text-white font-mono placeholder-slate-600 focus:outline-hidden focus:border-sky-500"
                   onKeyDown={(e) => {
                     if (e.key === "Enter") saveEdge();
                     if (e.key === "Escape") setEdgeEditor(null);
@@ -7655,7 +7655,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
                   value={edgeEditor.waitSeconds}
                   onChange={(e) => setEdgeEditor((prev) => prev ? { ...prev, waitSeconds: e.target.value } : null)}
                   placeholder="wait seconds (optional)"
-                  className="px-2 py-1 rounded bg-slate-900 border border-slate-600 text-xs text-white font-mono placeholder-slate-600 focus:outline-none focus:border-amber-500"
+                  className="px-2 py-1 rounded-sm bg-slate-900 border border-slate-600 text-xs text-white font-mono placeholder-slate-600 focus:outline-hidden focus:border-amber-500"
                   onKeyDown={(e) => {
                     if (e.key === "Enter") saveEdge();
                     if (e.key === "Escape") setEdgeEditor(null);
@@ -7664,7 +7664,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
                 <div className="flex gap-1.5 justify-end">
                   <button
                     title="Save"
-                    className="p-1.5 rounded bg-sky-600 hover:bg-sky-500 text-white transition-colors"
+                    className="p-1.5 rounded-sm bg-sky-600 hover:bg-sky-500 text-white transition-colors"
                     onClick={saveEdge}
                   >
                     <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -7673,7 +7673,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
                   </button>
                   <button
                     title="Close"
-                    className="p-1.5 rounded bg-slate-700 hover:bg-slate-600 text-slate-300 transition-colors"
+                    className="p-1.5 rounded-sm bg-slate-700 hover:bg-slate-600 text-slate-300 transition-colors"
                     onClick={() => setEdgeEditor(null)}
                   >
                     <svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor">
@@ -7682,7 +7682,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
                   </button>
                   <button
                     title="Remove connection"
-                    className="p-1.5 rounded bg-red-950/60 hover:bg-red-900/60 text-red-400 transition-colors"
+                    className="p-1.5 rounded-sm bg-red-950/60 hover:bg-red-900/60 text-red-400 transition-colors"
                     onClick={() => {
                       setEdges((eds) => eds.filter((e) => e.id !== edgeEditor.edgeId));
                       setEdgeEditor(null);

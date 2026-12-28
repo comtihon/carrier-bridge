@@ -27,7 +27,7 @@ export function EventNameConflictDialog({ name, onOverwrite, onCancel, busy = fa
   busy?: boolean;
 }) {
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60" onClick={onCancel}>
+    <div className="fixed inset-0 z-60 flex items-center justify-center bg-black/60" onClick={onCancel}>
       <div
         className="bg-slate-900 border border-slate-700 rounded-xl p-5 max-w-sm w-full mx-4 shadow-2xl"
         onClick={(e) => e.stopPropagation()}
@@ -252,7 +252,7 @@ export function EventModal({ event, onSave, onClose }: EventModalProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
       <div
         ref={containerRef}
         style={containerStyle}
@@ -261,7 +261,7 @@ export function EventModal({ event, onSave, onClose }: EventModalProps) {
         {/* header */}
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800 shrink-0">
           <h2 className="text-sm font-semibold text-white">{isEdit ? "Edit Event" : "Create Event"}</h2>
-          <button onClick={onClose} className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-white transition-colors">
+          <button onClick={onClose} className="p-1 rounded-sm hover:bg-slate-800 text-slate-400 hover:text-white transition-colors">
             <X className="w-4 h-4" />
           </button>
         </div>

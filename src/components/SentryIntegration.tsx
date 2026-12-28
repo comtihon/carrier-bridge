@@ -106,7 +106,7 @@ export function SentryHealthIndicator({ onClick, active = false }: {
       <button type="button" title={active ? `${title}\n— close the Sentry settings` : title} onClick={onClick}
         aria-label={`${active ? "Close" : "Open"} Sentry settings — ${title}`} aria-pressed={active}
         data-testid="sentry-health" data-status={health.status}
-        className={clsx("flex items-center justify-center w-9 h-9 rounded hover:bg-slate-800", active && "bg-slate-800")}>
+        className={clsx("flex items-center justify-center w-9 h-9 rounded-sm hover:bg-slate-800", active && "bg-slate-800")}>
         {icon}
       </button>
     );

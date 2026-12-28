@@ -37,7 +37,7 @@ export function StoredOutputRef({ value }: { value: OutputRef }) {
             type="button"
             onClick={download}
             disabled={busy}
-            className="ml-auto flex items-center gap-1 px-2 py-0.5 rounded bg-sky-900/40 hover:bg-sky-900/70 border border-sky-700/50 text-sky-300 text-[11px] disabled:opacity-50"
+            className="ml-auto flex items-center gap-1 px-2 py-0.5 rounded-sm bg-sky-900/40 hover:bg-sky-900/70 border border-sky-700/50 text-sky-300 text-[11px] disabled:opacity-50"
           >
             {busy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Download className="w-3 h-3" />}
             Download
@@ -45,7 +45,7 @@ export function StoredOutputRef({ value }: { value: OutputRef }) {
         )}
       </div>
       {value.preview && (
-        <p className="text-[11px] text-slate-400 font-mono whitespace-pre-wrap break-words">
+        <p className="text-[11px] text-slate-400 font-mono whitespace-pre-wrap wrap-break-word">
           {value.preview}…
         </p>
       )}

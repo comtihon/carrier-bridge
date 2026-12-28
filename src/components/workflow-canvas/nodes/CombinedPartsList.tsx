@@ -129,7 +129,7 @@ function PartRow({
     >
       <div
         className={clsx(
-          "rounded border px-1.5 py-1 text-[10px] leading-tight",
+          "rounded-sm border px-1.5 py-1 text-[10px] leading-tight",
           state ? RUN_ROW_CLS[state] : "border-slate-700/80 bg-slate-950/40",
         )}
         title={`${part.id} — ${subtitle}`}
@@ -139,7 +139,7 @@ function PartRow({
           <span className="font-mono truncate min-w-0 flex-1 text-slate-100">{part.id}</span>
           {isOutput && (
             <span
-              className="shrink-0 px-1 rounded bg-amber-500/20 border border-amber-500/60 text-amber-200 text-[8px] font-bold uppercase"
+              className="shrink-0 px-1 rounded-sm bg-amber-500/20 border border-amber-500/60 text-amber-200 text-[8px] font-bold uppercase"
               data-testid="output-badge"
               title="This part's output becomes the step output"
             >
@@ -175,7 +175,7 @@ function PartRow({
         {showErrors && run?.errors && run.errors.length > 0 && (
           <ul className="pl-4 mt-0.5 space-y-0.5">
             {run.errors.map((err, j) => (
-              <li key={j} className="text-[9px] text-red-300 font-mono whitespace-pre-wrap break-words">{err}</li>
+              <li key={j} className="text-[9px] text-red-300 font-mono whitespace-pre-wrap wrap-break-word">{err}</li>
             ))}
           </ul>
         )}

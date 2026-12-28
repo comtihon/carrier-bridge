@@ -187,7 +187,7 @@ function ValueViewBody({ value, className }: { value: unknown; className?: strin
 
   if (pretty.inline) {
     return (
-      <span className={clsx("font-mono text-[11px] text-slate-200 break-words", className)}>
+      <span className={clsx("font-mono text-[11px] text-slate-200 wrap-break-word", className)}>
         {pretty.text}
       </span>
     );
@@ -281,7 +281,7 @@ function ValueViewBody({ value, className }: { value: unknown; className?: strin
             }}
             placeholder="Find in this value"
             aria-label="Find in this value"
-            className="flex-1 min-w-0 bg-transparent text-[11px] text-slate-200 placeholder:text-slate-600 focus:outline-none"
+            className="flex-1 min-w-0 bg-transparent text-[11px] text-slate-200 placeholder:text-slate-600 focus:outline-hidden"
           />
           <span className="text-[10px] text-slate-500 tabular-nums shrink-0">
             {query.trim()
@@ -332,7 +332,7 @@ function ValueViewBody({ value, className }: { value: unknown; className?: strin
           />
         ) : (
           <pre
-            className="px-3 py-2 font-mono text-[11px] leading-relaxed text-slate-200 whitespace-pre-wrap break-words overflow-x-auto"
+            className="px-3 py-2 font-mono text-[11px] leading-relaxed text-slate-200 whitespace-pre-wrap wrap-break-word overflow-x-auto"
             {...(painted
               ? { dangerouslySetInnerHTML: { __html: painted } }
               : { children: query.trim()

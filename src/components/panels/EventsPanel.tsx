@@ -72,7 +72,7 @@ export function EventsPanel({
         <div className="flex-1 overflow-y-auto p-2 space-y-1">
           {loading && <p className="text-[10px] text-slate-500 text-center py-3">Loading…</p>}
           {error && (
-            <p className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded px-2 py-1">{error}</p>
+            <p className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded-sm px-2 py-1">{error}</p>
           )}
           {!loading && !error && items.length === 0 && (
             <div className="flex flex-col items-center justify-center h-32 gap-2 text-center">
@@ -97,7 +97,7 @@ export function EventsPanel({
                   <p className="text-[10px] text-slate-600 mt-1 font-mono">{ev.id}</p>
                 </div>
                 <button onClick={(e) => { e.stopPropagation(); setConfirming(ev); }}
-                  className="p-1 rounded hover:bg-slate-700 text-slate-500 hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100"
+                  className="p-1 rounded-sm hover:bg-slate-700 text-slate-500 hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100"
                   title="Delete">
                   <Trash2 className="w-3 h-3" />
                 </button>

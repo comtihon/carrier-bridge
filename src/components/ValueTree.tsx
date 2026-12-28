@@ -210,7 +210,7 @@ export function ValueTree({
             key={`${row.node.id}:${row.kind}:${i}`}
             data-node-id={row.kind === "close" ? undefined : row.node.id}
             className={clsx(
-              "flex items-start whitespace-pre rounded-sm",
+              "flex items-start whitespace-pre rounded-xs",
               isMatch && "bg-amber-500/5",
               row.node.id === activeId && row.kind !== "close" &&
                 "ring-1 ring-amber-500/70 bg-amber-500/10",
@@ -231,7 +231,7 @@ export function ValueTree({
             ) : (
               <span className="shrink-0 w-3 mr-0.5" />
             )}
-            <span className="min-w-0 break-words whitespace-pre-wrap">
+            <span className="min-w-0 wrap-break-word whitespace-pre-wrap">
               {markup
                 ? <XmlRow row={row} query={query} />
                 : <JsonRow row={row} query={query} />}

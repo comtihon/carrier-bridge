@@ -79,7 +79,7 @@ export function WorkflowList({
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search runs…"
             aria-label="Search runs"
-            className="w-full pl-8 pr-7 py-1.5 text-xs bg-slate-800/60 border border-slate-700 rounded-lg text-slate-200 placeholder:text-slate-500 focus:outline-none focus:border-sky-600 transition-colors"
+            className="w-full pl-8 pr-7 py-1.5 text-xs bg-slate-800/60 border border-slate-700 rounded-lg text-slate-200 placeholder:text-slate-500 focus:outline-hidden focus:border-sky-600 transition-colors"
           />
           {search && (
             <button
@@ -145,7 +145,7 @@ export function WorkflowList({
               <button
                 onClick={onPrev}
                 disabled={!onPrev || page === 0}
-                className="px-2 py-1 rounded hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                className="px-2 py-1 rounded-sm hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
               >
                 ← Prev
               </button>
@@ -155,7 +155,7 @@ export function WorkflowList({
               <button
                 onClick={onNext}
                 disabled={!onNext || ((page ?? 0) + 1) * (pageSize ?? 20) >= (total ?? 0)}
-                className="px-2 py-1 rounded hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                className="px-2 py-1 rounded-sm hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
               >
                 Next →
               </button>

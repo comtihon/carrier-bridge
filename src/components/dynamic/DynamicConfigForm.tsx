@@ -138,7 +138,7 @@ function PoolAgentCard({ agent, entry, readonly, onToggle, onChange, workflowId 
           {badges.length > 0 && (
             <div className="flex flex-wrap gap-1 mt-2">
               {badges.map((b) => (
-                <span key={b} className="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-slate-300">{b}</span>
+                <span key={b} className="text-[10px] px-1.5 py-0.5 rounded-sm bg-slate-800 border border-slate-700 text-slate-300">{b}</span>
               ))}
             </div>
           )}

@@ -5,7 +5,7 @@ import { clsx } from "clsx";
 import { blockedByRepositoryText, dynamicStepUsage, tokensText, unknownUsageText } from "@/lib/dynamicUsage";
 import type { WorkflowRun } from "@/lib/types";
 
-const CHIP = "pointer-events-auto text-[11px] px-2 py-0.5 rounded-lg border bg-slate-900/90 break-words min-w-0";
+const CHIP = "pointer-events-auto text-[11px] px-2 py-0.5 rounded-lg border bg-slate-900/90 wrap-break-word min-w-0";
 const WARN = "border-amber-700/60 text-amber-200";
 
 /** Tokens a dynamic step used against its budget, and what blocked it; nothing when its result has none of it. */

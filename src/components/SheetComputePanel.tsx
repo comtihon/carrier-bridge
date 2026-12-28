@@ -82,7 +82,7 @@ export function BindingTierBadge({
     return (
       <span
         className={clsx(
-          "inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-medium shrink-0",
+          "inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-[9px] font-medium shrink-0",
           "bg-emerald-950/50 text-emerald-300 border border-emerald-900",
           className,
         )}
@@ -100,7 +100,7 @@ export function BindingTierBadge({
     <span className={clsx("inline-flex items-center gap-1 shrink-0", className)}>
       <span
         className={clsx(
-          "inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-medium border",
+          "inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-[9px] font-medium border",
           stale
             ? "bg-red-950/50 text-red-300 border-red-900"
             : "bg-violet-950/50 text-violet-300 border-violet-900",
@@ -350,7 +350,7 @@ export function SheetComputePanel({
             </div>
           </div>
           {writeBlocked ? (
-            <p className="text-[10px] text-red-300 bg-red-950/30 border border-red-900 rounded px-2 py-1">
+            <p className="text-[10px] text-red-300 bg-red-950/30 border border-red-900 rounded-sm px-2 py-1">
               Generated-code writes are disabled on this backend. Compose this as a
               generated <em>read</em> binding plus a separate step that writes the
               result with a declarative binding.
@@ -468,7 +468,7 @@ export function SheetComputePanel({
               <button
                 type="button"
                 onClick={() => setEditingCode((v) => !v)}
-                className="flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] text-sky-400 hover:bg-slate-800"
+                className="flex items-center gap-1 px-1.5 py-0.5 rounded-sm text-[10px] text-sky-400 hover:bg-slate-800"
               >
                 <Pencil className="w-2.5 h-2.5" />
                 {editingCode ? "Cancel edit" : "Edit"}
