@@ -77,8 +77,9 @@ import { ResourceEditorFrame, type EditorSurface } from "./ResourceEditorFrame";
 import { ResourceGrants } from "./ResourceGrants";
 import { SourceNotice } from "./SourceBadge";
 import { sourceSaveErrorMessage } from "@/lib/definitionRepos";
+import { integrationLabel, integrationOf } from "@/lib/integrationWorkflows";
 import {
-  AccessSection, VisibilityBadge, canEdit, grantedAccess, scopeConflict, useCurrentUser, useUsageScope, useVisibilityDraft,
+  AccessSection, IntegrationAccessNote, VisibilityBadge, canEdit, grantedAccess, scopeConflict, useCurrentUser, useUsageScope, useVisibilityDraft,
   visibilitySuffix, type UsageScope,
 } from "./Visibility";
 import { TYPE_ICONS as SHARED_TYPE_ICONS } from "./workflow-canvas/utils/typeIcons";
@@ -4022,6 +4023,7 @@ interface AgentModalProps {
 export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentModalProps) {
   const isEdit = agent !== null;
   const access = useVisibilityDraft(agent, !isEdit);
+  const shippedBy = integrationOf(agent);
   const readOnly = isEdit && !canEdit(agent);
   const [id, setId]                         = useState(agent?.id ?? "");
   const [name, setName]                     = useState(agent?.name ?? "");
@@ -4190,8 +4192,14 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
       access={
         <>
           {isEdit && <SourceNotice source={agent.source} />}
-          <AccessSection resource={agent} isNew={!isEdit} draft={access} kind="agent" />
-          {isEdit && <ResourceGrants kind="agent" resource={agent} />}
+          {shippedBy ? (
+            <IntegrationAccessNote integration={integrationLabel(shippedBy)} kind="agent" />
+          ) : (
+            <>
+              <AccessSection resource={agent} isNew={!isEdit} draft={access} kind="agent" />
+              {isEdit && <ResourceGrants kind="agent" resource={agent} />}
+            </>
+          )}
         </>
       }
     >

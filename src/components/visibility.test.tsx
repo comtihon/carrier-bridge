@@ -69,6 +69,21 @@ describe("creating a resource", () => {
 });
 
 describe("editing a resource", () => {
+  it("states who sees an agent an integration shipped instead of offering a choice", async () => {
+    const shipped = {
+      ...base, visibility: "private" as const, owner_id: "u-me", can_edit: true, can_share: true,
+      managed_by: "integration:github",
+    };
+    render(<AgentModal agent={shipped} onSave={vi.fn()} onClose={vi.fn()} />);
+    const note = screen.getByTestId("integration-access");
+    expect(note).toHaveTextContent("Integration admins only");
+    expect(note).toHaveTextContent("Only users who can configure GitHub see this agent.");
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+    await waitFor(() => expect(api.updateAgent).toHaveBeenCalled());
+    expect(vi.mocked(api.updateAgent).mock.calls[0][1].visibility ?? "private").toBe("private");
+    expect(screen.queryByRole("radiogroup", { name: "Visibility" })).toBeNull();
+  });
+
   it("lets the owner change visibility and sends it with the save", async () => {
     const mine = { ...base, visibility: "private" as const, owner_id: "u-me", owner_name: "Me", can_edit: true };
     render(<AgentModal agent={mine} onSave={vi.fn()} onClose={vi.fn()} />);
