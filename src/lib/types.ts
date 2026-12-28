@@ -1626,7 +1626,7 @@ export interface SetupNeed {
   required: boolean;
   detail: string;
   link: string | null;
-  /** Files to add by hand, or that carrier would propose. */
+  /** Files to add by hand, or that carrier would propose; none: carrier does it when the setup is applied. */
   files: { path: string; content: string }[];
 }
 
@@ -1645,6 +1645,28 @@ export interface SetupCasting {
   steps?: { workflow: string; step: string }[];
 }
 
+export interface SetupChoiceValue {
+  value: string;
+  name: string;
+}
+
+/** Something to choose about a setup, such as when its workflow runs. */
+export interface SetupOption {
+  key: string;
+  name: string;
+  description?: string;
+  /** text, schedule, time_zone, choice, targets or target_settings; a newer backend may have others. */
+  type: string;
+  /** Of a `choice`. */
+  choices?: SetupChoiceValue[];
+  /** Of `target_settings`: what can be set for each target; without choices it is a text. */
+  fields?: { key: string; name: string; choices?: SetupChoiceValue[] }[];
+  /** What is installed unless something else is chosen. */
+  default: unknown;
+  /** What the installed workflow has, else the default; null: nothing is stored. */
+  value: unknown;
+}
+
 export interface IntegrationSetup {
   key: string;
   name: string;
@@ -1653,6 +1675,10 @@ export interface IntegrationSetup {
   installed: boolean;
   workflows: DefaultWorkflowEntry[];
   agents: SetupCasting[];
+  /** Also those of the setups it includes; absent on older backends. */
+  options?: SetupOption[];
+  /** Absent on older backends, where every setup does. */
+  needs_targets?: boolean;
   needs: SetupNeed[];
 }
 
@@ -1670,7 +1696,8 @@ export interface IntegrationSetupsView {
 
 export interface SetupScope {
   targets: string[];
-  options: Record<string, string>;
+  /** Only what shall change; the backend keeps the rest. */
+  options: Record<string, unknown>;
 }
 
 export interface SetupSelection extends SetupScope {
@@ -1679,14 +1706,21 @@ export interface SetupSelection extends SetupScope {
   propose_changes: boolean;
 }
 
+/** A repository may get several: one for each branch that needs files. */
+export interface SetupProposal {
+  target: string;
+  url: string | null;
+  detail: string;
+}
+
 export interface AppliedSetups {
   setups: string[];
   agents: { id: string; outcome: SetupOutcome }[];
   workflows: { id: string; outcome: SetupOutcome }[];
   /** Routing rules added or extended. */
   rules: string[];
-  proposals: { target: string; url: string | null; detail: string }[];
+  proposals: SetupProposal[];
   open_needs: SetupNeed[];
 }
 
-export type SetupOutcome = "created" | "kept" | "switched_off";
+export type SetupOutcome = "created" | "kept" | "updated" | "switched_off";
