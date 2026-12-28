@@ -8,7 +8,7 @@
 #   release     push to main, or a dispatch on main with release=true (sent
 #               by the Dependabot merge workflow), after `pr-gate` and
 #               `full-suite` passed on the same commit: tag vX.Y.Z, GitHub
-#               release with carrier-bridge-vX.Y.Z.tar.gz, patch bump. One
+#               release with carrier-bridge-vX.Y.Z.tar.gz. One
 #               release at a time. A `full-ci` PR or a plain dispatch runs the
 #               same workflow as a dry run.
 #   weekly      security job only (new OSV advisories against the unchanged
@@ -187,13 +187,13 @@ jobs:
 
   # ------------------------------------------------------------------- release
   # Push to main (or a release=true dispatch on main), gated on `full-suite`
-  # of this very commit. The bump commit carries [skip ci]. Releases never
+  # of this very commit. Releases never
   # overlap: a second one waits for the first, and if several queue up,
   # GitHub keeps only the newest, which releases everything before it.
   release:
     name: release
     needs: [full-suite]
-    if: github.ref == 'refs/heads/main' && ((github.event_name == 'push' && !contains(github.event.head_commit.message, '[skip ci]')) || (github.event_name == 'workflow_dispatch' && inputs.release))
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.release))
     concurrency:
       group: release-${{ github.repository }}
       cancel-in-progress: false
@@ -202,8 +202,6 @@ jobs:
     uses: ./.github/workflows/release.yml
     with:
       publish: true
-    secrets:
-      RELEASE_DEPLOY_KEY: ${{ secrets.RELEASE_DEPLOY_KEY }}
 
   # Same workflow, publishing off: on a `full-ci` PR or a dispatch. Catches a
   # broken tarball/version step before main's `release` job does.
