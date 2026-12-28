@@ -30,8 +30,9 @@ npm run build             # static export into out/
 - Commit messages are Conventional Commits, matching history:
   `feat(runners): …`, `fix: …`, `chore: …`. Imperative, ≤72-char subject,
   body says *why*. One logical change per commit.
-- Do not edit `VERSION` or the `version` in `package.json`: the release job
-  bumps them after every merge.
+- A release is numbered `VERSION` plus the number of commits on `main`. Change
+  `VERSION` (`X.Y`) only for a new minor or major version; leave the `version`
+  in `package.json` alone, the release job sets it while it builds.
 - Keep PRs focused. A bug you notice on the way gets its own commit or PR,
   and is mentioned in the PR description.
 
