@@ -79,7 +79,7 @@ export function AgentsPanel({
         <div className="flex-1 overflow-y-auto p-2 space-y-1">
           {loading && <p className="text-[10px] text-slate-500 text-center py-3">Loading…</p>}
           {error && (
-            <p className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded px-2 py-1">{error}</p>
+            <p className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded-sm px-2 py-1">{error}</p>
           )}
           {!loading && !error && agents.length === 0 && (
             <div className="flex flex-col items-center justify-center h-32 gap-2 text-center">
@@ -108,15 +108,21 @@ export function AgentsPanel({
                   <div className="flex items-center gap-1.5 min-w-0">
                     <p className="text-xs font-semibold text-slate-200 truncate">{a.name || a.id}</p>
                     {builtin ? (
-                      <span className="shrink-0 rounded border border-amber-700/70 bg-amber-950/50 px-1 text-[9px] font-semibold uppercase tracking-wide text-amber-200">
+                      <span className="shrink-0 rounded-sm border border-amber-700/70 bg-amber-950/50 px-1 text-[9px] font-semibold uppercase tracking-wide text-amber-200">
                         built-in
                       </span>
                     ) : <PrivateBadge resource={a} />}
+                    {a.managed_by && (
+                      <span title="Shipped with an integration: it works when no agent of yours has the role. You can edit it."
+                        className="shrink-0 rounded-sm border border-slate-700 bg-slate-800/60 px-1 text-[9px] text-slate-300">
+                        shipped
+                      </span>
+                    )}
                     <SourceBadge source={a.source} />
                     {a.granted_access && (
                       <span
                         title={`Shared with you — ${accessLabel("agent", a.granted_access).toLowerCase()}`}
-                        className="shrink-0 rounded border border-sky-800 bg-sky-950/40 px-1 text-[9px] text-sky-300"
+                        className="shrink-0 rounded-sm border border-sky-800 bg-sky-950/40 px-1 text-[9px] text-sky-300"
                       >
                         shared{a.granted_access === "read_write" ? " · editable" : ""}
                       </span>
@@ -130,11 +136,12 @@ export function AgentsPanel({
                     {a.max_concurrency != null && (
                       <span title="Most runs of this agent at once; more queue"> · max {a.max_concurrency} at once</span>
                     )}
+                    {!!a.roles?.length && <span title="Roles"> · {a.roles.join(", ")}</span>}
                   </p>
                 </div>
                 {!builtin && canEdit(a) && (
                   <button onClick={(e) => { e.stopPropagation(); setConfirming(a); }}
-                    className="p-1 rounded hover:bg-slate-700 text-slate-500 hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100"
+                    className="p-1 rounded-sm hover:bg-slate-700 text-slate-500 hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100"
                     title="Delete">
                     <Trash2 className="w-3 h-3" />
                   </button>

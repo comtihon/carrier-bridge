@@ -15,7 +15,7 @@ export function BrainsView({ onClose }: { onClose: () => void }) {
         <Brain className="w-4 h-4 text-emerald-400" />
         <span className="text-sm font-bold text-white">Shared memory</span>
         <span className="flex-1" />
-        <button onClick={onClose} title="Close" className="p-1 rounded hover:bg-slate-800 text-slate-500 hover:text-slate-200">
+        <button onClick={onClose} title="Close" className="p-1 rounded-sm hover:bg-slate-800 text-slate-500 hover:text-slate-200">
           <X className="w-4 h-4" />
         </button>
       </div>

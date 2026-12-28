@@ -94,7 +94,7 @@ export function RunCard({ id, run, selected, onSelect, onRemove }: {
             e.stopPropagation();
             onRemove(id);
           }}
-          className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded hover:bg-slate-700 text-slate-500 hover:text-red-400 transition-all"
+          className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded-sm hover:bg-slate-700 text-slate-500 hover:text-red-400 transition-all"
           title="Remove from list"
           aria-label="Remove from list"
         >

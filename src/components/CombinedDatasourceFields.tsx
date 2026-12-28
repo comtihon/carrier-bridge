@@ -11,7 +11,7 @@ import { CodeEditor } from "./CodeEditor";
 
 const inputCls =
   "w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 " +
-  "placeholder-slate-500 focus:outline-none focus:border-sky-500 transition-colors disabled:opacity-60";
+  "placeholder-slate-500 focus:outline-hidden focus:border-sky-500 transition-colors disabled:opacity-60";
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
@@ -277,7 +277,7 @@ function AddBtn({ onClick, icon, label }: { onClick: () => void; icon: React.Rea
     <button
       type="button"
       onClick={onClick}
-      className="flex items-center gap-1 px-1.5 py-0.5 rounded border border-slate-700 text-[10px] text-sky-400 hover:text-sky-300 hover:border-slate-500"
+      className="flex items-center gap-1 px-1.5 py-0.5 rounded-sm border border-slate-700 text-[10px] text-sky-400 hover:text-sky-300 hover:border-slate-500"
     >
       + {icon} {label}
     </button>
@@ -325,7 +325,7 @@ function PartCard({
           onChange={(e) => onPatch({ id: e.target.value })}
           disabled={readonly}
           aria-label="Part id"
-          className={`${inputCls} font-mono !py-0.5 flex-1`}
+          className={`${inputCls} font-mono py-0.5! flex-1`}
         />
         <button type="button" title="Move up" disabled={readonly || index === 0} onClick={() => onMove(-1)}
           className="p-0.5 text-slate-500 hover:text-slate-200 disabled:opacity-30"><ArrowUp className="w-3 h-3" /></button>

@@ -95,7 +95,7 @@ export function RunStatusFilter({ selected, onChange }: {
           className="absolute right-0 top-full mt-1 z-20 w-40 rounded-lg border border-slate-700 bg-slate-900 shadow-xl p-2 space-y-1"
         >
           {STATUS_OPTIONS.map(({ label, value }) => (
-            <label key={value} className="flex items-center gap-2 px-1 py-0.5 rounded text-xs text-slate-300 hover:bg-slate-800 cursor-pointer">
+            <label key={value} className="flex items-center gap-2 px-1 py-0.5 rounded-sm text-xs text-slate-300 hover:bg-slate-800 cursor-pointer">
               <input type="checkbox" checked={selected.has(value)} onChange={() => toggle(value)}
                 className="accent-sky-500" />
               {label}

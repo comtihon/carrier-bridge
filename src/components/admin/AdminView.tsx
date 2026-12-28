@@ -1,7 +1,8 @@
 "use client";
 
 import { clsx } from "clsx";
-import { Brain, GitBranch, Github, KeyRound, Plug, ShieldCheck, UserCog, Users, X } from "lucide-react";
+import { Brain, GitBranch, KeyRound, Plug, ShieldCheck, UserCog, Users, X } from "lucide-react";
+import { GithubIcon } from "@/components/GithubIcon";
 import { isSuperAdmin, type CurrentUser } from "@/lib/api";
 import { UsersAdmin } from "./UsersAdmin";
 import { LoginScriptAdmin } from "./LoginScriptAdmin";
@@ -24,7 +25,7 @@ const TABS: { id: AdminTab; label: string; icon: React.ComponentType<{ className
   { id: "login-script", label: "Login script", icon: KeyRound },
   { id: "integrations", label: "Sentry", icon: SentryIcon },
   { id: "gbrain", label: "gbrain", icon: Brain },
-  { id: "github", label: "GitHub", icon: Github },
+  { id: "github", label: "GitHub", icon: GithubIcon },
   { id: "apps", label: "Apps", icon: Plug },
 ];
 
@@ -63,7 +64,7 @@ export function AdminView({ me, tab, onTabChange, onClose, githubSetup, onOpenWo
         </div>
         <span className="flex-1" />
         <button onClick={onClose} title="Close administration"
-          className="p-1 rounded hover:bg-slate-800 text-slate-500 hover:text-slate-200">
+          className="p-1 rounded-sm hover:bg-slate-800 text-slate-500 hover:text-slate-200">
           <X className="w-4 h-4" />
         </button>
       </div>

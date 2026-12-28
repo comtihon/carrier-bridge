@@ -374,7 +374,7 @@ export function GoogleSheetsPanel({
                 <li>Come back and click <span className="text-slate-300">Verify</span> again.</li>
               </ol>
               <div className="flex items-center gap-1.5">
-                <code className="flex-1 rounded bg-slate-900/70 px-2 py-1 text-[10px] text-slate-300 break-all">
+                <code className="flex-1 rounded-sm bg-slate-900/70 px-2 py-1 text-[10px] text-slate-300 break-all">
                   {shareAddress}
                 </code>
                 <button

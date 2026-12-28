@@ -74,7 +74,7 @@ export function DatasourcesPanel({
         <div className="flex-1 overflow-y-auto p-2 space-y-1">
           {loading && <p className="text-[10px] text-slate-500 text-center py-3">Loading…</p>}
           {error && (
-            <p className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded px-2 py-1">{error}</p>
+            <p className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded-sm px-2 py-1">{error}</p>
           )}
           {!loading && !error && items.length === 0 && (
             <div className="flex flex-col items-center justify-center h-32 gap-2 text-center">
@@ -100,7 +100,7 @@ export function DatasourcesPanel({
                     {ds.granted_access && (
                       <span
                         title={`Shared with you — ${ACCESS_LABEL[ds.granted_access].toLowerCase()}`}
-                        className="shrink-0 rounded border border-sky-800 bg-sky-950/40 px-1 text-[9px] text-sky-300"
+                        className="shrink-0 rounded-sm border border-sky-800 bg-sky-950/40 px-1 text-[9px] text-sky-300"
                       >
                         shared · {ds.granted_access === "read" ? "read" : "read/write"}
                       </span>
@@ -118,7 +118,7 @@ export function DatasourcesPanel({
                 />
                 {canEdit(ds) && (
                   <button onClick={(e) => { e.stopPropagation(); setConfirming(ds); }}
-                    className="p-1 rounded hover:bg-slate-700 text-slate-500 hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100"
+                    className="p-1 rounded-sm hover:bg-slate-700 text-slate-500 hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100"
                     title="Delete">
                     <Trash2 className="w-3 h-3" />
                   </button>

@@ -110,17 +110,17 @@ function ArtifactRow({
         <div className="flex-1 min-w-0 space-y-0.5">
           <div className="flex items-center gap-1.5 flex-wrap">
             <span className="text-sm text-slate-200 font-mono truncate">{artifact.filename}</span>
-            <span className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-700 text-[9px] font-medium uppercase tracking-wide text-slate-400">
+            <span className="px-1.5 py-0.5 rounded-sm bg-slate-800 border border-slate-700 text-[9px] font-medium uppercase tracking-wide text-slate-400">
               {artifact.format}
             </span>
             {artifact.truncated && (
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-900/70 border border-amber-600 text-[9px] font-bold uppercase tracking-wide text-amber-100">
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-sm bg-amber-900/70 border border-amber-600 text-[9px] font-bold uppercase tracking-wide text-amber-100">
                 <AlertTriangle className="w-2.5 h-2.5" />
                 Truncated — partial export
               </span>
             )}
             {expired && (
-              <span className="px-1.5 py-0.5 rounded bg-slate-800 border border-slate-600 text-[9px] font-bold uppercase tracking-wide text-slate-400">
+              <span className="px-1.5 py-0.5 rounded-sm bg-slate-800 border border-slate-600 text-[9px] font-bold uppercase tracking-wide text-slate-400">
                 Expired
               </span>
             )}
@@ -294,7 +294,7 @@ export function RunDataPanel({ runId, onClose }: { runId: string; onClose?: () =
 
       {error && (
         <div className="flex items-start gap-2 bg-red-950/60 border border-red-800 rounded-lg px-4 py-3">
-          <AlertTriangle className="w-4 h-4 text-red-400 flex-shrink-0 mt-0.5" />
+          <AlertTriangle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
           <p className="text-sm text-red-300">{error}</p>
         </div>
       )}

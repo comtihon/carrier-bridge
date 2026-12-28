@@ -6,7 +6,7 @@ import type { EditableNodeConfig } from "@/lib/types";
 export const REASONING_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 
 const inputCls =
-  "w-full px-2.5 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-slate-500 transition-colors font-mono";
+  "w-full px-2.5 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-hidden focus:border-slate-500 transition-colors font-mono";
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (

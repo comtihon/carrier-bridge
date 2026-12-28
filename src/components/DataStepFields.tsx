@@ -12,7 +12,7 @@ import type {
 
 const inputCls =
   "w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 " +
-  "placeholder-slate-500 focus:outline-none focus:border-sky-500 transition-colors";
+  "placeholder-slate-500 focus:outline-hidden focus:border-sky-500 transition-colors";
 
 function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
@@ -215,7 +215,7 @@ export function DataStepFields({
                   aria-label={`Remove selection ${i + 1}`}
                   disabled={readonly}
                   onClick={() => removeSelection(i)}
-                  className="shrink-0 p-1 rounded hover:bg-slate-800 text-slate-500 hover:text-red-400 transition-colors disabled:opacity-50"
+                  className="shrink-0 p-1 rounded-sm hover:bg-slate-800 text-slate-500 hover:text-red-400 transition-colors disabled:opacity-50"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                 </button>

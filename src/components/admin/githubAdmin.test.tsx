@@ -23,11 +23,14 @@ vi.mock("@/lib/api", async () => {
     getGitHubPolicy: vi.fn(),
     saveGitHubPolicy: vi.fn(),
     listGitHubApps: vi.fn(async () => null),
+    getIntegrationSetups: vi.fn(async () => null),
+    checkIntegrationSetups: vi.fn(),
+    applyIntegrationSetups: vi.fn(),
   };
 });
 
 import * as api from "@/lib/api";
-import type { GitHubInstallation, GitHubPolicyView, GitHubSettings } from "@/lib/types";
+import type { GitHubInstallation, GitHubPolicyView, GitHubSettings, IntegrationSetupsView } from "@/lib/types";
 import { GitHubAdmin, useGitHubSetupDeepLink } from "./GitHubAdmin";
 import { navigation } from "./GitHubInstallations";
 import { manifestForm } from "./GitHubCreateApp";
@@ -74,6 +77,7 @@ beforeEach(() => {
   vi.mocked(api.getGitHubSettings).mockResolvedValue(SETTINGS);
   vi.mocked(api.listGitHubInstallations).mockResolvedValue([INSTALLATION]);
   vi.mocked(api.getGitHubPolicy).mockResolvedValue(POLICY);
+  vi.mocked(api.getIntegrationSetups).mockResolvedValue(null);
 });
 
 describe("GitHub settings", () => {
@@ -303,5 +307,149 @@ describe("rules editor", () => {
     fireEvent.change(await screen.findByLabelText("Allowed base branches"), { target: { value: "staging, main" } });
     expect(screen.getByRole("status")).toHaveTextContent(/never allowed/);
     expect(screen.getByRole("button", { name: /save rules/i })).toBeDisabled();
+  });
+
+  /** What a newer backend adds, most of which the form does not show. */
+  const NEWER: GitHubPolicyView = {
+    ...POLICY, revision: "r1", known_events: ["check_run"], research_in_public_repos: ["acme/website"],
+    rules: [{
+      ...POLICY.rules[0], name: "carrier: review", action: "workflow", workflow_id: "review", origin: "setup:github:review",
+      dedupe: "pr_head", yields_to: ["setup:github:autobump"], catch_up: true, exclude_labels: ["done"],
+      restart_on_conflict: true, restart_ignores_labels: ["done"],
+    }],
+  };
+  const CHANGED: GitHubPolicyView = {
+    ...NEWER, revision: "r2", updated_by: "bob@example.com",
+    rules: [...NEWER.rules, { ...POLICY.rules[0], name: "from bob" }],
+  };
+  const branches = () => screen.findByLabelText("Allowed base branches");
+  const button = (name: string | RegExp) => screen.getByRole("button", { name });
+  const saved = () => vi.mocked(api.saveGitHubPolicy).mock.calls.at(-1)?.[0];
+
+  it("sends back the revision and every field it does not show", async () => {
+    vi.mocked(api.getGitHubPolicy).mockResolvedValue(NEWER);
+    vi.mocked(api.saveGitHubPolicy).mockResolvedValue({ ...NEWER, revision: "r2" });
+    renderAdmin();
+    fireEvent.change(await branches(), { target: { value: "staging, next" } });
+    fireEvent.click(button(/save rules/i));
+    expect(await screen.findByText("Rules saved.")).toBeInTheDocument();
+    const { editable: _e, known_events: _k, updated_by: _b, updated_at: _a, ...stored } = NEWER;
+    expect(saved()).toEqual({ ...stored, auto_merge: { ...stored.auto_merge, base_branches: ["staging", "next"] } });
+    // The next one is made from what was just stored.
+    fireEvent.change(await branches(), { target: { value: "next" } });
+    fireEvent.click(button(/save rules/i));
+    await waitFor(() => expect(saved()?.revision).toBe("r2"));
+  });
+
+  it("sends no revision to a backend that has none", async () => {
+    vi.mocked(api.saveGitHubPolicy).mockResolvedValue(POLICY);
+    renderAdmin();
+    fireEvent.change(await branches(), { target: { value: "next" } });
+    fireEvent.click(button(/save rules/i));
+    await waitFor(() => expect(api.saveGitHubPolicy).toHaveBeenCalled());
+    expect(saved()).not.toHaveProperty("revision");
+    expect(screen.queryByLabelText(/internal documents/)).toBeNull();
+  });
+
+  it("edits restarts on a conflict and the public repositories", async () => {
+    vi.mocked(api.getGitHubPolicy).mockResolvedValue(NEWER);
+    vi.mocked(api.saveGitHubPolicy).mockResolvedValue(NEWER);
+    renderAdmin();
+    const repos = await screen.findByLabelText("Public repositories where reviews may use internal documents");
+    expect(repos).toHaveValue("acme/website");
+    fireEvent.change(repos, { target: { value: "website" } });
+    expect(screen.getByRole("status")).toHaveTextContent("not owner/name");
+    fireEvent.change(repos, { target: { value: "" } });
+    fireEvent.click(screen.getByRole("checkbox", { name: "carrier: review restart on conflict" }));
+    fireEvent.click(button(/save rules/i));
+    await waitFor(() => expect(api.saveGitHubPolicy).toHaveBeenCalled());
+    expect(saved()).not.toHaveProperty("research_in_public_repos");
+    expect(saved()?.rules[0]).toMatchObject({ restart_on_conflict: false, origin: "setup:github:review" });
+    expect(saved()?.rules[0]).not.toHaveProperty("restart_ignores_labels");
+  });
+
+  async function refused() {
+    vi.mocked(api.getGitHubPolicy).mockResolvedValueOnce(NEWER).mockResolvedValue(CHANGED);
+    vi.mocked(api.saveGitHubPolicy).mockRejectedValueOnce(new api.ApiError(409, "somebody changed the GitHub policy"));
+    renderAdmin();
+    fireEvent.change(await branches(), { target: { value: "staging, next" } });
+    fireEvent.click(button(/save rules/i));
+    expect(await screen.findByRole("alert")).toHaveTextContent("The rules changed meanwhile (last by bob@example.com)");
+    expect(await branches()).toHaveValue("staging, next");
+    expect(button(/save rules/i)).toBeDisabled();
+  }
+
+  it("keeps the edits when somebody else was faster", async () => {
+    await refused();
+    vi.mocked(api.saveGitHubPolicy).mockResolvedValue({ ...CHANGED, revision: "r3" });
+    fireEvent.click(button("Load them and keep my changes"));
+    expect(await branches()).toHaveValue("staging, next");
+    fireEvent.click(button(/save rules/i));
+    await screen.findByText("Rules saved.");
+    expect(saved()).toMatchObject({
+      revision: "r2", auto_merge: { base_branches: ["staging", "next"] },
+      rules: [{ name: "carrier: review" }, { name: "from bob" }],
+    });
+  });
+
+  it("discards the edits only when told to", async () => {
+    await refused();
+    fireEvent.click(button("Load them and discard my changes"));
+    expect(await branches()).toHaveValue("staging");
+    expect(screen.getByTestId("github-rule-1")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  /** The wizard on the same page adds "from bob" to the policy. */
+  async function setUp(edit?: string) {
+    const view: IntegrationSetupsView = {
+      integration: "github", label: "GitHub", configured: true, skipped: false, suggested: true, targets: ["acme/api"],
+      setups: [{ key: "review", name: "Review", description: "", includes: [], installed: false, workflows: [], agents: [], needs: [] }],
+    };
+    vi.mocked(api.getIntegrationSetups).mockResolvedValue(view);
+    vi.mocked(api.checkIntegrationSetups).mockResolvedValue(view);
+    vi.mocked(api.getGitHubPolicy).mockResolvedValueOnce(NEWER).mockResolvedValue(CHANGED);
+    renderAdmin();
+    const allowed = await branches();
+    if (edit) fireEvent.change(allowed, { target: { value: edit } });
+    fireEvent.click(await screen.findByRole("checkbox", { name: "Review" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "acme/api" }));
+    fireEvent.click(button("Check prerequisites"));
+    fireEvent.click(await screen.findByRole("button", { name: "Set up" }));
+  }
+  const APPLIED = { setups: ["review"], agents: [], workflows: [], rules: ["from bob"], proposals: [], open_needs: [] };
+
+  it("shows the rules a setup installed, and saves them along", async () => {
+    vi.mocked(api.applyIntegrationSetups).mockResolvedValue(APPLIED);
+    await setUp();
+    expect(await screen.findByTestId("github-rule-1")).toBeInTheDocument();
+    vi.mocked(api.saveGitHubPolicy).mockResolvedValue(CHANGED);
+    fireEvent.change(await branches(), { target: { value: "next" } });
+    fireEvent.click(button(/save rules/i));
+    await waitFor(() => expect(saved()).toMatchObject({ revision: "r2", rules: [{ name: "carrier: review" }, { name: "from bob" }] }));
+  });
+
+  it("does not discard unsaved edits for a setup, nor save them over it", async () => {
+    vi.mocked(api.applyIntegrationSetups).mockResolvedValue(APPLIED);
+    await setUp("staging, next");
+    expect(await screen.findByRole("alert")).toHaveTextContent("The rules changed meanwhile");
+    expect(await branches()).toHaveValue("staging, next");
+    expect(button(/save rules/i)).toBeDisabled();
+  });
+
+  it("looks for new rules after a setup that failed half-way, too", async () => {
+    vi.mocked(api.applyIntegrationSetups).mockRejectedValue(new Error("no workflow store"));
+    await setUp();
+    expect(await screen.findByTestId("github-rule-1")).toBeInTheDocument();
+    expect(screen.getByRole("alert")).toHaveTextContent("no workflow store");
+  });
+
+  it("shows a refusal that has another reason", async () => {
+    vi.mocked(api.saveGitHubPolicy).mockRejectedValue(new api.ApiError(409, "not now"));
+    renderAdmin();
+    fireEvent.change(await branches(), { target: { value: "next" } });
+    fireEvent.click(button(/save rules/i));
+    expect(await screen.findByRole("alert")).toHaveTextContent("not now");
+    expect(await branches()).toHaveValue("next");
   });
 });

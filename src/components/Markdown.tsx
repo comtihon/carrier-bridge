@@ -55,7 +55,7 @@ const MARKDOWN_COMPONENTS = {
     return (
       <code
         {...props}
-        className="text-[11px] font-mono bg-slate-800/80 text-amber-200 rounded px-1 py-0.5"
+        className="text-[11px] font-mono bg-slate-800/80 text-amber-200 rounded-sm px-1 py-0.5"
       >
         {children}
       </code>
@@ -64,7 +64,7 @@ const MARKDOWN_COMPONENTS = {
   pre: (props: React.HTMLAttributes<HTMLPreElement>) => (
     <pre
       {...props}
-      className="text-xs bg-slate-800/60 rounded-lg px-3 py-2 my-2 overflow-x-auto whitespace-pre-wrap break-words"
+      className="text-xs bg-slate-800/60 rounded-lg px-3 py-2 my-2 overflow-x-auto whitespace-pre-wrap wrap-break-word"
     />
   ),
   blockquote: (props: React.BlockquoteHTMLAttributes<HTMLQuoteElement>) => (
@@ -107,7 +107,7 @@ export function MarkdownView({
   return (
     <div
       className={clsx(
-        "bg-slate-800/60 rounded-lg px-3 py-2 max-h-96 overflow-y-auto break-words",
+        "bg-slate-800/60 rounded-lg px-3 py-2 max-h-96 overflow-y-auto wrap-break-word",
         className,
       )}
     >

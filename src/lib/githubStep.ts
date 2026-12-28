@@ -10,8 +10,14 @@ export interface GithubStepFieldSet {
   /** It may wait; the backend's defaults, in seconds. */
   wait?: { label: string; seconds: number; poll: number };
   mergeMethod?: boolean;
-  /** `wait_for_checks` and `expected_head_sha`. */
-  readiness?: boolean;
+  waitForChecks?: boolean;
+  /** `expected_head_sha` and `expected_base_branch`: what the step is about. */
+  expectedHead?: "optional" | "required";
+  expectedBase?: "optional" | "required";
+  /** `verdict` and `approve_when_ready`. */
+  review?: boolean;
+  /** `all`. */
+  allReviews?: boolean;
   /** `change`, `paths` and `allow`. */
   change?: boolean;
   checked?: boolean;
@@ -25,9 +31,11 @@ const FIELDS: Record<(typeof GITHUB_OPERATIONS)[number], GithubStepFieldSet> = {
   check_pr_open: {},
   merge: { app: true, wait: { label: "Wait for checks (s)", seconds: 1800, poll: 30 }, mergeMethod: true },
   sync_branch: { app: true, fallbackApp: true, wait: { label: "Wait for GitHub (s)", seconds: 600, poll: 10 } },
-  check_mergeable: { wait: { label: "Wait for an answer (s)", seconds: 300, poll: 15 }, readiness: true },
+  check_mergeable: { wait: { label: "Wait for an answer (s)", seconds: 300, poll: 15 }, waitForChecks: true, expectedHead: "optional", expectedBase: "optional" },
   check_change: { change: true },
   commit_change: { app: true, change: true, checked: true },
+  submit_review: { text: true, review: true, expectedHead: "required", expectedBase: "required" },
+  dismiss_reviews: { allReviews: true, expectedBase: "optional" },
 };
 
 /** The fields of an operation; none beyond the common ones for one this UI does not know. */
@@ -43,7 +51,11 @@ const KEYS: Record<keyof GithubStepFieldSet, string[]> = {
   labels: ["labels"],
   wait: ["wait_seconds", "poll_seconds"],
   mergeMethod: ["merge_method"],
-  readiness: ["wait_for_checks", "expected_head_sha"],
+  waitForChecks: ["wait_for_checks"],
+  expectedHead: ["expected_head_sha"],
+  expectedBase: ["expected_base_branch"],
+  review: ["verdict", "approve_when_ready"],
+  allReviews: ["all"],
   change: ["change", "paths", "allow"],
   checked: ["checked"],
 };
@@ -73,6 +85,14 @@ export function githubStepProblems(step: Record<string, unknown>): string[] {
   const problems: string[] = [];
   if (fields.text && missing(step.text)) problems.push("Text is required.");
   if (fields.labels && !items(step.labels).length) problems.push("At least one label is required.");
+  if (fields.review) {
+    if (missing(step.verdict)) problems.push("Verdict is required.");
+    if (step.approve_when_ready !== undefined && step.approve_when_ready !== null && step.verdict !== "comment") {
+      problems.push("Approve when ready is only for the verdict comment.");
+    }
+  }
+  if (fields.expectedHead === "required" && missing(step.expected_head_sha)) problems.push("Expected head commit is required.");
+  if (fields.expectedBase === "required" && missing(step.expected_base_branch)) problems.push("Expected base branch is required.");
   if (fields.change) {
     if (missing(step.change)) problems.push("Proposed change is required.");
     if (fields.checked && missing(step.checked)) problems.push("Check result is required.");
@@ -83,6 +103,9 @@ export function githubStepProblems(step: Record<string, unknown>): string[] {
   }
   return problems;
 }
+
+/** What `submit_review` may say. */
+export const REVIEW_VERDICTS = ["approve", "comment", "request_changes"] as const;
 
 /** Kinds of edits `check_change` and `commit_change` may let through. */
 export const CHANGE_KINDS = [

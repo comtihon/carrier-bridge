@@ -142,7 +142,7 @@ export function DefinitionRepoForm({ repo, meSub, teams, users, onSave, onCancel
 
       <div className="space-y-1.5">
         <Check label="Trusted" checked={draft.trusted} onChange={(v) => set("trusted", v)} />
-        <p role="note" className={clsx("flex items-start gap-1.5 text-[10px] rounded px-2 py-1 border",
+        <p role="note" className={clsx("flex items-start gap-1.5 text-[10px] rounded-sm px-2 py-1 border",
           draft.trusted ? "text-amber-300 bg-amber-950/30 border-amber-800/60" : "text-slate-500 border-slate-800")}>
           <AlertTriangle className="w-3 h-3 shrink-0 mt-px" aria-hidden />{TRUST_WARNING}
         </p>
@@ -154,7 +154,7 @@ export function DefinitionRepoForm({ repo, meSub, teams, users, onSave, onCancel
 
       <Row label="Poll interval (seconds)" hint={`${POLL_MIN_S}–${POLL_MAX_S}. A webhook makes carrier fetch at once.`} error={shown.pollInterval}>
         {(id) => <input id={id} type="number" min={POLL_MIN_S} max={POLL_MAX_S} value={draft.pollInterval}
-          onChange={(e) => set("pollInterval", e.target.value)} className={clsx(dsFieldCls, "!w-40")} />}
+          onChange={(e) => set("pollInterval", e.target.value)} className={clsx(dsFieldCls, "w-40!")} />}
       </Row>
 
       <fieldset className="space-y-2">
@@ -189,7 +189,7 @@ export function DefinitionRepoForm({ repo, meSub, teams, users, onSave, onCancel
       </fieldset>
 
       {error && (
-        <p role="alert" className="text-[11px] text-red-400 bg-red-950/30 border border-red-800 rounded px-2 py-1 whitespace-pre-wrap">{error}</p>
+        <p role="alert" className="text-[11px] text-red-400 bg-red-950/30 border border-red-800 rounded-sm px-2 py-1 whitespace-pre-wrap">{error}</p>
       )}
       <div className="flex items-center gap-2">
         <button type="submit" disabled={saving}

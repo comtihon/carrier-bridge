@@ -45,9 +45,14 @@ const STEPS: Record<(typeof GITHUB_OPERATIONS)[number], Fields> = {
   check_pr_open: {},
   merge: { wait_seconds: 900, poll_seconds: 30, merge_method: "squash" },
   sync_branch: { fallback_app: "workflows", wait_seconds: "{limits.wait}" },
-  check_mergeable: { wait_for_checks: true, expected_head_sha: "{sync.result.head_sha}" },
+  check_mergeable: { wait_for_checks: true, expected_head_sha: "{sync.result.head_sha}", expected_base_branch: "staging" },
   check_change: { change: "{work.proposed_change}", paths: [".github/workflows/*.yml"], allow: ["scripts", "future_kind"] },
   commit_change: { app: "workflows", change: "{work.proposed_change}", checked: "{check}", paths: ["ci/{a,b}.yml"] },
+  submit_review: {
+    verdict: "comment", text: "wait", approve_when_ready: "fine",
+    expected_head_sha: "{look.result.head_sha}", expected_base_branch: "{look.result.base_branch}",
+  },
+  dismiss_reviews: { all: true, expected_base_branch: "{look.result.base_branch}" },
 };
 
 describe("round trip", () => {
@@ -112,6 +117,39 @@ describe("waiting", () => {
     expect(screen.getByLabelText("Wait for GitHub (s)")).toHaveValue("{limits.wait}");
     type("Wait for GitHub (s)", "60");
     expect(last()).toEqual({ operation: "sync_branch", wait_seconds: 60 });
+  });
+});
+
+describe("reviews", () => {
+  it("asks for what a review needs", () => {
+    show({ operation: "submit_review" });
+    expect(screen.getByRole("alert")).toHaveTextContent(/Verdict is required.*Expected base branch is required/);
+    expect(screen.queryByLabelText("Approve when ready")).toBeNull();
+    type("Verdict", "comment");
+    type("Text", "Waiting for the checks.");
+    type("Approve when ready", "Fine.");
+    type("Expected head commit", "{look.result.head_sha}");
+    type("Expected base branch", "{look.result.base_branch}");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(last()).toEqual({
+      operation: "submit_review", verdict: "comment", text: "Waiting for the checks.", approve_when_ready: "Fine.",
+      expected_head_sha: "{look.result.head_sha}", expected_base_branch: "{look.result.base_branch}",
+    });
+  });
+
+  it("lets a text that does not fit the verdict be removed", () => {
+    show({ operation: "submit_review", verdict: "approve", text: "t", expected_head_sha: "a", expected_base_branch: "b", approve_when_ready: "x" });
+    expect(screen.getByRole("alert")).toHaveTextContent("only for the verdict comment");
+    type("Approve when ready", "");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(last()).not.toHaveProperty("approve_when_ready");
+  });
+
+  it("takes back all approvals, or those for another base branch", () => {
+    show({ operation: "dismiss_reviews" });
+    type("Expected base branch", "staging");
+    fireEvent.click(screen.getByLabelText(/^Take back all approvals/));
+    expect(last()).toEqual({ operation: "dismiss_reviews", expected_base_branch: "staging", all: true });
   });
 });
 
