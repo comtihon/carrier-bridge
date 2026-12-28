@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Github, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
+import { GithubIcon } from "@/components/GithubIcon";
 import { startGitHubAppManifest } from "@/lib/api";
 import {
   APP_NAME_MAX, APP_PERMISSIONS, appNameProblem, defaultGitHubAppName, WORKFLOW_FILES, type PermissionChoice,
@@ -95,7 +96,7 @@ export function GitHubAppCreate({ available, mainSlug, taken, onCancel }: {
         <button type="button" onClick={() => void create()}
           disabled={busy || !available || problem !== null || Object.keys(permissions).length === 0}
           className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs disabled:opacity-40">
-          {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Github className="w-3.5 h-3.5" />}Continue on GitHub
+          {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <GithubIcon className="w-3.5 h-3.5" />}Continue on GitHub
         </button>
         <button type="button" onClick={onCancel} disabled={busy}
           className="px-3 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-800 text-slate-300 text-xs disabled:opacity-40">Cancel</button>
