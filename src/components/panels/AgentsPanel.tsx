@@ -111,9 +111,9 @@ export function AgentsPanel({
                       <span className="shrink-0 rounded-sm border border-amber-700/70 bg-amber-950/50 px-1 text-[9px] font-semibold uppercase tracking-wide text-amber-200">
                         built-in
                       </span>
-                    ) : <PrivateBadge resource={a} />}
+                    ) : !a.managed_by && <PrivateBadge resource={a} />}
                     {a.managed_by && (
-                      <span title="Shipped with an integration: it works when no agent of yours has the role. You can edit it."
+                      <span title="Shipped with an integration: it works when no agent of yours has the role. Integration admins only: they see and edit it."
                         className="shrink-0 rounded-sm border border-slate-700 bg-slate-800/60 px-1 text-[9px] text-slate-300">
                         shipped
                       </span>
