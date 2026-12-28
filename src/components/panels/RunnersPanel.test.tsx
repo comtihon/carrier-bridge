@@ -67,13 +67,13 @@ describe("RunnersPanel", () => {
     renderPanel();
 
     const online = await screen.findByTestId("runner-r1");
-    expect(within(online).getByTestId("runner-status")).toHaveAttribute("aria-label", "Online");
+    expect(within(online).getByTestId("runner-status")).toHaveAttribute("aria-label", "online, login not checked");
     expect(online).toHaveTextContent("darwin/arm64");
     expect(online).toHaveTextContent("v0.4.0");
     expect(online).toHaveTextContent("Owned by Valerii");
 
     const offline = screen.getByTestId("runner-r2");
-    expect(within(offline).getByTestId("runner-status")).toHaveAttribute("aria-label", "Offline");
+    expect(within(offline).getByTestId("runner-status")).toHaveAttribute("aria-label", "offline, last seen 5m ago");
     expect(offline).toHaveTextContent("last seen 5m ago");
   });
 
@@ -90,6 +90,33 @@ describe("RunnersPanel", () => {
     await waitFor(() => expect(listRunners).toHaveBeenCalledTimes(2));
   });
 
+  it("shows per agent whether it can start now, and sums it up", async () => {
+    const free = { state: "available", slots: null, slots_used: null, waiting: null };
+    vi.mocked(listRunners).mockResolvedValue([
+      { ...base, availability: { claude: free, codex: free } },
+      { ...base, id: "r2", availability: { claude: { ...free, state: "signed_out" }, codex: free } },
+      { ...base, id: "r3", online: false, last_seen: new Date(Date.now() - 2 * 3_600_000).toISOString() },
+    ]);
+    renderPanel();
+    const status = async (id: string) => within(await screen.findByTestId(`runner-${id}`)).getByTestId("runner-status").getAttribute("aria-label");
+    expect(await status("r1")).toBe("available");
+    expect(await status("r2")).toBe("1 of 2 agents available");
+    expect(await status("r3")).toBe("offline, last seen 2h ago");
+    expect(screen.getByTestId("runner-r2")).toHaveTextContent('signed outRun "claude auth login" on the machine');
+  });
+
+  it("does not call an agent available when carrier does not say so", async () => {
+    vi.mocked(listRunners).mockResolvedValue([
+      { ...base, agents: ["claude"] },
+      { ...base, id: "r2", agents: ["claude"], agent_auth: { claude: { signed_in: "no", checked_at: null } } },
+      { ...base, id: "r3", agents: ["claude"], availability: { claude: { state: "of_the_future", slots: null, slots_used: null, waiting: null } } },
+    ]);
+    renderPanel();
+    await screen.findByTestId("runner-r1");
+    const labels = screen.getAllByTestId("runner-status").map((dot) => dot.getAttribute("aria-label"));
+    expect(labels).toEqual(["online, login not checked", "signed out", "online, login not checked"]);
+  });
+
   it("says until when an agent is limited", async () => {
     const until = new Date();
     until.setHours(15, 42, 0, 0);
@@ -98,7 +125,7 @@ describe("RunnersPanel", () => {
     ]);
     renderPanel();
 
-    expect(await screen.findByText("Claude limited until 15:42")).toBeInTheDocument();
+    expect(await screen.findByText("out of quota until 15:42")).toBeInTheDocument();
   });
 
   it("asks before revoking a machine", async () => {

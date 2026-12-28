@@ -1,25 +1,27 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Boxes, Gauge, Laptop, Loader2, LogOut, Plus, Trash2 } from "lucide-react";
+import { Boxes, Laptop, Loader2, LogOut, Plus, Trash2 } from "lucide-react";
 import { clsx } from "clsx";
 import {
   createRuntimePool, deleteRuntimePool, isSuperAdmin, joinRuntimePool, leaveRuntimePool, listAgents,
   listRuntimePools,
   type AgentDefinition, type CurrentUser, type RuntimePool, type Visibility,
 } from "@/lib/api";
-import { agentDisplayName, formatClock } from "@/lib/runners";
+import { poolMemberStatus, poolStatus } from "@/lib/availability";
+import { agentDisplayName } from "@/lib/runners";
 import { countsText, platformLabel } from "@/lib/agentUsage";
 import { PanelOrSection } from "./dock";
 import { VisibilityBadge, VisibilityControl, canEdit, useCurrentUser, useTeams } from "../Visibility";
 import { SourceBadge, SourceNotice } from "../SourceBadge";
+import { AgentStatusLine, StatusDot } from "../AgentStatusLine";
 
 /**
  * Runtime pools: sets of runner agents that pool agents (`default_runtime:
  * "pool"`) run on — typically a team's pool of its members' machines.
  *
- * A card shows how many members are online now, each member's machine, owner
- * and quota, and the unfinished runs holding it (a run keeps its member for
+ * A card shows how many members can start work now, each member's machine,
+ * owner, state and quota, and the unfinished runs holding it (a run keeps its member for
  * all its steps). Only an agent's owner can add it ("Add my agent": their
  * runner agents not in the pool yet), private agents included; the owner, the
  * pool's editors and its team's admins can remove one. Online state changes on
@@ -133,6 +135,7 @@ function PoolCard({ pool, me, now, ownAgents, act }: {
   const editable = canEdit(pool) && !managed;
   const [joinId, setJoinId] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const status = poolStatus(pool, now);
   const memberIds = new Set(pool.members.map((m) => m.agent_id));
   const joinable = managed ? [] : ownAgents.filter((a) => !memberIds.has(a.id));
   const ownIds = new Set(ownAgents.map((a) => a.id));
@@ -144,10 +147,10 @@ function PoolCard({ pool, me, now, ownAgents, act }: {
         <Boxes className="w-3.5 h-3.5 shrink-0 text-teal-400" />
         <p className="flex-1 text-xs font-semibold text-slate-200 truncate" title={pool.description ?? pool.id}>{pool.name || pool.id}</p>
         <span data-testid="pool-online"
-          title={`${pool.online_count} of ${pool.member_count} member(s) online, ${pool.available_count} in quota`}
+          title={status.title}
           className={clsx("shrink-0 px-1 rounded-sm border text-[10px]",
-            pool.available_count > 0 ? "border-emerald-800 text-emerald-300" : "border-slate-700 text-slate-500")}>
-          {pool.online_count}/{pool.member_count} online
+            status.usable ? "border-emerald-800 text-emerald-300" : "border-slate-700 text-slate-500")}>
+          {status.text}
         </span>
         <VisibilityBadge resource={pool} />
         <SourceBadge source={pool.source} />
@@ -183,16 +186,12 @@ function PoolCard({ pool, me, now, ownAgents, act }: {
       <ul className="space-y-1">
         {pool.members.length === 0 && <li className="text-[10px] text-slate-600 italic">No members yet</li>}
         {pool.members.map((m) => {
+          const memberStatus = poolMemberStatus(m, now);
           const removable = !managed && (ownIds.has(m.agent_id) || editable || teamAdmin);
           return (
             <li key={m.agent_id} className="space-y-0.5" data-testid={`member-${m.agent_id}`}>
               <div className="flex items-center gap-1.5 text-[11px] text-slate-300 min-w-0">
-                <span
-                  title={!m.usable ? "Agent or machine is gone" : m.online ? "Online" : "Offline"}
-                  aria-label={!m.usable ? "Gone" : m.online ? "Online" : "Offline"}
-                  className={clsx("w-2 h-2 rounded-full shrink-0",
-                    !m.usable ? "bg-red-500" : m.online ? "bg-emerald-400" : "bg-slate-600")}
-                />
+                <StatusDot status={memberStatus} />
                 <Laptop className="w-3 h-3 shrink-0 text-slate-500" />
                 <span className="truncate flex-1" title={m.name ?? m.agent_id}>
                   {m.acp_agent ? agentDisplayName(m.acp_agent) : (m.name ?? m.agent_id)}
@@ -216,12 +215,7 @@ function PoolCard({ pool, me, now, ownAgents, act }: {
                 {m.owner_name ? <>owner <span className="text-slate-400">{m.owner_name}</span></> : null}
                 {m.visibility === "private" && <span className="text-slate-600"> · private</span>}
               </p>
-              {m.limited_until && (
-                <p className="flex items-center gap-1 pl-4 text-[10px] text-amber-300">
-                  <Gauge className="w-3 h-3 shrink-0" />
-                  out of quota{m.limited_until !== "unknown" ? ` until ${formatClock(m.limited_until, now)}` : ""}
-                </p>
-              )}
+              <AgentStatusLine status={memberStatus} quota={m.quota} />
             </li>
           );
         })}

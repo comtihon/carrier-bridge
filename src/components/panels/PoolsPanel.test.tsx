@@ -64,7 +64,26 @@ describe("PoolsPanel", () => {
     const ann = within(card).getByTestId("member-ann-claude");
     expect(ann).toHaveTextContent("Claude on ann-mbp");
     expect(ann).toHaveTextContent("1 run");
-    expect(within(card).getByTestId("member-bob-codex").querySelector('[aria-label="Offline"]')).not.toBeNull();
+    expect(within(card).getByTestId("member-bob-codex").querySelector('[aria-label="offline"]')).not.toBeNull();
+  });
+
+  it("counts who can start now and says why the others cannot", async () => {
+    const cannot = (state: string, slots: number | null = null) => ({ state, slots, slots_used: slots, waiting: slots && 2 });
+    vi.mocked(listRuntimePools).mockResolvedValue([{ ...pool, member_count: 4, online_count: 4, available_count: 3, members: [
+      member({ availability: { state: "available", slots: 2, slots_used: 1, waiting: 0 }, quota: [
+        { id: "plan/five_hour", label: "5-hour limit", used_percent: 62.4, window: "PT5H", resets_at: null, status: "ok",
+          seen_at: new Date(Date.now() - 12 * 60_000).toISOString() },
+      ] }),
+      member({ agent_id: "b", runner_name: "bob-box", acp_agent: "codex", availability: cannot("signed_out"), signed_in: "no" }),
+      member({ agent_id: "c", runner_name: "cat-box", availability: cannot("busy", 1) }),
+      member({ agent_id: "d", runner_name: "dan-box", availability: cannot("unchecked") }),
+    ] }]);
+    render(<PoolsPanel onClose={vi.fn()} />);
+    const badge = await screen.findByTestId("pool-online");
+    expect(badge).toHaveTextContent("1/4 available");
+    expect(badge.title).toBe("Codex on bob-box: signed out\nClaude on cat-box: busy 1/1, 2 waiting\nClaude on dan-box: online, login not checked");
+    expect(screen.getByTestId("member-ann-claude")).toHaveTextContent("5-hour limit: 62% used, seen 12m ago");
+    expect(screen.getByTestId("member-b")).toHaveTextContent('Run "codex login" on the machine as the user that runs acp-web-proxy.');
   });
 
   it("offers only the caller's own runner agents that are not members yet", async () => {

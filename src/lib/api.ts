@@ -921,6 +921,11 @@ export interface Runner extends Ownership {
   approved_by_name: string | null;
   /** Agents (by machine agent name) that hit their usage limit, and until when. */
   limits: Record<string, RunnerLimit>;
+  /** By machine agent name; absent from an older carrier. */
+  availability?: Record<string, AgentAvailability>;
+  agent_auth?: Record<string, { signed_in: string; checked_at: string | null }>;
+  /** What each agent last said about its account's quota; empty when nothing is known. */
+  quota?: Record<string, QuotaMeter[]>;
   /** Carrier agents that run on this machine. */
   agent_definitions: Array<{ id: string; name: string; acp_agent: string | null }>;
   /** Runs allowed at once per machine agent name (e.g. `{claude: 1}`); absent = unlimited. */
@@ -958,6 +963,29 @@ export interface RunnerUpdateStatus {
   sha: string | null;
   error: string | null;
   updated_at: string | null;
+}
+
+/** Whether an agent on a machine can start work now. */
+export interface AgentAvailability {
+  /** available | unchecked | busy | out_of_quota | signed_out | offline */
+  state: string;
+  /** Its concurrency cap and the slots in use; null when there is no cap. */
+  slots: number | null;
+  slots_used: number | null;
+  waiting: number | null;
+}
+
+/** One window of an account's quota when carrier last heard of it. */
+export interface QuotaMeter {
+  id: string;
+  label: string;
+  used_percent: number | null;
+  /** ISO 8601 duration, e.g. `PT5H`. */
+  window: string | null;
+  resets_at: string | null;
+  /** ok | warning | exceeded */
+  status: string | null;
+  seen_at: string;
 }
 
 export interface RunnerLimit {
@@ -2665,6 +2693,11 @@ export interface RuntimePoolMember {
   usable: boolean;
   /** Out of quota until then ("unknown": no reset time); null = in quota. */
   limited_until: string | null;
+  /** Absent from an older carrier; null when the machine is gone. */
+  availability?: AgentAvailability | null;
+  signed_in?: string;
+  quota?: QuotaMeter[];
+  last_seen?: string | null;
   added_by_name: string | null;
   added_at: string | null;
   /** Unfinished runs that use this member. */

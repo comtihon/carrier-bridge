@@ -1,24 +1,26 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Bot, Gauge, Laptop, Loader2, Pencil, Plus, Unplug } from "lucide-react";
+import { Bot, Laptop, Loader2, Pencil, Plus, Unplug } from "lucide-react";
 import { clsx } from "clsx";
 import {
   addRunnerAgent, deleteRunner, isSuperAdmin, listRunners, retryRunnerUpdate, updateRunner,
   type CurrentUser, type Runner, type Visibility,
 } from "@/lib/api";
-import { agentDisplayName, autoUpdateOf, formatAgo, formatClock, proxyUpdateText } from "@/lib/runners";
+import { runnerAgentStatus, runnerStatus } from "@/lib/availability";
+import { agentDisplayName, autoUpdateOf, proxyUpdateText } from "@/lib/runners";
 import { PanelOrSection } from "./dock";
 import { VisibilityBadge, VisibilityControl, canEdit, useCurrentUser, useTeams } from "../Visibility";
 import { SourceBadge, SourceNotice } from "../SourceBadge";
+import { AgentStatusLine, StatusDot, StatusText } from "../AgentStatusLine";
 
 /**
  * Runners: the caller's machines (and ones shared with them) connected through
  * acp-web-proxy, each offering its local ACP agents to workflows.
  *
- * A row shows whether the machine is online, what it runs, and which of its
- * agents are already carrier agents — the rest get an "Add as agent" button.
- * An agent that hit its usage limit says until when; steps using it wait.
+ * A row shows whether each agent can start work now or why not (signed out,
+ * out of quota, busy, offline), what is known of its quota, and which agents
+ * are already carrier agents — the rest get an "Add as agent" button.
  * Each agent can carry a concurrency cap (`agent_concurrency`): the most runs
  * of it on this machine at once, across all workflows and users — the rest
  * queue. Whoever can edit the machine can set or clear it.
@@ -137,6 +139,7 @@ function RunnerCard({ runner, me, now, act, onOpenAgent, onAgentAdded }: {
   // A definition without an agent name runs the machine's default agent.
   const definitionFor = (agent: string) =>
     runner.agent_definitions.find((d) => (d.acp_agent ?? runner.default_agent) === agent);
+  const status = runnerStatus(runner, now);
   const caps = runner.agent_concurrency ?? {};
   // A cap may name an agent the machine no longer reports; it still applies.
   const agentNames = [...runner.agents, ...Object.keys(caps).filter((a) => !runner.agents.includes(a))];
@@ -145,12 +148,7 @@ function RunnerCard({ runner, me, now, act, onOpenAgent, onAgentAdded }: {
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-900/40 px-3 py-2.5 space-y-2" data-testid={`runner-${runner.id}`}>
       <div className="flex items-center gap-1.5 min-w-0">
-        <span
-          data-testid="runner-status"
-          title={runner.online ? "Online" : "Offline"}
-          aria-label={runner.online ? "Online" : "Offline"}
-          className={clsx("w-2 h-2 rounded-full shrink-0", runner.online ? "bg-emerald-400" : "bg-slate-600")}
-        />
+        <StatusDot status={status} testId="runner-status" />
         <p className="flex-1 text-xs font-semibold text-slate-200 truncate" title={runner.hostname}>{runner.name}</p>
         <VisibilityBadge resource={runner} />
         <SourceBadge source={runner.source} />
@@ -165,7 +163,7 @@ function RunnerCard({ runner, me, now, act, onOpenAgent, onAgentAdded }: {
       </div>
 
       <p className="text-[10px] text-slate-500">
-        {runner.online ? <span className="text-emerald-400">online</span> : <>last seen {formatAgo(runner.last_seen, now)}</>}
+        <StatusText status={status} />
         {" · "}{runner.os}/{runner.arch}
         {runner.version && <> · v{runner.version}</>}
       </p>
@@ -197,7 +195,6 @@ function RunnerCard({ runner, me, now, act, onOpenAgent, onAgentAdded }: {
         {agentNames.length === 0 && <li className="text-[10px] text-slate-600 italic">No agents found on this machine</li>}
         {agentNames.map((agent) => {
           const def = definitionFor(agent);
-          const limit = runner.limits?.[agent];
           const onMachine = runner.agents.includes(agent);
           const cap = caps[agent] ?? null;
           return (
@@ -238,11 +235,9 @@ function RunnerCard({ runner, me, now, act, onOpenAgent, onAgentAdded }: {
                   onSave={(next) => act(() => updateRunner(runner.id, { agent_concurrency: { [agent]: next } }))
                     .then(() => setCapEditing(null))} />
               )}
-              {limit && (
-                <p className="flex items-center gap-1 pl-4 text-[10px] text-amber-300" title={limit.message}>
-                  <Gauge className="w-3 h-3 shrink-0" />
-                  {agentDisplayName(agent)} limited{limit.until ? ` until ${formatClock(limit.until, now)}` : ""}
-                </p>
+              {onMachine && (
+                <AgentStatusLine status={runnerAgentStatus(runner, agent, now)} quota={runner.quota?.[agent]}
+                  title={runner.limits?.[agent]?.message} />
               )}
             </li>
           );

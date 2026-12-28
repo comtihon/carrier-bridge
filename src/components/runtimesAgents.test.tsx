@@ -96,7 +96,7 @@ describe("RuntimeSelect", () => {
   it("offers runtimes, each machine's agents and runtime pools", async () => {
     const onChange = vi.fn();
     render(<RuntimeSelect value={undefined} onChange={onChange} />);
-    expect(await screen.findByRole("option", { name: "ann-mbp · Codex" })).toBeTruthy();
+    expect(await screen.findByRole("option", { name: "ann-mbp · Codex (online, login not checked)" })).toBeTruthy();
     expect(screen.getByRole("option", { name: "Engineering (3/4 online)" })).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Runtime"), { target: { value: "pool:eng" } });
     expect(onChange).toHaveBeenLastCalledWith({ kind: "pool", pool_id: "eng" });
@@ -104,6 +104,18 @@ describe("RuntimeSelect", () => {
     expect(onChange).toHaveBeenLastCalledWith({ kind: "runner", runner_id: "r1", acp_agent: "codex" });
     fireEvent.change(screen.getByLabelText("Runtime"), { target: { value: "default" } });
     expect(onChange).toHaveBeenLastCalledWith(undefined);
+  });
+});
+
+describe("RuntimeSelect with availability", () => {
+  it("says what can start now and why the rest cannot", async () => {
+    const said = (state: string, slots: number | null = null) => ({ state, slots, slots_used: slots, waiting: null });
+    vi.mocked(api.listRunners).mockResolvedValueOnce([
+      { ...runner, availability: { claude: said("available"), codex: said("busy", 1) } },
+    ]);
+    render(<RuntimeSelect value={undefined} onChange={vi.fn()} />);
+    expect(await screen.findByRole("option", { name: "ann-mbp · Claude (available)" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "ann-mbp · Codex (busy 1/1)" })).toBeTruthy();
   });
 });
 
