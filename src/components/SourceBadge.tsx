@@ -18,7 +18,7 @@ export function SourceBadge({ source, className }: {
   return (
     <span data-testid="source-badge" title={tip} aria-label={`From repository ${sourceRepoName(source)}: ${tip}`}
       className={clsx(
-        "inline-flex items-center gap-0.5 shrink-0 max-w-[9rem] px-1 py-px rounded border text-[9px] font-semibold",
+        "inline-flex items-center gap-0.5 shrink-0 max-w-36 px-1 py-px rounded-sm border text-[9px] font-semibold",
         source.mode === "read_write"
           ? "border-sky-800 bg-sky-950/40 text-sky-300"
           : "border-slate-600 bg-slate-800/60 text-slate-300",

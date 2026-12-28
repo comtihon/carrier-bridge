@@ -145,7 +145,7 @@ function ValueEditor({
           else if (next === "state") onChange({ from: "state." });
           else onChange({ literal: "" });
         }}
-        className={clsx(dsFieldCls, "text-xs w-[9.5rem] shrink-0 py-1.5")}
+        className={clsx(dsFieldCls, "text-xs w-38 shrink-0 py-1.5")}
       >
         {allowUnchanged && <option value="unchanged">leave unchanged</option>}
         <option value="literal">literal</option>
@@ -350,7 +350,7 @@ function BindingEditor({
           type="button"
           onClick={onCancel}
           title="Discard and close"
-          className="p-1 rounded hover:bg-slate-800 text-slate-400 hover:text-slate-200"
+          className="p-1 rounded-sm hover:bg-slate-800 text-slate-400 hover:text-slate-200"
         >
           <X className="w-3.5 h-3.5" />
         </button>
@@ -423,7 +423,7 @@ function BindingEditor({
                 {sampleRows.map((row, i) => (
                   <tr key={i} className="border-t border-slate-800">
                     {headers.map((h, j) => (
-                      <td key={h} className="px-2 py-0.5 text-slate-400 whitespace-nowrap max-w-[12rem] truncate">
+                      <td key={h} className="px-2 py-0.5 text-slate-400 whitespace-nowrap max-w-48 truncate">
                         {String((row as unknown[])[j] ?? "")}
                       </td>
                     ))}
@@ -517,7 +517,7 @@ function BindingEditor({
                           : [...read.columns, h],
                       })}
                       className={clsx(
-                        "px-2 py-0.5 rounded font-mono text-[10px] border transition-colors",
+                        "px-2 py-0.5 rounded-sm font-mono text-[10px] border transition-colors",
                         on
                           ? "bg-sky-900/50 border-sky-700 text-sky-200"
                           : "bg-slate-800 border-slate-700 text-slate-400 hover:text-slate-200",
@@ -632,7 +632,7 @@ function BindingEditor({
                     { column: headers[0] ?? "", op: "eq", value: { literal: "" } },
                   ])}
                   disabled={headers.length === 0}
-                  className="flex items-center gap-1 px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] text-sky-400 disabled:opacity-50"
+                  className="flex items-center gap-1 px-2 py-0.5 rounded-sm bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] text-sky-400 disabled:opacity-50"
                 >
                   <Plus className="w-3 h-3" /> clause
                 </button>
@@ -669,7 +669,7 @@ function BindingEditor({
                     type="button"
                     aria-label={`Remove clause ${i + 1}`}
                     onClick={() => setClauses(clauses.filter((_, j) => j !== i))}
-                    className="p-1 rounded hover:bg-slate-800 text-slate-500 hover:text-red-400 shrink-0"
+                    className="p-1 rounded-sm hover:bg-slate-800 text-slate-500 hover:text-red-400 shrink-0"
                   >
                     <Trash2 className="w-3 h-3" />
                   </button>
@@ -891,7 +891,7 @@ function BindingEditor({
         {preview?.status === "ok" && (
           <div className="space-y-1">
             <p className="text-[11px] text-emerald-300">{preview.rows} row(s) would be returned</p>
-            <pre className="max-h-40 overflow-auto rounded bg-slate-900/70 px-2 py-1 text-[10px] text-slate-300">
+            <pre className="max-h-40 overflow-auto rounded-sm bg-slate-900/70 px-2 py-1 text-[10px] text-slate-300">
               {JSON.stringify(preview.output, null, 2)}
             </pre>
           </div>
@@ -922,13 +922,13 @@ function BindingEditor({
                   >
                     <td className="px-1 py-0.5 font-mono text-sky-300">{cell.a1}</td>
                     <td className="px-1 py-0.5 text-slate-400">{cell.column}</td>
-                    <td className="px-1 py-0.5 text-slate-400 max-w-[10rem] truncate">
+                    <td className="px-1 py-0.5 text-slate-400 max-w-40 truncate">
                       {String(cell.before ?? "")}
                     </td>
                     <td className="px-1 py-0.5 text-slate-600">
                       <ArrowRight className="w-3 h-3" />
                     </td>
-                    <td className="px-1 py-0.5 text-emerald-300 max-w-[10rem] truncate">
+                    <td className="px-1 py-0.5 text-emerald-300 max-w-40 truncate">
                       {cell.action === "skip" ? "(unchanged)" : String(cell.after ?? "")}
                     </td>
                   </tr>
@@ -1077,7 +1077,7 @@ export function SheetBindingsPanel({
           >
             <span
               className={clsx(
-                "px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase shrink-0",
+                "px-1.5 py-0.5 rounded-sm text-[9px] font-semibold uppercase shrink-0",
                 binding.operation === "write"
                   ? "bg-amber-900/50 text-amber-300"
                   : "bg-sky-900/50 text-sky-300",
@@ -1095,7 +1095,7 @@ export function SheetBindingsPanel({
             <button
               type="button"
               onClick={() => { setEditing(binding); setCreating(false); }}
-              className="px-2 py-0.5 rounded text-[10px] text-sky-400 hover:bg-slate-800"
+              className="px-2 py-0.5 rounded-sm text-[10px] text-sky-400 hover:bg-slate-800"
             >
               Edit
             </button>
@@ -1103,7 +1103,7 @@ export function SheetBindingsPanel({
               type="button"
               aria-label={`Delete ${binding.name}`}
               onClick={() => remove(binding.name)}
-              className="p-1 rounded hover:bg-slate-800 text-slate-500 hover:text-red-400"
+              className="p-1 rounded-sm hover:bg-slate-800 text-slate-500 hover:text-red-400"
             >
               <Trash2 className="w-3 h-3" />
             </button>

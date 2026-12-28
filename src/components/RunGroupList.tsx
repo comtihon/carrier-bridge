@@ -40,7 +40,7 @@ export function RunGroupList({ search, statuses, excludeWorkflowIds, selectedRun
   return (
     <div className="flex flex-col gap-2 overflow-y-auto pr-1 flex-1 min-h-0" data-testid="run-groups">
       {error && (
-        <p role="alert" className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded px-2 py-1">
+        <p role="alert" className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded-sm px-2 py-1">
           {error instanceof Error ? error.message : "Failed to load runs"}
         </p>
       )}
@@ -138,10 +138,10 @@ function Pager({ page, pageSize, total, noun, onPrev, onNext }: {
   return (
     <div className="flex items-center justify-between px-1 py-1 text-[10px] text-slate-500">
       <button type="button" onClick={onPrev} disabled={page === 0} aria-label={`Previous ${noun}`}
-        className="px-2 py-0.5 rounded hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed">← Prev</button>
+        className="px-2 py-0.5 rounded-sm hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed">← Prev</button>
       <span>{first}–{last} of {total}</span>
       <button type="button" onClick={onNext} disabled={last >= total} aria-label={`Next ${noun}`}
-        className="px-2 py-0.5 rounded hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed">Next →</button>
+        className="px-2 py-0.5 rounded-sm hover:bg-slate-800 disabled:opacity-40 disabled:cursor-not-allowed">Next →</button>
     </div>
   );
 }

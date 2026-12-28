@@ -48,7 +48,7 @@ export const RISK_LEVEL_CLS: Record<RiskLevel, string> = {
 
 /** Shared badge geometry — small enough to sit inside a canvas node. */
 export const RISK_BADGE_BASE_CLS =
-  "shrink-0 px-1.5 py-0.5 rounded border font-mono text-[10px] leading-none tracking-wide";
+  "shrink-0 px-1.5 py-0.5 rounded-sm border font-mono text-[10px] leading-none tracking-wide";
 
 /** Single-glyph label; the colour carries the meaning, the title spells it out. */
 export const RISK_LEVEL_GLYPH: Record<RiskLevel, string> = {

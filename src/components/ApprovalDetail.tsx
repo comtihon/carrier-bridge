@@ -81,7 +81,7 @@ function Fact({ label, children, mono = false }: {
   return (
     <div className="min-w-0">
       <dt className="text-[10px] uppercase tracking-wide text-slate-500">{label}</dt>
-      <dd className={clsx("text-[11px] text-slate-200 break-words", mono && "font-mono")}>
+      <dd className={clsx("text-[11px] text-slate-200 wrap-break-word", mono && "font-mono")}>
         {children}
       </dd>
     </div>
@@ -115,7 +115,7 @@ function Section({ title, children, action }: {
 function ParamRow({ name, value }: { name: string; value: unknown }) {
   return (
     <div className="grid grid-cols-[minmax(6rem,12rem)_1fr] items-start gap-x-3 gap-y-1 py-1.5 border-b border-slate-800/60 last:border-0">
-      <p className="font-mono text-[11px] text-slate-500 break-words">{name}</p>
+      <p className="font-mono text-[11px] text-slate-500 wrap-break-word">{name}</p>
       <ValueView value={value} />
     </div>
   );
@@ -183,7 +183,7 @@ function PriorDecisions({ history, loading, error, currentId }: {
             >
               <span
                 className={clsx(
-                  "shrink-0 px-1.5 py-0.5 rounded border text-[10px] font-mono leading-none",
+                  "shrink-0 px-1.5 py-0.5 rounded-sm border text-[10px] font-mono leading-none",
                   APPROVAL_STATUS_CLS[h.status],
                 )}
               >
@@ -195,7 +195,7 @@ function PriorDecisions({ history, loading, error, currentId }: {
                   {h.decided_by_name ? ` · by ${h.decided_by_name}` : ""}
                   {h.decision_source === "meta_llm" ? " · meta-LLM" : ""}
                 </p>
-                {h.reason && <p className="text-[10px] text-slate-500 break-words">{h.reason}</p>}
+                {h.reason && <p className="text-[10px] text-slate-500 wrap-break-word">{h.reason}</p>}
                 <p className="text-[10px] text-slate-600 font-mono">{when(h.decided_at ?? h.created_at)}</p>
               </div>
             </li>
@@ -326,7 +326,7 @@ export function ApprovalDetail({
         </div>
         <span
           className={clsx(
-            "shrink-0 px-2 py-0.5 rounded border text-[10px] font-mono leading-none",
+            "shrink-0 px-2 py-0.5 rounded-sm border text-[10px] font-mono leading-none",
             APPROVAL_STATUS_CLS[item.status],
           )}
         >
@@ -368,7 +368,7 @@ export function ApprovalDetail({
                 Runs in {left}s unless cancelled
               </p>
               <button onClick={() => act("veto")} disabled={busy !== null}
-                className="px-2.5 py-1 rounded bg-orange-800 hover:bg-orange-700 text-white text-[11px] font-semibold disabled:opacity-50">
+                className="px-2.5 py-1 rounded-sm bg-orange-800 hover:bg-orange-700 text-white text-[11px] font-semibold disabled:opacity-50">
                 {busy === "veto" ? "Cancelling…" : "Cancel"}
               </button>
             </div>
@@ -380,7 +380,7 @@ export function ApprovalDetail({
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 placeholder="Reason (recorded with the decision)"
-                className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-sky-500"
+                className="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 placeholder:text-slate-600 focus:outline-hidden focus:border-sky-500"
               />
               <div className="flex gap-2">
                 <button onClick={() => act("approve")} disabled={busy !== null}

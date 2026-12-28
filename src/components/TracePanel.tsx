@@ -8,7 +8,7 @@ import type { RunTraceResponse, TraceLlmCall, TraceToolCall } from "@/lib/types"
 
 function AgentProgressRow({ message }: { message: string }) {
   return (
-    <p className="text-[10px] font-mono text-slate-300 break-words bg-slate-800/50 rounded px-2 py-1">
+    <p className="text-[10px] font-mono text-slate-300 wrap-break-word bg-slate-800/50 rounded-sm px-2 py-1">
       {message}
     </p>
   );
@@ -40,9 +40,9 @@ function LlmCallRow({ call }: { call: TraceLlmCall }) {
         <span className="font-mono text-sky-400 truncate">{call.model}</span>
         <span className="text-slate-500 shrink-0">{relativeTime(call.timestamp)}</span>
       </div>
-      <p className="text-slate-400 line-clamp-2 break-words">{call.prompt_summary}</p>
+      <p className="text-slate-400 line-clamp-2 wrap-break-word">{call.prompt_summary}</p>
       {call.response_summary && (
-        <p className="text-slate-300 line-clamp-2 break-words border-t border-slate-700/50 pt-1">
+        <p className="text-slate-300 line-clamp-2 wrap-break-word border-t border-slate-700/50 pt-1">
           {call.response_summary}
         </p>
       )}
@@ -64,11 +64,11 @@ function ToolCallRow({ call }: { call: TraceToolCall }) {
         <span className="font-mono text-amber-400 truncate">{call.tool_name}</span>
         <span className="text-slate-500 shrink-0">{relativeTime(call.timestamp)}</span>
       </div>
-      <p className="text-slate-400 line-clamp-2 break-words font-mono text-[10px]">
+      <p className="text-slate-400 line-clamp-2 wrap-break-word font-mono text-[10px]">
         {call.input_summary}
       </p>
       {call.output_summary && (
-        <p className="text-slate-300 line-clamp-2 break-words border-t border-slate-700/50 pt-1 text-[10px] font-mono">
+        <p className="text-slate-300 line-clamp-2 wrap-break-word border-t border-slate-700/50 pt-1 text-[10px] font-mono">
           {call.output_summary}
         </p>
       )}
@@ -198,7 +198,7 @@ export function TracePanel({ trace, live = false }: Props) {
             {td.state_transitions.map((t, i) => (
               <span
                 key={i}
-                className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-slate-800/60 text-slate-400"
+                className="text-[10px] font-mono px-1.5 py-0.5 rounded-sm bg-slate-800/60 text-slate-400"
               >
                 {t.node}
               </span>
@@ -214,7 +214,7 @@ export function TracePanel({ trace, live = false }: Props) {
             Errors ({td.errors.length})
           </p>
           {td.errors.map((err, i) => (
-            <p key={i} className="text-[10px] text-red-400 bg-red-950/30 rounded px-2 py-1 break-words">
+            <p key={i} className="text-[10px] text-red-400 bg-red-950/30 rounded-sm px-2 py-1 wrap-break-word">
               {err}
             </p>
           ))}

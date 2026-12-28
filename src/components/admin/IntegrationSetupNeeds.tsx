@@ -45,7 +45,7 @@ export function SetupNeeds({ needs }: { needs: SetupNeed[] }) {
             {need.files.map((file) => (
               <details key={file.path} className="text-[11px] text-slate-400">
                 <summary className="cursor-pointer font-mono">{file.path}</summary>
-                <pre className="mt-1 max-h-48 overflow-auto rounded bg-slate-950 p-2 text-[10px] text-slate-300">{file.content}</pre>
+                <pre className="mt-1 max-h-48 overflow-auto rounded-sm bg-slate-950 p-2 text-[10px] text-slate-300">{file.content}</pre>
               </details>
             ))}
           </li>

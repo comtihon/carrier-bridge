@@ -370,13 +370,13 @@ export function GbrainConfigEditor({
 
       {inherits ? (
         <p role="note" data-testid={`${testPrefix}-inherits`}
-          className="flex items-start gap-1.5 text-[11px] text-slate-300 bg-slate-800/60 border border-slate-700 rounded px-2 py-1.5">
+          className="flex items-start gap-1.5 text-[11px] text-slate-300 bg-slate-800/60 border border-slate-700 rounded-sm px-2 py-1.5">
           <Users className="w-3.5 h-3.5 shrink-0 mt-px text-slate-400" />
           <span>This team inherits the default brain: it has no brain of its own. Save to give it one.</span>
         </p>
       ) : settings.source === "env" && isTeamSettings(settings) ? (
         <p role="note" data-testid={`${testPrefix}-source`}
-          className="flex items-start gap-1.5 text-[11px] text-slate-300 bg-slate-800/60 border border-slate-700 rounded px-2 py-1.5">
+          className="flex items-start gap-1.5 text-[11px] text-slate-300 bg-slate-800/60 border border-slate-700 rounded-sm px-2 py-1.5">
           <Info className="w-3.5 h-3.5 shrink-0 mt-px text-slate-400" />
           <span>
             This team&apos;s brain is configured by the deployment ({envVars}). Its key is not shown. Saving here overrides

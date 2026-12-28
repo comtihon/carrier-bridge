@@ -2,7 +2,7 @@ import React from "react";
 
 /** Field chrome of the `github` step's panel. */
 export const inputCls =
-  "w-full px-2.5 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-slate-500 transition-colors disabled:opacity-60 disabled:cursor-not-allowed";
+  "w-full px-2.5 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-hidden focus:border-slate-500 transition-colors disabled:opacity-60 disabled:cursor-not-allowed";
 
 export function Field({ label, hint, htmlFor, children }: { label: string; hint?: string; htmlFor: string; children: React.ReactNode }) {
   return (

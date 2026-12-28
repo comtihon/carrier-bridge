@@ -206,8 +206,8 @@ function GitHubSettingsView({ settings, setupStatus, onSaved, reload }: {
       )}
       {setup && (
         <p role="status" data-testid="github-setup-result"
-          className={setup.ok ? "text-[11px] text-emerald-300 bg-emerald-950/30 border border-emerald-900 rounded px-2 py-1.5"
-            : "text-[11px] text-red-300 bg-red-950/30 border border-red-900 rounded px-2 py-1.5"}>
+          className={setup.ok ? "text-[11px] text-emerald-300 bg-emerald-950/30 border border-emerald-900 rounded-sm px-2 py-1.5"
+            : "text-[11px] text-red-300 bg-red-950/30 border border-red-900 rounded-sm px-2 py-1.5"}>
           {setup.text}
         </p>
       )}

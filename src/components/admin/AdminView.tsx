@@ -62,7 +62,7 @@ export function AdminView({ me, tab, onTabChange, onClose, githubSetup, onOpenWo
         </div>
         <span className="flex-1" />
         <button onClick={onClose} title="Close administration"
-          className="p-1 rounded hover:bg-slate-800 text-slate-500 hover:text-slate-200">
+          className="p-1 rounded-sm hover:bg-slate-800 text-slate-500 hover:text-slate-200">
           <X className="w-4 h-4" />
         </button>
       </div>

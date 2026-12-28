@@ -29,7 +29,7 @@ export function IntegrationWorkflowBadge({ workflow, className }: {
         ? "Default workflow of the integration: \"Recreate default workflows\" resets it. Duplicate it to keep changes."
         : "Copy of an integration workflow: admin-only, never touched by \"Recreate default workflows\"."}
       className={clsx(
-        "inline-flex items-center gap-0.5 shrink-0 px-1.5 py-px rounded text-[9px] font-semibold border",
+        "inline-flex items-center gap-0.5 shrink-0 px-1.5 py-px rounded-sm text-[9px] font-semibold border",
         managed ? "border-emerald-800 bg-emerald-950/50 text-emerald-300" : "border-slate-600 bg-slate-800/60 text-slate-300",
         className,
       )}>
@@ -64,7 +64,7 @@ export function ModalShell({ title, onClose, children }: {
         <div className="flex items-center gap-2 px-5 pt-4 pb-3 border-b border-slate-800">
           <p className="flex-1 text-sm font-semibold text-slate-100">{title}</p>
           <button type="button" onClick={onClose} title="Close" aria-label="Close"
-            className="p-1 rounded hover:bg-slate-800 text-slate-500 hover:text-slate-200 transition-colors">
+            className="p-1 rounded-sm hover:bg-slate-800 text-slate-500 hover:text-slate-200 transition-colors">
             <X className="w-3.5 h-3.5" />
           </button>
         </div>
@@ -156,7 +156,7 @@ export function WorkflowIntegrationBar({ workflow, onDuplicate, notice, source }
       data-testid="workflow-integration-bar">
       <IntegrationWorkflowBadge workflow={workflow} />
       <SourceBadge source={source} />
-      {source && <SourceNotice source={source} className="!py-0.5 !px-2 min-w-0" />}
+      {source && <SourceNotice source={source} className="py-0.5! px-2! min-w-0" />}
       {managed && integration && (
         <span className="text-slate-400 truncate">
           Managed by the {integrationLabel(integration)} integration: &quot;Recreate default workflows&quot; resets your

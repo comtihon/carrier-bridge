@@ -100,7 +100,7 @@ describe("DatasourcesPanel", () => {
       vi.mocked(listDatasourceSummaries).mockResolvedValue([{ ...petstore, operations }]);
       renderPanel();
       const row = (await screen.findByText("Petstore")).closest("div.group")!;
-      return row.querySelector("span.font-mono.rounded")!;
+      return row.querySelector("span.font-mono.rounded-sm")!;
     }
 
     it("is green when every operation only reads", async () => {
