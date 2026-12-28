@@ -199,7 +199,7 @@ describe("options", () => {
 describe("options of newer backends", () => {
   const AFTER: SetupOption = { key: "after_merge_workflow", name: "Workflow to start after a merge", type: "text", default: null, value: null };
   const FIXES: SetupOption = {
-    key: "merge_base_fixes", name: "Merge repairs", description: "Off by default.", type: "choice", default: null, value: null,
+    key: "merge_base_fixes", name: "Merge repairs", type: "choice", default: "no", value: "no",
     choices: [{ value: "no", name: "A person merges them" }, { value: "yes", name: "Merge them when approved" }],
   };
   const view = () => ({
@@ -218,11 +218,13 @@ describe("options of newer backends", () => {
     await open(view(), "Setup bump");
     fireEvent.click(screen.getByRole("checkbox", { name: "acme/api" }));
     const fixes = option(FIXES.name).getByRole("combobox");
-    expect(fixes).toHaveDisplayValue("Not set");
-    expect(fixes).toHaveAccessibleDescription("Off by default.");
+    expect(fixes).toHaveValue("no");
     expect((await sent()).options).toEqual({});
     type(fixes, "yes");
     expect((await sent()).options).toEqual({ merge_base_fixes: "yes" });
+    expect(option(FIXES.name).getByText("Default: A person merges them.")).toBeInTheDocument();
+    type(fixes, "no");
+    expect((await sent()).options).toEqual({});
   });
 });
 
