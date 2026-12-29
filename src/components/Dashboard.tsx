@@ -599,7 +599,9 @@ export function Dashboard() {
   const handleScriptSaved = useCallback((script: ScriptDefinition) => {
     // A brand-new script gains an id — keep editing the same document.
     // Ownership too: a new script comes back with its owner and visibility.
-    setScriptDraft((prev) => (prev ? { ...prev, id: script.id, name: script.name, ...ownershipOf(script) } : prev));
+    setScriptDraft((prev) => (prev ? {
+      id: script.id, name: script.name, description: script.description ?? "", code: script.code, ...ownershipOf(script),
+    } : prev));
     setLibraryToken((t) => t + 1);
   }, []);
 
