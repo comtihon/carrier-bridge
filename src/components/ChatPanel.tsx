@@ -8,7 +8,7 @@ import { StatusBadge } from "./StatusBadge";
 
 // ─── Workflow started card ────────────────────────────────────────────────────
 
-function WorkflowStartedCard({
+export function WorkflowStartedCard({
   workflow_name,
   run_id,
   onView,
@@ -41,7 +41,7 @@ function WorkflowStartedCard({
 
 // ─── Context questions card ───────────────────────────────────────────────────
 
-function ContextQuestionsMessage({
+export function ContextQuestionsMessage({
   questions,
   submitted,
   submittedAnswers,

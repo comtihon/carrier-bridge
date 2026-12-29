@@ -39,7 +39,10 @@ import { setWorkflowStar } from "@/lib/listsApi";
 import { WorkflowDetail } from "./WorkflowDetail";
 import { newWorkflowDraft } from "./dynamic/dynamicWorkflow";
 import { SubmitWorkflowModal } from "./SubmitWorkflowModal";
-import { ChatPanel } from "./ChatPanel";
+import { ChatSessionsProvider, useChatSessionsRoot } from "./chat/chatContext";
+import { ChatThreadScreen, DraftScreen } from "./chat/ChatWorkspace";
+import { CopilotPanel } from "./chat/CopilotPanel";
+import { WorkflowDraftNotice } from "./chat/WorkflowDraftNotice";
 import { ScriptEditor, type ScriptDraft } from "./ScriptEditor";
 import { AccessSection, IntegrationAccessNote, TeamTag, UsageScopeProvider, canEdit, useCurrentUser, useVisibilityDraft } from "./Visibility";
 import { sourceSaveErrorMessage } from "@/lib/definitionRepos";
@@ -52,7 +55,7 @@ import type { GitHubSetupStatus } from "@/lib/githubIntegration";
 import { BrainsView } from "./admin/BrainsView";
 import { EventEditor, emptyEventDraft, eventToDraft, type EventDraft } from "./EventEditor";
 import {
-  DockContext, DockRail, PanelPinButton, PanelShell, PANEL_META, PANEL_ORDER, WIDE_PANELS, type DockLayout, type PanelId,
+  DockContext, DockRail, PanelShell, PANEL_META, PANEL_ORDER, WIDE_PANELS, type DockLayout, type PanelId,
 } from "./panels/dock";
 import { WorkflowsPanel } from "./panels/WorkflowsPanel";
 import { BackBar, ShellNavContext, type ItemRef, type NewKind, type ShellNav } from "./shell/nav";
@@ -163,7 +166,8 @@ function useHiddenWorkflows() {
 
 /** Which editor the centre pane shows. */
 type CenterViewName =
-  | "run" | "workflow" | "script" | "event" | "agent" | "datasource" | "approval" | "admin" | "brains" | "runtime";
+  | "run" | "workflow" | "script" | "event" | "agent" | "datasource" | "approval" | "admin" | "brains" | "runtime"
+  | "chat" | "draft";
 type CenterView = CenterViewName | null;
 
 /** What the main area shows. `owner`: the panel it was opened from, which closes it when it closes. */
@@ -324,6 +328,10 @@ function DashboardShell() {
   const [runnersToken, setRunnersToken] = useState(0);
   // The machine whose configuration the centre pane shows.
   const [runtimeId, setRuntimeId] = useState<string | null>(null);
+  // The chat thread, or the workflow whose draft, the centre pane shows. The
+  // answers themselves are read in `chatSessions`, whatever is open.
+  const [chatId, setChatId] = useState<string | null>(null);
+  const chatSessions = useChatSessionsRoot(addRunId);
   // An app (Immich) that sent its admin here to be connected.
   const [connectApp, setConnectApp] = useState<ConnectAppLink | null>(null);
   const [dsTarget, setDsTarget] = useState<{ datasource: DataSourceDefinition | null } | null>(null);
@@ -381,6 +389,7 @@ function DashboardShell() {
     setOpenError(null);
     setSelectedRunId(null);
     setRuntimeId(null);
+    setChatId(null);
     setApprovalCase(null);
     setScriptDraft(null);
     setEventDraft(null);
@@ -410,6 +419,8 @@ function DashboardShell() {
       case "script": return scriptDraft?.id ? entry(scriptDraft.name || scriptDraft.id, { kind: "script", id: scriptDraft.id }) : null;
       case "approval": return approvalCase && entry("approval", { kind: "approval", item: approvalCase });
       case "runtime": return runtimeId ? entry("runtime", { kind: "runtime", id: runtimeId }) : null;
+      case "chat": return chatId ? entry("chat", { kind: "chat", id: chatId }) : null;
+      case "draft": return chatId ? entry("draft", { kind: "draft", id: chatId }) : null;
       case "admin": return entry("Administration", { kind: "admin", tab: adminTab });
       case "brains": return entry("gbrain", { kind: "brains" });
     }
@@ -483,6 +494,7 @@ function DashboardShell() {
       case "event": return eventDraft?.id === item.id;
       case "script": return scriptDraft?.id === item.id;
       case "runtime": return runtimeId === item.id;
+      case "chat": case "draft": return chatId === item.id;
       case "approval": return approvalCase?.id === item.item.id;
     }
   }
@@ -491,6 +503,7 @@ function DashboardShell() {
     switch (item.kind) {
       case "run": setSelectedRunId(item.id); break;
       case "runtime": setRuntimeId(item.id); break;
+      case "chat": case "draft": setChatId(item.id); break;
       case "approval": setApprovalCase(item.item); break;
       case "workflow": void loadWorkflow(item.id); break;
       case "agent": void openResource(item.id, getAgent, (agent) => setAgentTarget({ agent })); break;
@@ -844,8 +857,14 @@ function DashboardShell() {
       case "copilot":
         return (
           <PanelShell key={id} id={id} bare hidden={!dock.open.includes(id)} onClose={() => closePanel(id)}>
-            <ChatPanel onWorkflowStarted={handleWorkflowStarted} onClose={() => closePanel(id)}
-              headerActions={<PanelPinButton id={id} />} />
+            <CopilotPanel
+              selectedId={center === "chat" ? chatId : null}
+              onOpenThread={(threadId) => selectItem({ kind: "chat", id: threadId }, id)}
+              onOpenDraft={(workflowId) => selectItem({ kind: "draft", id: workflowId }, id)}
+              onThreadDeleted={(threadId) => { if (isOpenItem({ kind: "chat", id: threadId })) goHome(id); }}
+              onWorkflowStarted={handleWorkflowStarted}
+              onClose={() => closePanel(id)}
+            />
           </PanelShell>
         );
       case "runs":
@@ -1005,6 +1024,12 @@ function DashboardShell() {
           onChanged={() => { setRunnersToken((t) => t + 1); setAgentsToken((t) => t + 1); }} />
       );
     }
+    if (center === "chat" && chatId) {
+      return <ChatThreadScreen key={chatId} threadId={chatId} onPublished={() => void loadWorkflowList()} />;
+    }
+    if (center === "draft" && chatId) {
+      return <DraftScreen key={chatId} workflowId={chatId} onPublished={() => void loadWorkflowList()} />;
+    }
     if (center === "brains") {
       return <BrainsView onClose={closeItem} />;
     }
@@ -1031,6 +1056,9 @@ function DashboardShell() {
       }
       return editingWorkflow ? (
         <div className="flex-1 flex flex-col overflow-hidden">
+          {!editingWorkflow.isNew && (
+            <WorkflowDraftNotice workflowId={editingWorkflow.id} onOpen={() => openItem({ kind: "draft", id: editingWorkflow.id })} />
+          )}
           {!editingWorkflow.isNew && (
             <WorkflowIntegrationBar
               workflow={{ id: editingWorkflow.id, name: editingWorkflow.name, ...wfIntegration }}
@@ -1174,6 +1202,7 @@ function DashboardShell() {
 
   return (
     <ShellNavContext.Provider value={nav}>
+    <ChatSessionsProvider value={chatSessions}>
     <div className="flex h-screen overflow-hidden bg-slate-950">
       <DockRail
         open={new Set(dock.open)}
@@ -1251,6 +1280,7 @@ function DashboardShell() {
         />
       )}
     </div>
+    </ChatSessionsProvider>
     </ShellNavContext.Provider>
   );
 }

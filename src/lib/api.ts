@@ -687,6 +687,8 @@ export interface LlmProviderInfo {
 export interface LlmProvidersResponse {
   providers: LlmProviderInfo[];
   default_provider: string | null;
+  /** Every provider that may be chosen; absent on older backends. */
+  names?: string[];
 }
 
 export async function fetchLlmProviders(): Promise<LlmProvidersResponse> {

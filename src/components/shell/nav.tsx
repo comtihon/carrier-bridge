@@ -8,6 +8,8 @@ import type { PanelId } from "../panels/dock";
 /** Something the main area can open. */
 export type ItemRef =
   | { kind: "run" | "workflow" | "agent" | "datasource" | "event" | "script" | "runtime"; id: string }
+  /** A chat thread, or the caller's unpublished draft of the workflow `id`. */
+  | { kind: "chat" | "draft"; id: string }
   | { kind: "approval"; item: ApprovalCaseSummary };
 
 /** What a "New" button can start. */

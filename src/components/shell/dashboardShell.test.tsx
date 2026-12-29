@@ -48,6 +48,12 @@ vi.mock("@/lib/api", async () => {
 });
 vi.mock("@/lib/concurrencyApi", () => ({ listConcurrencyLimits: vi.fn(async () => null) }));
 
+vi.mock("@/lib/chatApi", async () => ({
+  ...await vi.importActual<typeof import("@/lib/chatApi")>("@/lib/chatApi"),
+  listChatThreads: vi.fn(),
+  listWorkflowDrafts: vi.fn(),
+}));
+
 // The screens as an older backend leaves them: their short empty states.
 vi.mock("@/lib/statisticsApi", async () => ({
   ...await vi.importActual<typeof import("@/lib/statisticsApi")>("@/lib/statisticsApi"),
@@ -55,6 +61,7 @@ vi.mock("@/lib/statisticsApi", async () => ({
 }));
 
 import * as api from "@/lib/api";
+import * as chatApi from "@/lib/chatApi";
 import { listConcurrencyLimits } from "@/lib/concurrencyApi";
 import type { Runner } from "@/lib/api";
 import { Dashboard } from "../Dashboard";
@@ -67,6 +74,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
   delete PANEL_SCREENS.events;
+  // A backend without chat threads; `chat.test.tsx` has one with them.
+  vi.mocked(chatApi.listChatThreads).mockRejectedValue(new api.ApiError(404, "Not Found"));
+  vi.mocked(chatApi.listWorkflowDrafts).mockRejectedValue(new api.ApiError(404, "Not Found"));
   vi.mocked(api.listScriptSummaries).mockResolvedValue(SCRIPTS);
   vi.mocked(api.getScript).mockImplementation(async (id) => SCRIPTS.find((s) => s.id === id)!);
 });
@@ -75,6 +85,9 @@ const panel = (name: string) => screen.queryByRole("complementary", { name });
 const rail = (name: string) =>
   fireEvent.click(within(screen.getByRole("navigation", { name: "Panels" })).getByRole("button", { name }));
 const dialog = () => screen.queryByRole("dialog", { name: "Discard unsaved changes?" });
+
+/** `findBy` answers when the page has changed, which can be before the effects of that render ran. */
+const settled = () => act(async () => {});
 
 /** The Library is its own main screen: with nothing open its grid has the main area's space. */
 function expectLibraryFills() {
@@ -92,7 +105,7 @@ async function openScriptRow(name: string) {
   fireEvent.click(await screen.findByText(name));
   const input = await screen.findByDisplayValue(name) as HTMLInputElement;
   // The editor fills its form in an effect: typing before that would be undone by it.
-  await act(async () => {});
+  await settled();
   return input;
 }
 
@@ -173,7 +186,7 @@ describe("panels", () => {
   it("keeps the chat alive when another panel replaces it", async () => {
     render(<Dashboard />);
     rail("Open Copilot");
-    fireEvent.change(screen.getByPlaceholderText("Ask me anything…"), { target: { value: "hello" } });
+    fireEvent.change(await screen.findByPlaceholderText("Ask me anything…"), { target: { value: "hello" } });
     rail("Open Agents");
     rail("Open Copilot");
     expect(screen.getByPlaceholderText("Ask me anything…")).toHaveValue("hello");
@@ -225,7 +238,9 @@ describe("unsaved edits", () => {
     render(<Dashboard />);
     rail("Open Runtimes");
     fireEvent.click(await screen.findByText("Machine one"));
-    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Edited" } });
+    const name = await screen.findByLabelText("Name");
+    await settled();
+    fireEvent.change(name, { target: { value: "Edited" } });
     fireEvent.click(screen.getByText("Machine two"));
     expect(dialog()).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
@@ -255,6 +270,7 @@ describe("unsaved edits", () => {
     fireEvent.change(screen.getByDisplayValue('output = "one"'), { target: { value: "output = 42" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await screen.findByText(/^Saved/);
+    await settled();
     expect(screen.getByDisplayValue("output = 42")).toBeInTheDocument();
     rail("Open Agents");
     expect(dialog()).toBeNull();
@@ -272,6 +288,7 @@ describe("unsaved edits", () => {
     fireEvent.change(await screen.findByDisplayValue("Orders"), { target: { value: "Orders 2" } });
     fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
     await screen.findByText(/^Saved/);
+    await settled();
     fireEvent.click(screen.getByTitle("Close editor"));
     expect(dialog()).toBeNull();
     expect(screen.getByTestId("screen-events")).toBeInTheDocument();

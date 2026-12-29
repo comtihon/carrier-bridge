@@ -2,6 +2,7 @@
 
 import { AgentRolesSection } from "./AgentRolesSection";
 import { AutocleanSection } from "./AutocleanSection";
+import { ChatSettingsSection } from "./chat/ChatSettingsSection";
 import { LibrarySearchSettings } from "./LibrarySearchSettings";
 
 /**
@@ -10,6 +11,7 @@ import { LibrarySearchSettings } from "./LibrarySearchSettings";
  * nothing, when the backend does not have the setting) and add it to `SECTIONS`.
  */
 const SECTIONS: Array<{ id: string; Section: React.ComponentType }> = [
+  { id: "chat", Section: ChatSettingsSection },
   { id: "agent-roles", Section: AgentRolesSection },
   { id: "autoclean", Section: AutocleanSection },
   { id: "library", Section: LibrarySearchSettings },
