@@ -182,6 +182,9 @@ describe("Google Sheets: verifying a spreadsheet", () => {
     expect(await screen.findByText("Q3 pipeline")).toBeInTheDocument();
     expect(screen.getByText(/read and write it/i)).toBeInTheDocument();
     expect(screen.getByText("application/vnd.google-apps.spreadsheet")).toBeInTheDocument();
+    // Once: a second look would take the result off the screen again.
+    await waitFor(() => expect(tryDatasourceOperation).toHaveBeenCalled());
+    expect(resolveGoogleFile).toHaveBeenCalledTimes(1);
   });
 
   it("tells the user which address to share with when we cannot see it", async () => {
