@@ -459,7 +459,8 @@ export function GbrainConfigEditor({
           canSave={canSave}
           notice={notice}
           onSave={() => void save()}
-          onRevert={() => void revert()}
+          onRevert={revert}
+          integration={hideDeploymentOnly ? undefined : "gbrain"}
           removeConsequence={removeConsequence}
         />
       )}

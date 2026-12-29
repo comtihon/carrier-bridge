@@ -20,7 +20,7 @@ export function GithubTriggerFields({ value, onChange, readonly }: {
   return (
     <div className="space-y-3" data-testid="github-trigger-fields">
       <p className="text-[10px] text-slate-500">
-        Runs start by a rule in Administration → GitHub that names this workflow. The event is published under the output key.
+        Runs start by a rule in Administration → Integrations → GitHub that names this workflow. The event is published under the output key.
       </p>
       <Field label="Output key" hint="empty = github_event" htmlFor="github-trigger-output_key">
         <input id="github-trigger-output_key" type="text" className={`${inputCls} font-mono`} disabled={readonly}

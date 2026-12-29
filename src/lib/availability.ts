@@ -1,4 +1,4 @@
-import type { AgentAvailability, QuotaMeter, Runner, RuntimePool, RuntimePoolMember } from "./api";
+import type { AgentAvailability, Runner, RuntimePool, RuntimePoolMember } from "./api";
 import { agentDisplayName, formatAgo, formatClock } from "./runners";
 
 /**
@@ -135,12 +135,25 @@ export function poolStatus(pool: RuntimePool, now: number = Date.now()): { text:
   };
 }
 
-/** "5-hour limit: 62% used, resets 18:00, seen 12m ago". */
-export function quotaText(meter: QuotaMeter, now: number = Date.now()): string {
-  const parts = [
-    meter.used_percent != null ? `${Math.round(meter.used_percent)}% used` : null,
-    meter.resets_at ? `resets ${formatClock(meter.resets_at, now)}` : null,
-    `seen ${formatAgo(meter.seen_at, now)}`,
-  ];
-  return `${meter.label}: ${parts.filter(Boolean).join(", ")}`;
+export interface PoolBadge {
+  /** "4/6": members that can start work now, of all. */
+  text: string;
+  tone: "all" | "some" | "none" | "offline";
+  /** The same in words, and why the others cannot. */
+  title: string;
+}
+
+/** A pool's status as a badge: a count whose colour says how it is doing. */
+export function poolBadge(pool: RuntimePool, now: number = Date.now()): PoolBadge {
+  const total = pool.member_count;
+  const reported = pool.members.some((m) => m.availability);
+  const free = reported
+    ? pool.members.filter((m) => poolMemberStatus(m, now).state === "available").length
+    : pool.available_count;
+  const tone = total > 0 && free >= total ? "all" : free > 0 ? "some" : pool.online_count > 0 ? "none" : "offline";
+  const lead = total === 0 ? "No members yet"
+    : tone === "offline" ? `All ${total} member(s) offline`
+      : `${free} of ${total} member(s) can start work now`;
+  const why = tone === "all" || total === 0 ? "" : poolStatus(pool, now).title;
+  return { text: `${free}/${total}`, tone, title: why ? `${lead}\n${why}` : lead };
 }
