@@ -18,5 +18,7 @@ export function useLlmProviders() {
     return providers.find((p) => p.name === name)?.default_model;
   }
 
-  return { providers, defaultProvider, getDefaultModel, error, isLoading };
+  const names = data?.names ?? providers.map((p) => p.name);
+
+  return { providers, names, defaultProvider, getDefaultModel, error, isLoading };
 }
