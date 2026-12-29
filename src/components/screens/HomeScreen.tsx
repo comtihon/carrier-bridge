@@ -15,12 +15,13 @@ const plural = (n: number, one: string) => `${formatCount(n)} ${n === 1 ? one : 
 
 /**
  * The main area while no panel is open: the last 24 hours at a glance.
- * Carrier's own workflows run every few minutes, so they are left out.
+ * Workflows that come with carrier or an integration count too: they can be the
+ * most expensive ones.
  */
 export function HomeScreen() {
   const nav = useShellNav();
-  const runs = useStatistics<RunStats>(`runs?top=${TOP}`, PERIOD, false);
-  const agents = useStatistics<AgentStats>("agents", PERIOD, false);
+  const runs = useStatistics<RunStats>(`runs?top=${TOP}`, PERIOD);
+  const agents = useStatistics<AgentStats>("agents", PERIOD);
   const hint = <p className="text-xs text-slate-500">Open a panel on the left to start.</p>;
 
   if (runs.missing) return <div className="flex-1 flex items-center justify-center px-8 text-center">{hint}</div>;
