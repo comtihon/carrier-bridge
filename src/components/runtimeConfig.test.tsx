@@ -24,6 +24,7 @@ import * as api from "@/lib/api";
 import type { AgentSummary, Runner, RuntimePool } from "@/lib/api";
 import type { WorkflowDefinition } from "@/lib/types";
 import { RuntimeConfig } from "./RuntimeConfig";
+import { UnsavedChangesProvider, useUnsavedGuard } from "./shell/unsavedChanges";
 import { resetCurrentUserCache } from "./Visibility";
 
 const runner: Runner = {
@@ -44,9 +45,15 @@ const summary = (over: Partial<AgentSummary>): AgentSummary => ({
 
 const workflow = (over: Record<string, unknown>) => ({ id: "w", name: "Nightly", description: "", steps: [], ...over }) as unknown as WorkflowDefinition;
 
+/** As the Dashboard does it: whatever closes the page goes through the guard. */
+function Guarded(props: React.ComponentProps<typeof RuntimeConfig>) {
+  const guard = useUnsavedGuard();
+  return <RuntimeConfig {...props} onClose={() => guard(props.onClose)} />;
+}
+
 function renderConfig() {
   const props = { onClose: vi.fn(), onChanged: vi.fn(), onOpenAgent: vi.fn() };
-  render(<SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}><RuntimeConfig runnerId="r1" {...props} /></SWRConfig>);
+  render(<SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}><UnsavedChangesProvider><Guarded runnerId="r1" {...props} /></UnsavedChangesProvider></SWRConfig>);
   return props;
 }
 
@@ -158,8 +165,17 @@ describe("RuntimeConfig", () => {
     fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "laptop" } });
     fireEvent.click(screen.getByRole("button", { name: "Close runtime" }));
     expect(onClose).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Discard" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("does not ask about unsaved changes of a machine that was just disconnected", async () => {
+    const { onClose } = renderConfig();
+    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "laptop" } });
+    fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Disconnect ann-mbp?" })).getByRole("button", { name: "Disconnect" }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(screen.queryByRole("dialog", { name: "Discard unsaved changes?" })).toBeNull();
   });
 
   it("is read-only without edit rights", async () => {

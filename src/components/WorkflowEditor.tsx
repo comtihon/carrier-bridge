@@ -89,6 +89,7 @@ import { type ApiRoute, edgePlaces, pickDanglingRoutes, pickEndRoutes, withEndRo
 import { isPassthroughStepType, pickPassthrough } from "@/lib/passthroughStep";
 import { NewWorkflowSettings, WorkflowSettingsFields } from "./WorkflowSettings";
 import { DynamicWorkflowEditor } from "./dynamic/DynamicWorkflowEditor";
+import { useUnsavedFlag, useUnsavedWorkflow } from "./shell/unsavedChanges";
 import { configToRFNode, snakePosition, rfNodeToConfig, isAddonNodeType, stepDisplayLabel } from "./workflow-canvas/utils/nodeUtils";
 
 import { AgentModal } from "./AgentEditor";
@@ -124,7 +125,7 @@ export const TYPE_LABELS: Record<string, string> = {
   proceed_or:       "Proceed (Or)",
   storage:          "Storage",
   slack:            "Slack",
-  dynamic:          "Dynamic",
+  dynamic:          "Auto-workflow",
   github:           "GitHub",
   github_trigger:   "GitHub Trigger",
   ...GBRAIN_STEP_LABELS,
@@ -162,7 +163,7 @@ const PALETTE_GROUPS: Array<{ label: string; items: Array<{ type: ApiStepType; l
       { type: "data",      label: "Data"         },
       { type: "combined_datasource", label: "Combined Datasource" },
       { type: "workflow",  label: "Sub-Workflow" },
-      { type: "dynamic",   label: "Dynamic"      },
+      { type: "dynamic",   label: "Auto-workflow" },
     ],
   },
 ];
@@ -4552,6 +4553,8 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
   const [mode, setMode] = useState<"visual" | "yaml" | "settings">("visual");
   const [yamlText, setYamlText] = useState<string>("");
   const [yamlError, setYamlError] = useState<string | null>(null);
+  // The YAML as it was generated: only a difference from it is an edit.
+  const [generatedYaml, setGeneratedYaml] = useState("");
 
   // Stable ref used to pass a delete handler into shared node components without
   // causing unnecessary re-renders. Assigned after handleNodeDelete is defined.
@@ -4582,6 +4585,12 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
   const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
   const { screenToFlowPosition: toFlow } = useReactFlow();
+  const unsaved = useUnsavedWorkflow(() => [
+    workflowId, workflowName, workflowDesc, useMetaLlm, useStorage, brainAccess,
+    nodes.map((n) => [rfNodeToConfig(n), n.position]),
+    edges.map((e) => [e.id, e.source, e.target, e.data]),
+    mode === "yaml" && yamlText !== generatedYaml ? yamlText : null,
+  ], workflow, !readonly);
 
   // Names the steps that are bound to an event; same request the trigger's
   // property fields use, so both see an event the moment it is created.
@@ -4711,6 +4720,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
       return;
     }
     setYamlText(yaml);
+    setGeneratedYaml(yaml);
     setYamlError(null);
     setMode("yaml");
   }, [workflowId, workflowName, workflowDesc, nodes, edges, workflow.isNew, useMetaLlm, useStorage, brainAccess, loaded]);
@@ -4721,6 +4731,8 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
         id: workflowId, name: workflowName,
         description: workflowDesc || undefined, isNew: workflow.isNew,
       });
+      // Reading the YAML back normalises the canvas, which is no edit by itself.
+      if (!unsaved.isDirty()) unsaved.rebaseline();
       setWorkflowId(parsed.id);
       setWorkflowName(parsed.name);
       setWorkflowDesc(parsed.description ?? "");
@@ -4744,7 +4756,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
     } catch (err) {
       setYamlError(err instanceof Error ? err.message : "Invalid YAML");
     }
-  }, [yamlText, workflowId, workflowName, workflowDesc, workflow.isNew, setNodes, setEdges]);
+  }, [yamlText, workflowId, workflowName, workflowDesc, workflow.isNew, setNodes, setEdges, unsaved]);
 
   // ── Node handlers ─────────────────────────────────────────────────────────
 
@@ -5305,6 +5317,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
           id: workflowId, name: workflowName,
           description: workflowDesc || undefined, isNew: workflow.isNew,
         });
+        unsaved.saveStarted();
         onSave?.(parsed);
       } catch (err) {
         setYamlError(err instanceof Error ? err.message : "Invalid YAML");
@@ -5314,6 +5327,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
     const layout: Record<string, { x: number; y: number }> = {};
     for (const n of nodes) layout[n.id] = n.position;
 
+    unsaved.saveStarted();
     onSave?.({
       id:           workflowId.trim() || workflow.id,
       name:         workflowName.trim() || workflow.name,
@@ -5332,7 +5346,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
       brain_access: brainAccess,
       loaded,
     });
-  }, [mode, yamlText, workflow, workflowId, workflowName, workflowDesc, nodes, edges, onSave, useMetaLlm, useStorage, brainAccess, loaded]);
+  }, [mode, yamlText, workflow, workflowId, workflowName, workflowDesc, nodes, edges, onSave, useMetaLlm, useStorage, brainAccess, loaded, unsaved]);
 
   // ── Auto-save when a node is added ────────────────────────────────────────
   //
@@ -5689,6 +5703,8 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
 export function WorkflowEditor(props: WorkflowEditorProps) {
   // Kept here until the first save: only then does the parent's copy have the choices made on the settings page.
   const [started, setStarted] = useState<EditableWorkflowDefinition | null>(null);
+  // From "Continue" on there is a workflow that nothing has stored yet.
+  useUnsavedFlag(!!props.workflow.setup && started !== null);
   if (!props.workflow.setup) return <StartedWorkflowEditor {...props} />;
   if (!started) return <NewWorkflowSettings draft={props.workflow} onContinue={setStarted} onCancel={props.onCancel} />;
   return <StartedWorkflowEditor {...props} workflow={started} />;

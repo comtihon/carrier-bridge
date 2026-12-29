@@ -7,6 +7,7 @@ import {
   type LoginScript, type LoginScriptTestResult, type UserInfo,
 } from "@/lib/api";
 import { CodeEditor } from "../CodeEditor";
+import { useUnsavedFlag } from "../shell/unsavedChanges";
 
 export const SAMPLE_CLAIMS = JSON.stringify(
   { sub: "123", email: "user@example.com", groups: ["engineering"] },
@@ -70,6 +71,7 @@ export function LoginScriptAdmin() {
 
   const readOnly = !script || !script.editable || script.source === "config";
   const dirty = !!script && draft !== (script.script ?? "");
+  useUnsavedFlag(dirty);
 
   async function store(next: string | null, done: string) {
     setSaving(true);

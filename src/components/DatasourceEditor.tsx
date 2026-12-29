@@ -21,6 +21,7 @@ import { MethodBadge } from "./MethodBadge";
 import { ResourceEditorFrame, type EditorSurface } from "./ResourceEditorFrame";
 import { ResourceGrants } from "./ResourceGrants";
 import { SheetBindingsPanel } from "./SheetBindingsPanel";
+import { useUnsavedChanges } from "./shell/unsavedChanges";
 import { AccessSection, canEdit, useVisibilityDraft } from "./Visibility";
 
 // ─── Datasource modal ─────────────────────────────────────────────────────────
@@ -767,12 +768,20 @@ export function DatasourceModal({ datasource, onSave, onClose, surface = "modal"
     }
   }
 
+  // `tokenSource` is left out: it follows the backend's config keys by itself.
+  const unsaved = useUnsavedChanges(() => [
+    id, name, description, kind, baseUrl, authType, token, username, password, headerName, headerValue,
+    queryParamName, querySource, querySecretRef, queryConfigKey, queryValue, tokenConfigKey, serviceIdentityName,
+    ops, spreadsheetId, sheetTab, access.visibility, access.teamId,
+  ], !readOnly);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (access.missingTeam) {
       setError("Choose the team this belongs to.");
       return;
     }
+    const markSaved = unsaved.capture();
     setSaving(true);
     setError(null);
     try {
@@ -830,9 +839,11 @@ export function DatasourceModal({ datasource, onSave, onClose, surface = "modal"
         operations,
         ...access.payload,
       };
-      onSave(isEdit
+      const stored = isEdit
         ? await updateDatasource(datasource.id, authUntouched ? payload : { ...payload, auth })
-        : await createDatasource({ id: id.trim(), ...payload, auth }));
+        : await createDatasource({ id: id.trim(), ...payload, auth });
+      markSaved();
+      onSave(stored);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to save datasource";
       // A folded operation can be the one that fails validation — unfold them

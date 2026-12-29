@@ -8,6 +8,7 @@ import { BrainAccessSelect, brainAccessOf } from "./BrainAccess";
 import { DescriptionField } from "./DescriptionField";
 import { newWorkflowDraft, type WorkflowKind } from "./dynamic/dynamicWorkflow";
 import { dsFieldCls, dsFieldMonoCls } from "./fieldStyles";
+import { useUnsavedChanges } from "./shell/unsavedChanges";
 
 const KINDS: Array<{ kind: WorkflowKind; label: string; hint: string; icon: typeof Workflow }> = [
   { kind: "manual", label: "Manual", hint: "You draw the steps on a canvas.", icon: Workflow },
@@ -153,6 +154,7 @@ export function NewWorkflowSettings({ draft, onContinue, onCancel }: {
     use_storage: draft.use_storage ?? false,
     brain_access: brainAccessOf(draft.brain_access),
   });
+  useUnsavedChanges(() => [kind, settings]);
   const incomplete = !settings.id || !settings.name.trim();
 
   function submit(e: React.FormEvent) {

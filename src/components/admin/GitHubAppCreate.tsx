@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useUnsavedFlag } from "../shell/unsavedChanges";
 import { Loader2 } from "lucide-react";
 import { GithubIcon } from "@/components/GithubIcon";
 import { startGitHubAppManifest } from "@/lib/api";
@@ -25,6 +26,8 @@ export function GitHubAppCreate({ available, mainSlug, taken, onCancel }: {
   const [chosen, setChosen] = useState<PermissionChoice>(WORKFLOW_FILES);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useUnsavedFlag(!!(name || org || githubName) || custom);
 
   const problem = appNameProblem(name, taken);
   const permissions = custom ? chosen : WORKFLOW_FILES;

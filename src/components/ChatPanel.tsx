@@ -177,10 +177,12 @@ function MessageBubble({
 interface Props {
   onWorkflowStarted: (runId: string) => void;
   onClose: () => void;
+  /** Extra buttons in the header, before Close (the dock's pin). */
+  headerActions?: React.ReactNode;
 }
 
 /** The Copilot conversation, rendered as one panel of the left dock. */
-export function ChatPanel({ onWorkflowStarted, onClose }: Props) {
+export function ChatPanel({ onWorkflowStarted, onClose, headerActions }: Props) {
   const { messages, streaming, sendMessage, submitContextAnswers, stop } = useChat();
   const [input, setInput] = useState("");
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -215,6 +217,7 @@ export function ChatPanel({ onWorkflowStarted, onClose }: Props) {
       <div className="flex items-center gap-2 px-4 py-3 border-b border-slate-800 shrink-0">
         <BotMessageSquare className="w-4 h-4 text-sky-400" />
         <span className="text-sm font-semibold text-white flex-1">Copilot</span>
+        {headerActions}
         <button
           onClick={onClose}
           className="p-1 rounded-lg hover:bg-slate-800 text-slate-500 hover:text-slate-200 transition-colors"

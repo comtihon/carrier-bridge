@@ -167,7 +167,7 @@ describe("palette", () => {
     const onSave = vi.fn();
     const wf: EditableWorkflowDefinition = { id: "wf-1", name: "WF", description: "", nodes: [], edges: [] };
     render(<WorkflowEditor workflow={wf} onSave={onSave} />);
-    fireEvent.click(await screen.findByRole("button", { name: /\bDynamic$/ }));
+    fireEvent.click(await screen.findByRole("button", { name: /Auto-workflow$/ }));
     const panel = await screen.findByTestId("dynamic-step-fields");
     expect(within(panel).getByLabelText("Automation mode")).toHaveValue("plan");
 

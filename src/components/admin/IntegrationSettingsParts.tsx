@@ -15,6 +15,7 @@
 import React from "react";
 import { CheckCircle2, Info, Loader2, RotateCcw, Save, Trash2, XCircle } from "lucide-react";
 import { dsFieldCls, dsFieldMonoCls } from "../fieldStyles";
+import { useUnsavedFlag } from "../shell/unsavedChanges";
 import { IntegrationActionDialog } from "./IntegrationActionDialog";
 
 /** How a secret is held. The value itself never leaves the backend. */
@@ -235,6 +236,7 @@ export function OverrideActions({
   removeConsequence: string;
 }) {
   const [confirm, setConfirm] = React.useState(false);
+  useUnsavedFlag(dirty);
   const revertLabel = envConfigured ? "Revert to deployment config" : "Remove";
   return (
     <>

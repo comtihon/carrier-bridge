@@ -7,6 +7,7 @@ import {
 } from "@/lib/api";
 import { useConnectedApps } from "@/hooks/useConnectedApps";
 import { CreateAppKeyDialog } from "../AppDialogs";
+import { useUnsavedFlag, useUnsavedGuard } from "../shell/unsavedChanges";
 import { formatLastSeen } from "./UsersAdmin";
 
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : "Request failed");
@@ -18,6 +19,7 @@ const messageOf = (err: unknown) => (err instanceof Error ? err.message : "Reque
 export function AppsAdmin() {
   const { apps, error: loadError, isLoading, reload } = useConnectedApps();
   const [makingKey, setMakingKey] = useState(false);
+  const guard = useUnsavedGuard();
   const [editing, setEditing] = useState<string | null>(null);
   const [leaving, setLeaving] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -79,7 +81,7 @@ export function AppsAdmin() {
                   <span className="text-[11px] text-slate-400">
                     {app.connected ? `last seen ${formatLastSeen(app.last_seen)}` : "key not used yet"}
                   </span>
-                  <button onClick={() => setEditing(editing === app.id ? null : app.id)} aria-expanded={editing === app.id}
+                  <button onClick={() => guard(() => setEditing(editing === app.id ? null : app.id))} aria-expanded={editing === app.id}
                     title="Choose workflows and agents" aria-label={`Choose workflows and agents of ${app.name}`}
                     className="p-1 rounded hover:bg-slate-800 text-slate-500 hover:text-slate-200">
                     <Pencil className="w-3.5 h-3.5" />
@@ -116,11 +118,16 @@ export function AppsAdmin() {
 
 type Option = { id: string; name: string };
 
+const sameIds = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every((id) => b.has(id));
+
 /** Which workflows an app may start and which agents it may use. */
 function AppAccess({ app, onClose, onSaved }: { app: ConnectedApp; onClose: () => void; onSaved: () => void }) {
   const [options, setOptions] = useState<{ workflows: Option[]; agents: Option[] } | null>(null);
   const [workflows, setWorkflows] = useState(() => new Set(app.workflows));
   const [agents, setAgents] = useState(() => new Set(app.agents));
+  // The app's lists are re-read now and then; the edits are against those it opened with.
+  const [initial] = useState({ workflows: new Set(app.workflows), agents: new Set(app.agents) });
+  useUnsavedFlag(!sameIds(workflows, initial.workflows) || !sameIds(agents, initial.agents));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

@@ -1,11 +1,13 @@
 "use client";
 
+import { createContext, useContext, useRef } from "react";
 import { clsx } from "clsx";
 import {
-  BotMessageSquare, Boxes, Database, Bot, Hourglass, Laptop, Library, ListOrdered, Radio, ShieldAlert, Users, Workflow, X,
+  BotMessageSquare, Boxes, Database, Bot, Hourglass, Laptop, Library, ListOrdered, Pin, PinOff, Radio, ShieldAlert, Users, Workflow, X,
 } from "lucide-react";
+import { DEFAULT_PANEL_WIDTH, MIN_PANEL_WIDTH } from "../shell/panelLayout";
 
-/** Every panel the left dock can show. Multiple can be open at once. */
+/** Every panel the left dock can show. One at a time, plus the pinned ones. */
 export type PanelId =
   | "copilot" | "runs" | "approvals" | "workflows"
   | "agents" | "runners" | "pools" | "concurrency" | "datasources" | "events" | "library" | "teams";
@@ -128,23 +130,133 @@ export function DockRail({ open, onToggle, badges, footer, end, hidden }: {
   );
 }
 
-/** Chrome shared by every dock panel: header, close button, scrollable body. */
-export function PanelShell({ id, onClose, actions, children, bare = false }: {
+/** What the dock tells its panels: pins, widths, and the way to a panel's main screen. */
+export interface DockLayout {
+  isPinned: (id: PanelId) => boolean;
+  togglePin: (id: PanelId) => void;
+  /** Show the panel's own main screen in the main area. */
+  showScreen: (id: PanelId) => void;
+  widthOf: (id: PanelId) => number;
+  maxWidth: number;
+  startResize: () => void;
+  /** Pixels wider (or narrower) than when `startResize` was called. */
+  resizeBy: (id: PanelId, delta: number) => void;
+  endResize: () => void;
+  resetWidth: (id: PanelId) => void;
+}
+
+/** Null outside the Dashboard (tests): panels then have a fixed width and no pin. */
+export const DockContext = createContext<DockLayout | null>(null);
+
+/** Keeps the panel open when another one is opened. */
+export function PanelPinButton({ id }: { id: PanelId }) {
+  const dock = useContext(DockContext);
+  if (!dock) return null;
+  const pinned = dock.isPinned(id);
+  const { label } = PANEL_META[id];
+  const Icon = pinned ? PinOff : Pin;
+  return (
+    <button
+      type="button"
+      onClick={() => dock.togglePin(id)}
+      aria-pressed={pinned}
+      aria-label={`Pin ${label}`}
+      title={pinned ? `Unpin ${label}` : `Pin ${label}: keep it open when another panel is opened`}
+      className={clsx(
+        "p-1 rounded-sm hover:bg-slate-800 transition-colors",
+        pinned ? "text-sky-400 hover:text-sky-300" : "text-slate-500 hover:text-slate-200",
+      )}
+    >
+      <Icon className="w-3.5 h-3.5" />
+    </button>
+  );
+}
+
+/** Pixels an arrow key moves the edge; with Shift, four times as many. */
+const KEY_STEP = 16;
+
+/** The panel's right edge: drag it, or focus it and use the arrow keys. Double-click resets the width. */
+function PanelResizeHandle({ id }: { id: PanelId }) {
+  const dock = useContext(DockContext);
+  const startX = useRef<number | null>(null);
+  if (!dock) return null;
+  const width = dock.widthOf(id);
+
+  function onKeyDown(e: React.KeyboardEvent) {
+    if (!dock) return;
+    const step = e.shiftKey ? KEY_STEP * 4 : KEY_STEP;
+    const delta = e.key === "ArrowRight" ? step
+      : e.key === "ArrowLeft" ? -step
+      : e.key === "Home" ? MIN_PANEL_WIDTH - width
+      : e.key === "End" ? dock.maxWidth - width
+      : null;
+    if (e.key === "Enter") dock.resetWidth(id);
+    else if (delta !== null) { dock.startResize(); dock.resizeBy(id, delta); dock.endResize(); }
+    else return;
+    e.preventDefault();
+  }
+
+  const stop = () => {
+    if (startX.current === null) return;
+    startX.current = null;
+    dock.endResize();
+  };
+
+  return (
+    <div
+      role="separator"
+      tabIndex={0}
+      aria-orientation="vertical"
+      aria-label={`Resize ${PANEL_META[id].label}`}
+      aria-valuenow={width}
+      aria-valuemin={MIN_PANEL_WIDTH}
+      aria-valuemax={dock.maxWidth}
+      title="Drag to resize, double-click to reset"
+      onKeyDown={onKeyDown}
+      onDoubleClick={() => dock.resetWidth(id)}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        e.currentTarget.setPointerCapture?.(e.pointerId);
+        startX.current = e.clientX;
+        dock.startResize();
+      }}
+      onPointerMove={(e) => { if (startX.current !== null) dock.resizeBy(id, e.clientX - startX.current); }}
+      onPointerUp={stop}
+      onPointerCancel={stop}
+      className="absolute inset-y-0 right-0 z-10 w-1.5 cursor-col-resize touch-none select-none hover:bg-sky-600/60 active:bg-sky-500 focus-visible:bg-sky-500 focus:outline-hidden transition-colors"
+    />
+  );
+}
+
+/** Chrome shared by every dock panel: header, pin and close buttons, resizable edge, scrollable body. */
+export function PanelShell({ id, onClose, actions, children, bare = false, hidden = false }: {
   id: PanelId;
   onClose: () => void;
   actions?: React.ReactNode;
   children: React.ReactNode;
-  /** Panels that draw their own header (Copilot) opt out of this one. */
+  /** Panels that draw their own header (Copilot) opt out of this one, and place `PanelPinButton` themselves. */
   bare?: boolean;
+  /** Closed, but kept mounted so that what it is doing goes on (Copilot's answer). */
+  hidden?: boolean;
 }) {
+  const dock = useContext(DockContext);
   const { label, icon: Icon, accent } = PANEL_META[id];
   return (
-    <aside className="w-64 shrink-0 h-full flex flex-col border-r border-slate-800 bg-slate-900/50 overflow-hidden">
+    <aside aria-label={label} style={{ width: dock?.widthOf(id) ?? DEFAULT_PANEL_WIDTH }}
+      className={clsx("relative shrink-0 h-full flex-col border-r border-slate-800 bg-slate-900/50 overflow-hidden", hidden ? "hidden" : "flex")}>
       {!bare && (
         <div className="flex items-center gap-2 px-3 py-3 border-b border-slate-800 shrink-0">
           <Icon className={clsx("w-4 h-4", accent)} />
-          <span className="text-xs font-bold text-white flex-1 truncate">{label}</span>
+          {dock ? (
+            <button type="button" onClick={() => dock.showScreen(id)} title={`Show the ${label} main screen`}
+              className="text-xs font-bold text-white flex-1 min-w-0 text-left truncate hover:text-sky-300 transition-colors">
+              {label}
+            </button>
+          ) : (
+            <span className="text-xs font-bold text-white flex-1 truncate">{label}</span>
+          )}
           {actions}
+          <PanelPinButton id={id} />
           <button
             onClick={onClose}
             title={`Close ${label}`}
@@ -155,6 +267,7 @@ export function PanelShell({ id, onClose, actions, children, bare = false }: {
         </div>
       )}
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">{children}</div>
+      <PanelResizeHandle id={id} />
     </aside>
   );
 }

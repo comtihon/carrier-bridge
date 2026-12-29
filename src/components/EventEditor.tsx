@@ -11,6 +11,7 @@ import {
 } from "@/lib/api";
 import { EventFields, EventNameConflictDialog, parseEventSchema } from "./EventModal";
 import { dsFieldCls } from "./fieldStyles";
+import { useUnsavedChanges } from "./shell/unsavedChanges";
 
 export interface EventDraft {
   /** null for an event that has never been saved — its id is still being typed. */
@@ -85,6 +86,7 @@ export function EventEditor({
   }, [draft]);
 
   const isNew = draft.id === null;
+  const unsaved = useUnsavedChanges(() => [id, name, description, topic, subscription, eventSchemaText]);
 
   const save = useCallback(async () => {
     if (!topic.trim()) {
@@ -103,12 +105,14 @@ export function EventEditor({
       subscription: subscription.trim(),
       event_schema: schema,
     };
+    const markSaved = unsaved.capture();
     setSaving(true);
     setError(null);
     try {
       const saved = draft.id
         ? await updateEvent(draft.id, payload)
         : await createEvent({ id: id.trim(), ...payload });
+      markSaved();
       setConflict(false);
       setSavedAt(new Date().toLocaleTimeString());
       onSaved(saved);
@@ -118,7 +122,7 @@ export function EventEditor({
     } finally {
       setSaving(false);
     }
-  }, [draft.id, id, name, description, topic, subscription, eventSchemaText, onSaved]);
+  }, [draft.id, id, name, description, topic, subscription, eventSchemaText, onSaved, unsaved]);
 
   /** Overwrite: the name is taken, so write onto the event that already holds it. */
   const overwrite = useCallback(async () => {
@@ -127,6 +131,7 @@ export function EventEditor({
       setError(schemaError);
       return;
     }
+    const markSaved = unsaved.capture();
     setSaving(true);
     setError(null);
     try {
@@ -144,6 +149,7 @@ export function EventEditor({
         subscription: subscription.trim(),
         event_schema: schema,
       });
+      markSaved();
       setConflict(false);
       setSavedAt(new Date().toLocaleTimeString());
       onSaved(saved);
@@ -152,7 +158,7 @@ export function EventEditor({
     } finally {
       setSaving(false);
     }
-  }, [name, description, topic, subscription, eventSchemaText, onSaved]);
+  }, [name, description, topic, subscription, eventSchemaText, onSaved, unsaved]);
 
   return (
     <div className="flex-1 flex flex-col overflow-hidden">

@@ -21,6 +21,7 @@ import { dsFieldCls } from "./fieldStyles";
 import { ResourceEditorFrame, type EditorSurface } from "./ResourceEditorFrame";
 import { ResourceGrants } from "./ResourceGrants";
 import { RolesField } from "./RolesField";
+import { useUnsavedChanges } from "./shell/unsavedChanges";
 import { SourceNotice } from "./SourceBadge";
 import { AccessSection, IntegrationAccessNote, canEdit, useVisibilityDraft } from "./Visibility";
 
@@ -122,6 +123,12 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
   const [saving, setSaving] = useState(false);
   const [error, setError]   = useState<string | null>(null);
 
+  const unsaved = useUnsavedChanges(() => [
+    id, name, description, agentInput, chosenModel === storedModel ? null : chosenModel, agentProvider, agentExtra,
+    defaultRuntime, image, healthTimeout, protocol, acpAgent, runnerId, brainAccess, addons, maxConcurrency, roles,
+    proxyAutoUpdate, poolId, helmChart, helmLines, access.visibility, access.teamId,
+  ], !readOnly);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!agent?.source && access.missingTeam) {
@@ -147,6 +154,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
       setError("Extra config is not valid JSON.");
       return;
     }
+    const markSaved = unsaved.capture();
     setSaving(true);
     setError(null);
     try {
@@ -176,9 +184,11 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
       if (onRunner && runner && autoUpdate !== autoUpdateOf(runner)) {
         await updateRunner(runner.id, { proxy_auto_update: autoUpdate });
       }
-      onSave(isEdit
+      const stored = isEdit
         ? await updateAgent(agent.id, payload)
-        : await createAgent({ id: id.trim(), ...payload }));
+        : await createAgent({ id: id.trim(), ...payload });
+      markSaved();
+      onSave(stored);
     } catch (err) {
       // A read-write repository's agent is committed first: say why git refused.
       setError(sourceSaveErrorMessage(err, agent?.source, "Failed to save agent"));

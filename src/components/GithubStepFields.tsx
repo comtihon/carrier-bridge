@@ -140,7 +140,7 @@ export function GithubStepFields({ stepId, value, onChange, readonly }: {
         "{look.result.base_branch}")}
       {fields.change && (
         <>
-          {text("change", "Proposed change", "the proposed_change of a dynamic step", "{work.proposed_change}")}
+          {text("change", "Proposed change", "the proposed_change of an auto-workflow step", "{work.proposed_change}")}
           {fields.checked && text("checked", "Check result", "the result of the check_change step", "{check.result}")}
           <Field label="Paths" hint="required; one glob per line" htmlFor="github-paths">
             <LinesField id="github-paths" label="Paths" disabled={readonly} placeholder=".github/workflows/*.yml"

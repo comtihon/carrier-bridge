@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useUnsavedFlag } from "../shell/unsavedChanges";
 import { Loader2 } from "lucide-react";
 import { GithubIcon } from "@/components/GithubIcon";
 import { startGitHubManifest } from "@/lib/api";
@@ -42,6 +43,7 @@ export function GitHubCreateApp({ settings, replace = false }: { settings: GitHu
   const [confirmReplace, setConfirmReplace] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  useUnsavedFlag(!!(org || name));
   const available = settings.can_create_app === true;
   const placeholder = defaultAppName(settings.webhook_url);
 

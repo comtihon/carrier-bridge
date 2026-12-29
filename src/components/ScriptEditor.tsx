@@ -11,6 +11,7 @@ import {
 } from "@/lib/api";
 import { CodeEditor } from "./CodeEditor";
 import { AccessSection, canEdit, useVisibilityDraft } from "./Visibility";
+import { useUnsavedFlag } from "./shell/unsavedChanges";
 
 export interface ScriptDraft extends Ownership {
   /** null for a script that has never been saved. */
@@ -47,6 +48,12 @@ export function ScriptEditor({
   const [savedAt, setSavedAt] = useState<string | null>(null);
   const access = useVisibilityDraft(draft, !draft.id);
   const readOnly = !!draft.id && !canEdit(draft);
+  // `draft` is always the stored script: a save hands back a new one.
+  useUnsavedFlag(!readOnly && (
+    name !== draft.name || description !== draft.description || code !== draft.code
+    || access.visibility !== (draft.id ? draft.visibility ?? "public" : "private")
+    || access.teamId !== (draft.team_id ?? "")
+  ));
 
   // Switching to another script in the library replaces the form contents.
   useEffect(() => {
