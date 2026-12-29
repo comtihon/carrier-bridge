@@ -931,9 +931,10 @@ export function editableToApiPayload(wf: EditableWorkflowDefinition): WorkflowPa
     use_meta_llm: wf.use_meta_llm ?? true,
     use_storage: wf.use_storage ?? false,
     brain_access: brainAccessOf(wf.brain_access),
+    ...(wf.max_concurrency ? { max_concurrency: wf.max_concurrency } : {}),
   };
   // `on_finish`, `fail_on_quota` and whatever else the editor does not show.
-  return { ...payload, ...otherWorkflowFields(wf.loaded, [...Object.keys(payload), "ui"]) };
+  return { ...payload, ...otherWorkflowFields(wf.loaded, [...Object.keys(payload), "ui", "max_concurrency"]) };
 }
 
 // ─── YAML round-trip helpers ──────────────────────────────────────────────────
@@ -1121,6 +1122,7 @@ export function definitionToEditable(
     ...(typeof obj.use_meta_llm === "boolean" ? { use_meta_llm: obj.use_meta_llm } : {}),
     ...(typeof obj.use_storage === "boolean" ? { use_storage: obj.use_storage } : {}),
     ...(obj.brain_access !== undefined ? { brain_access: brainAccessOf(obj.brain_access) } : {}),
+    ...(typeof obj.max_concurrency === "number" ? { max_concurrency: obj.max_concurrency } : {}),
   };
 }
 
@@ -4533,6 +4535,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
   const [useMetaLlm, setUseMetaLlm]    = useState<boolean>(workflow.use_meta_llm ?? true);
   const [useStorage, setUseStorage]    = useState<boolean>(workflow.use_storage ?? false);
   const [brainAccess, setBrainAccess]  = useState<BrainAccess>(brainAccessOf(workflow.brain_access));
+  const [maxConcurrency, setMaxConcurrency] = useState(workflow.max_concurrency ?? null);
   // What saves are merged into; YAML that was applied replaces it.
   const [loaded, setLoaded] = useState(workflow.loaded);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
@@ -4586,7 +4589,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
   const { screenToFlowPosition: toFlow } = useReactFlow();
   const unsaved = useUnsavedWorkflow(() => [
-    workflowId, workflowName, workflowDesc, useMetaLlm, useStorage, brainAccess,
+    workflowId, workflowName, workflowDesc, useMetaLlm, useStorage, brainAccess, maxConcurrency,
     nodes.map((n) => [rfNodeToConfig(n), n.position]),
     edges.map((e) => [e.id, e.source, e.target, e.data]),
     mode === "yaml" && yamlText !== generatedYaml ? yamlText : null,
@@ -4708,6 +4711,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
       use_meta_llm: useMetaLlm,
       use_storage: useStorage,
       brain_access: brainAccess,
+      max_concurrency: maxConcurrency,
       loaded,
     };
     let yaml: string;
@@ -4723,7 +4727,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
     setGeneratedYaml(yaml);
     setYamlError(null);
     setMode("yaml");
-  }, [workflowId, workflowName, workflowDesc, nodes, edges, workflow.isNew, useMetaLlm, useStorage, brainAccess, loaded]);
+  }, [workflowId, workflowName, workflowDesc, nodes, edges, workflow.isNew, useMetaLlm, useStorage, brainAccess, maxConcurrency, loaded]);
 
   const switchToVisual = useCallback(() => {
     try {
@@ -4739,6 +4743,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
       if (parsed.use_meta_llm !== undefined) setUseMetaLlm(parsed.use_meta_llm);
       if (parsed.use_storage !== undefined) setUseStorage(parsed.use_storage);
       if (parsed.brain_access !== undefined) setBrainAccess(parsed.brain_access);
+      setMaxConcurrency(parsed.max_concurrency ?? null);
       setLoaded(parsed.loaded);
       setNodes(parsed.nodes.map((n, i) => configToRFNode(n, parsed.layout?.[n.id] ?? snakePosition(i), readonly ? undefined : deleteNodeCb)));
       setEdges(parsed.edges.map((e) => {
@@ -5344,9 +5349,10 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
       use_meta_llm: useMetaLlm,
       use_storage: useStorage,
       brain_access: brainAccess,
+      max_concurrency: maxConcurrency,
       loaded,
     });
-  }, [mode, yamlText, workflow, workflowId, workflowName, workflowDesc, nodes, edges, onSave, useMetaLlm, useStorage, brainAccess, loaded, unsaved]);
+  }, [mode, yamlText, workflow, workflowId, workflowName, workflowDesc, nodes, edges, onSave, useMetaLlm, useStorage, brainAccess, maxConcurrency, loaded, unsaved]);
 
   // ── Auto-save when a node is added ────────────────────────────────────────
   //
@@ -5487,6 +5493,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
                 value={{
                   id: workflowId, name: workflowName, description: workflowDesc,
                   use_meta_llm: useMetaLlm, use_storage: useStorage, brain_access: brainAccess,
+                  max_concurrency: maxConcurrency,
                 }}
                 onChange={(patch) => {
                   if (patch.id !== undefined) setWorkflowId(patch.id);
@@ -5495,6 +5502,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
                   if (patch.use_meta_llm !== undefined) setUseMetaLlm(patch.use_meta_llm);
                   if (patch.use_storage !== undefined) setUseStorage(patch.use_storage);
                   if (patch.brain_access !== undefined) setBrainAccess(patch.brain_access);
+                  if (patch.max_concurrency !== undefined) setMaxConcurrency(patch.max_concurrency);
                 }}
               />
             </div>

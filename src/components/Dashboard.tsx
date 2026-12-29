@@ -65,7 +65,7 @@ import { PoolsPanel } from "./panels/PoolsPanel";
 import { RuntimesPanel } from "./panels/RuntimesPanel";
 import { RuntimeConfig } from "./RuntimeConfig";
 import { useRunDeepLink } from "@/lib/runDeepLink";
-import { ConcurrencyPanel } from "./panels/ConcurrencyPanel";
+import { LimitsPanel } from "./concurrency/LimitsPanel";
 import { ApproveRunnerDialog, ConnectRunnerDialog, useApproveRunnerDeepLink } from "./RunnerDialogs";
 import { ApproveAppDialog, useConnectAppDeepLink } from "./AppDialogs";
 import type { ConnectAppLink } from "@/lib/connectedApps";
@@ -675,8 +675,12 @@ function DashboardShell() {
         // whole definition, so a field left out here is a feature silently
         // switched off, or an edit in YAML mode silently ignored. Only
         // `enabled` stays out: the list's toggle owns it.
-        const { id: _id, enabled: _enabled, ...definition } = payload;
-        const saved = await updateWorkflowDefinition(updated.id, { ...definition, ...accessPayload });
+        // The limit can also be changed in the Concurrency panel meanwhile, so
+        // only a change made here is sent.
+        const { id: _id, enabled: _enabled, max_concurrency: _limit, ...definition } = payload;
+        const limit = updated.max_concurrency ?? null;
+        const limitChange = limit === (editingWorkflow?.max_concurrency ?? null) ? {} : { max_concurrency: limit };
+        const saved = await updateWorkflowDefinition(updated.id, { ...definition, ...limitChange, ...accessPayload });
         const stored = ownershipOf(saved);
         if (stillOpen()) setWfOwnership(stored);
         // Refresh list name/description (and the private badge)
@@ -695,7 +699,7 @@ function DashboardShell() {
     } finally {
       setSaving(false);
     }
-  }, [loadWorkflowList, wfAccess.payload, wfAccess.missingTeam, wfIntegration, wfOwnership]);
+  }, [loadWorkflowList, wfAccess.payload, wfAccess.missingTeam, wfIntegration, wfOwnership, editingWorkflow?.max_concurrency]);
 
   // ── Enable / disable workflow ─────────────────────────────────────────────
   // The card flips immediately and rolls back if the PUT fails, matching how the
@@ -875,12 +879,13 @@ function DashboardShell() {
         return <PoolsPanel key={id} onClose={() => closePanel(id)} reloadToken={agentsToken} />;
       case "concurrency":
         return (
-          <ConcurrencyPanel
+          <LimitsPanel
             key={id}
             onClose={() => closePanel(id)}
             onOpenRun={(runId) => { addRunId(runId); selectItem({ kind: "run", id: runId }, id); }}
             onOpenWorkflow={(workflowId) => selectItem({ kind: "workflow", id: workflowId }, id)}
             onOpenAgent={(agentId) => selectItem({ kind: "agent", id: agentId }, id)}
+            onOpenRuntime={(runnerId) => selectItem({ kind: "runtime", id: runnerId }, id)}
           />
         );
       case "datasources":

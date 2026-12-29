@@ -4,6 +4,7 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { SWRConfig } from "swr";
 
 class ResizeObserverStub {
   observe() {}
@@ -30,6 +31,7 @@ vi.mock("@/lib/api", async () => {
     updateEvent: vi.fn(),
     fetchWorkflows: vi.fn(async () => []),
     getWorkflowDefinition: vi.fn(),
+    updateWorkflowDefinition: vi.fn(),
     listWorkflowRuns: vi.fn(async () => ({ runs: [], total: 0 })),
     listAgents: vi.fn(async () => []),
     listDatasources: vi.fn(async () => []),
@@ -44,6 +46,7 @@ vi.mock("@/lib/api", async () => {
     listAgentTools: vi.fn(async () => []),
   };
 });
+vi.mock("@/lib/concurrencyApi", () => ({ listConcurrencyLimits: vi.fn(async () => null) }));
 
 // The screens as an older backend leaves them: their short empty states.
 vi.mock("@/lib/statisticsApi", async () => ({
@@ -52,6 +55,7 @@ vi.mock("@/lib/statisticsApi", async () => ({
 }));
 
 import * as api from "@/lib/api";
+import { listConcurrencyLimits } from "@/lib/concurrencyApi";
 import type { Runner } from "@/lib/api";
 import { Dashboard } from "../Dashboard";
 import { PANEL_SCREENS } from "./panelScreens";
@@ -316,6 +320,29 @@ describe("the workflow editor", () => {
     fireEvent.change(screen.getByPlaceholderText("Workflow name…"), { target: { value: "Renamed" } });
     rail("Close Workflows");
     await waitFor(() => expect(dialog()).toBeInTheDocument());
+  });
+
+  it("sends the concurrency limit only when it was changed here", async () => {
+    vi.mocked(api.getWorkflowDefinition).mockResolvedValue({ ...stored, max_concurrency: 2 } as never);
+    vi.mocked(api.updateWorkflowDefinition).mockImplementation(async () => stored as never);
+    vi.mocked(listConcurrencyLimits).mockResolvedValue({ workflows: [], agents: [], runtimes: [] });
+    // A cache of its own: another test may just have asked an older carrier.
+    render(<SWRConfig value={{ provider: () => new Map() }}><Dashboard /></SWRConfig>);
+    rail("Open Workflows");
+    fireEvent.click(await screen.findByText("Dependabot"));
+    await screen.findByText("Ask");
+    const save = async (times: number) => {
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      await waitFor(() => expect(api.updateWorkflowDefinition).toHaveBeenCalledTimes(times));
+      return vi.mocked(api.updateWorkflowDefinition).mock.lastCall?.[1];
+    };
+    expect(await save(1)).not.toHaveProperty("max_concurrency");
+    fireEvent.click(await screen.findByRole("button", { name: "Settings" }));
+    const field = await screen.findByLabelText(/^Runs at once/);
+    expect(field).toHaveValue(2);
+    fireEvent.change(field, { target: { value: "" } });
+    expect(await save(2)).toHaveProperty("max_concurrency", null);
+    await act(async () => {});
   });
 
   it("asks about a new workflow once something was chosen, until it is stored", async () => {
