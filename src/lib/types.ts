@@ -1286,6 +1286,8 @@ export interface EditableWorkflowDefinition {
   }>;
   /** True when this workflow hasn't been POSTed to the API yet. */
   isNew?: boolean;
+  /** A new workflow whose type and settings are still to be chosen; the editor opens on the settings page. */
+  setup?: boolean;
   /** What it was loaded from; a save keeps what the editor does not show. */
   loaded?: LoadedWorkflow;
   layout?: Record<string, { x: number; y: number }>;

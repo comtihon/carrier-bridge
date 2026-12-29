@@ -13,7 +13,7 @@ import {
   MarkerType,
   Panel,
 } from "@xyflow/react";
-import { X, Plus, Trash2, Save, ArrowLeft, ChevronDown, ChevronUp, Lock, Code, Pin, Bot, Pencil, Database, Radio, Search } from "lucide-react";
+import { X, Plus, Trash2, Save, ArrowLeft, ChevronDown, ChevronUp, Lock, Code, Pin, Bot, Pencil, Database, Radio, Search, Settings } from "lucide-react";
 import {
   CORE_SCHEMA,
   DUMP_SCHEMA,
@@ -87,6 +87,7 @@ import { EndRouteField } from "./EndRouteField";
 import { DanglingRoutesField } from "./DanglingRoutesField";
 import { type ApiRoute, edgePlaces, pickDanglingRoutes, pickEndRoutes, withEndRoutes } from "@/lib/endRoutes";
 import { isPassthroughStepType, pickPassthrough } from "@/lib/passthroughStep";
+import { NewWorkflowSettings, WorkflowSettingsFields } from "./WorkflowSettings";
 import { DynamicWorkflowEditor } from "./dynamic/DynamicWorkflowEditor";
 import { configToRFNode, snakePosition, rfNodeToConfig, isAddonNodeType, stepDisplayLabel } from "./workflow-canvas/utils/nodeUtils";
 
@@ -4548,7 +4549,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
   } | null>(null);
 
   // ── View mode ─────────────────────────────────────────────────────────────
-  const [mode, setMode] = useState<"visual" | "yaml">("visual");
+  const [mode, setMode] = useState<"visual" | "yaml" | "settings">("visual");
   const [yamlText, setYamlText] = useState<string>("");
   const [yamlError, setYamlError] = useState<string | null>(null);
 
@@ -5362,11 +5363,12 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
   // ── Render ────────────────────────────────────────────────────────────────
 
   const inYaml = mode === "yaml";
+  const inSettings = mode === "settings";
 
   return (
     <div className="flex flex-col h-full bg-slate-950">
       {/* ── Header ── */}
-      {!hideHeader && <div className="flex items-center gap-3 px-4 py-3 border-b border-slate-800 bg-slate-900/60 shrink-0">
+      {!hideHeader && <div className="flex flex-wrap items-center gap-3 px-4 py-3 border-b border-slate-800 bg-slate-900/60 shrink-0">
         <button onClick={onCancel}
           className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-white transition-colors shrink-0">
           <ArrowLeft className="w-3.5 h-3.5" />
@@ -5374,40 +5376,15 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
         </button>
         <div className="w-px h-4 bg-slate-700 shrink-0" />
 
-        {/* Workflow ID (slug) */}
-        {workflow.isNew && (
-          <>
-            <input type="text" value={workflowId}
-              onChange={(e) => setWorkflowId(e.target.value.toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-_]/g, ""))}
-              disabled={inYaml}
-              className={clsx(
-                "w-36 bg-slate-800 border border-slate-700 rounded-sm px-2 py-1 text-xs text-slate-300 font-mono focus:outline-hidden focus:border-slate-500",
-                inYaml && "opacity-40 cursor-not-allowed",
-              )}
-              placeholder="workflow-id" />
-            <div className="w-px h-4 bg-slate-700 shrink-0" />
-          </>
-        )}
-
         {/* Name */}
         <input type="text" value={workflowName}
           onChange={(e) => setWorkflowName(e.target.value)}
           disabled={readonly || inYaml}
           className={clsx(
-            "flex-1 bg-transparent text-white text-sm font-semibold focus:outline-hidden placeholder-slate-600 min-w-0",
+            "flex-1 bg-transparent text-white text-sm font-semibold focus:outline-hidden placeholder-slate-600 min-w-32",
             (readonly || inYaml) && "cursor-default opacity-60",
           )}
           placeholder="Workflow name…" />
-
-        {/* Description */}
-        <input type="text" value={workflowDesc}
-          onChange={(e) => setWorkflowDesc(e.target.value)}
-          disabled={readonly || inYaml}
-          className={clsx(
-            "w-56 shrink-0 bg-transparent text-slate-400 text-xs focus:outline-hidden placeholder-slate-600",
-            (readonly || inYaml) && "cursor-default opacity-60",
-          )}
-          placeholder="Short description…" />
 
         {/* Error */}
         {saveError && (
@@ -5417,14 +5394,29 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
         )}
 
         <div className="flex items-center gap-2 shrink-0">
+          {/* The settings and the canvas edit the same state; YAML has a copy that has to be applied first. */}
+          <button
+            onClick={() => setMode(inSettings ? "visual" : "settings")}
+            disabled={inYaml}
+            aria-pressed={inSettings}
+            title={inYaml ? "Switch to Visual to open the settings" : "Workflow settings"}
+            className={clsx(
+              "flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-700 text-[11px] font-medium transition-colors disabled:opacity-40",
+              inSettings ? "bg-sky-700 text-white" : "bg-slate-800 text-slate-400 hover:text-slate-200",
+            )}
+          >
+            <Settings className="w-3 h-3" />
+            Settings
+          </button>
+
           {/* Visual / YAML toggle */}
           {!readonly && (
             <div className="flex items-center rounded-lg overflow-hidden border border-slate-700 text-[11px] font-medium">
               <button
-                onClick={inYaml ? switchToVisual : undefined}
+                onClick={inYaml ? switchToVisual : () => setMode("visual")}
                 className={clsx(
                   "px-2.5 py-1.5 transition-colors",
-                  !inYaml ? "bg-sky-700 text-white" : "bg-slate-800 text-slate-400 hover:text-slate-200",
+                  mode === "visual" ? "bg-sky-700 text-white" : "bg-slate-800 text-slate-400 hover:text-slate-200",
                 )}
               >
                 Visual
@@ -5471,6 +5463,28 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
             error={yamlError}
             readonly={readonly}
           />
+        ) : inSettings ? (
+          <div className="flex-1 overflow-y-auto px-6 py-5">
+            <div className="max-w-2xl mx-auto">
+              <WorkflowSettingsFields
+                kind="manual"
+                idEditable={!!workflow.isNew && !readonly}
+                readonly={readonly}
+                value={{
+                  id: workflowId, name: workflowName, description: workflowDesc,
+                  use_meta_llm: useMetaLlm, use_storage: useStorage, brain_access: brainAccess,
+                }}
+                onChange={(patch) => {
+                  if (patch.id !== undefined) setWorkflowId(patch.id);
+                  if (patch.name !== undefined) setWorkflowName(patch.name);
+                  if (patch.description !== undefined) setWorkflowDesc(patch.description);
+                  if (patch.use_meta_llm !== undefined) setUseMetaLlm(patch.use_meta_llm);
+                  if (patch.use_storage !== undefined) setUseStorage(patch.use_storage);
+                  if (patch.brain_access !== undefined) setBrainAccess(patch.brain_access);
+                }}
+              />
+            </div>
+          </div>
         ) : (
           /* Visual graph editor */
           <>
@@ -5673,6 +5687,14 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
 // ─── Export ───────────────────────────────────────────────────────────────────
 
 export function WorkflowEditor(props: WorkflowEditorProps) {
+  // Kept here until the first save: only then does the parent's copy have the choices made on the settings page.
+  const [started, setStarted] = useState<EditableWorkflowDefinition | null>(null);
+  if (!props.workflow.setup) return <StartedWorkflowEditor {...props} />;
+  if (!started) return <NewWorkflowSettings draft={props.workflow} onContinue={setStarted} onCancel={props.onCancel} />;
+  return <StartedWorkflowEditor {...props} workflow={started} />;
+}
+
+function StartedWorkflowEditor(props: WorkflowEditorProps) {
   // A dynamic workflow has no graph to draw: its agents are chosen at run
   // time. The designer shows the orchestration config instead. Decided when the
   // workflow is opened: adding a dynamic step first saves a workflow that has
