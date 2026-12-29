@@ -167,6 +167,7 @@ describe("system items", () => {
   it("are hidden in runs and workflows independently, and the toggle stays with an empty list", async () => {
     vi.mocked(api.getCurrentUser).mockResolvedValue({ ...ME, is_admin: true });
     show();
+    rail("Open Runs");
     fireEvent.click(await screen.findByRole("button", { name: "Show system runs" }));
     await waitFor(() => expect(vi.mocked(api.listWorkflowRuns).mock.calls.at(-1)![4]).toMatchObject({ includeSystem: false }));
     expect(screen.getByRole("button", { name: "Show system runs" })).toHaveAttribute("aria-pressed", "false");
