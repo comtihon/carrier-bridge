@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 vi.mock("./oidc", () => ({ getAccessToken: vi.fn(async () => "tok") }));
 
 import {
-  deleteGitHubApp, listGitHubAppNames, listGitHubApps, saveGitHubApp, startGitHubAppManifest, testGitHubApp,
+  deleteGitHubApp, listGitHubAppNames, listGitHubApps, saveGitHubApp, saveGitHubAppLimits, startGitHubAppManifest, testGitHubApp,
 } from "./api";
 
 const fetchMock = vi.fn();
@@ -54,6 +54,13 @@ describe("additional GitHub Apps", () => {
     respond(204);
     await expect(deleteGitHubApp("workflows")).resolves.toBeUndefined();
     expect(sent()).toMatchObject({ path: "/integrations/github/apps/workflows", method: "DELETE" });
+  });
+
+  it("saves the limits on their own", async () => {
+    respond(200, { name: "approvals" });
+    const limits = { allow: [], deny: [{ workflows: [], repos: ["acme/terraform"], branches: ["main"] }] };
+    await saveGitHubAppLimits("approvals", limits);
+    expect(sent()).toEqual({ path: "/integrations/github/apps/approvals/limits", method: "PUT", body: limits });
   });
 
   it("starts Create on GitHub under the App's name", async () => {

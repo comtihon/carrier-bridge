@@ -22,6 +22,7 @@ import type {
   BrainAccess,
   AppliedSetups,
   GitHubApp,
+  GitHubAppLimits,
   GitHubAppManifestRequest,
   GitHubAppsView,
   GitHubAppUpdate,
@@ -2983,6 +2984,11 @@ export async function listGitHubAppNames(): Promise<string[] | null> {
 
 export async function saveGitHubApp(name: string, update: GitHubAppUpdate): Promise<GitHubApp> {
   return request<GitHubApp>(githubApp(name), { method: "PUT", body: JSON.stringify(update) });
+}
+
+/** Replace what the App may be used for. Its own call: saving the App never touches the limits. */
+export async function saveGitHubAppLimits(name: string, limits: GitHubAppLimits): Promise<GitHubApp> {
+  return request<GitHubApp>(`${githubApp(name)}/limits`, { method: "PUT", body: JSON.stringify(limits) });
 }
 
 /** Delete what is stored here; an App of the deployment with this name is used again. */

@@ -7,6 +7,7 @@ import { installationsText, permissionsText } from "@/lib/githubApps";
 import type { GitHubApp } from "@/lib/types";
 import { ErrorLine, formatWhen, StatusPill } from "./IntegrationSettingsParts";
 import { GitHubAppForm } from "./GitHubAppForm";
+import { GitHubAppLimitsEditor } from "./GitHubAppLimitsEditor";
 
 const iconCls = "p-1 rounded-sm hover:bg-slate-800 text-slate-400 hover:text-slate-100 disabled:opacity-40";
 
@@ -84,6 +85,7 @@ export function GitHubAppRow({ app, editable, kmsAvailable, onStored, onDeleted 
           <p className="flex-1">
             Delete {app.name}? Its stored key is deleted, and steps that name it fail unless the deployment configures an
             App of this name. It stays on GitHub: delete it there to revoke its access.
+            {(app.limits?.allow.length || app.limits?.deny.length) ? " Its limits stay for the next App of this name." : ""}
           </p>
           <button type="button" onClick={() => setConfirming(false)} className="px-2 py-0.5 rounded-sm bg-slate-800 text-slate-300 hover:bg-slate-700">Cancel</button>
           <button type="button" className="px-2 py-0.5 rounded-sm bg-red-700 text-white hover:bg-red-600"
@@ -91,6 +93,9 @@ export function GitHubAppRow({ app, editable, kmsAvailable, onStored, onDeleted 
             Delete
           </button>
         </div>
+      )}
+      {app.limits !== undefined && (
+        <GitHubAppLimitsEditor name={app.name} limits={app.limits} editable={editable} onSaved={onStored} />
       )}
       {editing && (
         <GitHubAppForm app={app} kmsAvailable={kmsAvailable} onCancel={() => setEditing(false)}
