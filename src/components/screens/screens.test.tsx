@@ -238,7 +238,7 @@ describe("without an open panel", () => {
     expect(openItem).toHaveBeenCalledWith({ kind: "workflow", id: "w" });
     fireEvent.click(within(agents).getByRole("button", { name: "Agent 6" }));
     expect(openItem).toHaveBeenLastCalledWith({ kind: "agent", id: "6" });
-    expect(vi.mocked(getStatistics).mock.calls).toEqual(expect.arrayContaining([["runs?top=5", "24h", false], ["agents", "24h", false]]));
+    expect(vi.mocked(getStatistics).mock.calls).toEqual(expect.arrayContaining([["runs?top=5", "24h", true], ["agents", "24h", true]]));
   });
 
   it("only says how to start with an older backend", async () => {
