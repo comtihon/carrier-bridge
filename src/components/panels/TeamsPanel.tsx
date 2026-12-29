@@ -4,10 +4,11 @@ import { useCallback, useEffect, useState } from "react";
 import { Brain, Check, KeyRound, Loader2, Pencil, Plus, Shield, ShieldOff, Trash2, UserCog, UserMinus, Users, X } from "lucide-react";
 import { clsx } from "clsx";
 import {
-  createTeam, deleteTeam, isSuperAdmin, listTeams, listUsers, removeTeamMember, renameTeam, setTeamMember,
+  createTeam, deleteTeam, isSuperAdmin, isTeamAdmin, listTeams, listUsers, removeTeamMember, renameTeam, setTeamMember,
   type CurrentUser, type Team, type TeamMember, type UserInfo,
 } from "@/lib/api";
 import { PanelShell } from "./dock";
+import { TeamRoster } from "./TeamRoster";
 import { SentryIcon } from "../SentryIntegration";
 import type { AdminTab } from "../admin/AdminView";
 
@@ -21,7 +22,7 @@ import type { AdminTab } from "../admin/AdminView";
  *  - a team admin manages their own team's roster: add people who are in no
  *    team yet, remove members, promote or demote. `/teams` and `/users` already
  *    come back scoped to that.
- * Plain members never see this panel; the dock shows their team instead.
+ * Plain members see who is in their team (`TeamRoster`), and change nothing.
  *
  * Super admins also get links to the Users and Login script administration,
  * which open in the centre pane (`onOpenAdmin`).
@@ -33,7 +34,8 @@ export function TeamsPanel({ me, onClose, onOpenAdmin }: {
 }) {
   return (
     <PanelShell id="teams" onClose={onClose}>
-      <TeamsManager me={me} onOpenAdmin={onOpenAdmin} />
+      {isSuperAdmin(me) || isTeamAdmin(me) || !me?.team
+        ? <TeamsManager me={me} onOpenAdmin={onOpenAdmin} /> : <TeamRoster mySub={me.sub} />}
     </PanelShell>
   );
 }
