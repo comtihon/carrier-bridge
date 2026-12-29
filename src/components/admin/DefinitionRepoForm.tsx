@@ -29,6 +29,10 @@ const MODE_HELP: Record<"read_only" | "read_write", string> = {
   read_write: "Saving or deleting an agent or workflow in carrier commits and pushes the file to the branch first.",
 };
 
+const AUTH_LABEL: Record<DefinitionRepoAuthKind, string> = {
+  none: "None", github_app: "GitHub App", token: "Token (HTTPS)", ssh: "SSH key",
+};
+
 const TRUST_WARNING =
   "A trusted repository may bring python and execute steps, docker and k8s agents, brain access and runners: " +
   "whoever can push to it can run code in carrier.";
@@ -198,11 +202,18 @@ export function DefinitionRepoForm({ repo, meSub, teams, users, withTruth = fals
       <fieldset className="space-y-2">
         <legend className="text-[11px] font-semibold text-slate-300">Authentication</legend>
         <div className="flex gap-4">
-          {(["none", "token", "ssh"] as DefinitionRepoAuthKind[]).map((k) => (
+          {(["none", "github_app", "token", "ssh"] as DefinitionRepoAuthKind[]).map((k) => (
             <Radio key={k} name="auth" checked={draft.authKind === k} onChange={() => set("authKind", k)}
-              label={k === "none" ? "None" : k === "token" ? "Token (HTTPS)" : "SSH key"} />
+              label={AUTH_LABEL[k]} />
           ))}
         </div>
+        {draft.authKind === "github_app" && (
+          <p className="text-[10px] text-slate-500">
+            The safest choice for GitHub: nothing secret is stored. Carrier&apos;s GitHub App gets a token for this repository
+            only, for at most an hour. Its installation must include the repository, with the permission Contents
+            {draft.sourceOfTruth === "git" && draft.mode !== "read_write" ? "." : " (read and write)."}
+          </p>
+        )}
         {draft.authKind === "token" && (
           <>
             <Row label="Username" hint="E.g. x-access-token (GitHub) or oauth2 (GitLab)." error={shown.username}>

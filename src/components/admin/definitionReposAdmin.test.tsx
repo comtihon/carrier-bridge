@@ -169,6 +169,23 @@ describe("DefinitionRepoForm", () => {
     });
   });
 
+  it("connects a repository with the GitHub App and asks for no secret", async () => {
+    const onSave = renderForm(null);
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Defs" } });
+    fireEvent.change(screen.getByLabelText("ID"), { target: { value: "defs" } });
+    fireEvent.change(screen.getByLabelText("URL"), { target: { value: "git@github.com:org/defs.git" } });
+    fireEvent.click(screen.getByLabelText("GitHub App"));
+    expect(screen.queryByLabelText("Token")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Add repository" }));
+    expect(await screen.findByText(/needs the https:\/\/ URL/)).toBeInTheDocument();
+    expect(onSave).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText("URL"), { target: { value: "https://github.com/org/defs.git" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add repository" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect(onSave.mock.calls[0][0].auth).toEqual({ kind: "github_app" });
+  });
+
   it("types the secret into a password field", () => {
     renderForm(repo());
     expect(screen.getByLabelText("Token")).toHaveAttribute("type", "password");

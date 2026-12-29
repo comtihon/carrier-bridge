@@ -337,7 +337,7 @@ function RepoRow({ repo, withTruth, busy, visibilityText, onSync, onEdit, onDele
                 </button>
               </div>
               <p className="text-[10px] text-slate-500">
-                Polls every {repo.poll_interval_s}s · prune {repo.prune ? "on" : "off"} · auth {repo.auth?.kind ?? "none"}
+                Polls every {repo.poll_interval_s}s · prune {repo.prune ? "on" : "off"} · auth {(repo.auth?.kind ?? "none").replace("_", " ")}
               </p>
             </div>
           </td>
