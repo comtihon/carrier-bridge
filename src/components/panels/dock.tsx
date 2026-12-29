@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useRef } from "react";
+import { createContext, useContext, useId, useRef } from "react";
 import { clsx } from "clsx";
 import {
   BotMessageSquare, Boxes, Database, Bot, Hourglass, Laptop, Library, ListOrdered, Pin, PinOff, Radio, ShieldAlert, Users, Workflow, X,
@@ -39,6 +39,9 @@ export const PANEL_ORDER: PanelId[] = [
   "runners", "concurrency", "teams",
 ];
 
+/** Panels that are their own main screen: alone they take all free space (`fillingPanel`). */
+export const WIDE_PANELS: ReadonlySet<PanelId> = new Set<PanelId>(["library"]);
+
 /** The rail's top group: the work itself (runs, workflows, what they use). */
 export const RAIL_TOP: PanelId[] = ["copilot", "runs", "approvals", "workflows", "agents", "datasources", "events", "library"];
 /**
@@ -49,27 +52,34 @@ export const RAIL_BOTTOM: PanelId[] = ["runners", "concurrency"];
 /** Right before Administration, below the service icons: Teams (admins only). */
 export const RAIL_TAIL: PanelId[] = ["teams"];
 
-function RailButton({ id, isOpen, badge, onToggle }: {
+function RailButton({ id, isOpen, badge, alert, onToggle }: {
   id: PanelId;
   isOpen: boolean;
   badge?: number;
+  /** Something in it waits for this user: the icon blinks, and says so in words. */
+  alert?: string;
   onToggle: (id: PanelId) => void;
 }) {
+  const alertId = useId();
   const { label, icon: Icon, accent } = PANEL_META[id];
   return (
     <button
       onClick={() => onToggle(id)}
-      title={isOpen ? `Close ${label}` : `Open ${label}`}
+      title={`${isOpen ? "Close" : "Open"} ${label}${alert ? `: ${alert}` : ""}`}
       aria-label={isOpen ? `Close ${label}` : `Open ${label}`}
+      aria-describedby={alert ? alertId : undefined}
       aria-pressed={isOpen}
       className={clsx(
         "relative w-9 h-9 rounded-lg flex items-center justify-center transition-colors",
         isOpen
           ? `bg-slate-800 ${accent}`
-          : "text-slate-500 hover:text-slate-200 hover:bg-slate-800/60",
+          : alert
+            ? `bg-amber-950/60 ${accent} hover:bg-amber-950`
+            : "text-slate-500 hover:text-slate-200 hover:bg-slate-800/60",
       )}
     >
-      <Icon className="w-4 h-4" />
+      <Icon className={clsx("w-4 h-4", alert && "animate-pulse motion-reduce:animate-none")} />
+      {alert && <span id={alertId} className="sr-only">{alert}</span>}
       {isOpen && (
         <span className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-r bg-current" />
       )}
@@ -93,10 +103,12 @@ function RailSeparator() {
  * Runtimes and Concurrency, then the service icons (`footer`), then Teams,
  * then `end` (Administration).
  */
-export function DockRail({ open, onToggle, badges, footer, end, hidden }: {
+export function DockRail({ open, onToggle, badges, alerts, footer, end, hidden }: {
   open: Set<PanelId>;
   onToggle: (id: PanelId) => void;
   badges?: Partial<Record<PanelId, number>>;
+  /** Panels that ask for attention, with the reason, e.g. "3 waiting for you". */
+  alerts?: Partial<Record<PanelId, string>>;
   /** Service icons (backend, gbrain, Sentry health) between Concurrency and Teams. */
   footer?: React.ReactNode;
   /** The very bottom of the rail, after Teams: the Administration entry. */
@@ -105,7 +117,7 @@ export function DockRail({ open, onToggle, badges, footer, end, hidden }: {
   hidden?: Set<PanelId>;
 }) {
   const button = (id: PanelId) => (
-    <RailButton key={id} id={id} isOpen={open.has(id)} badge={badges?.[id]} onToggle={onToggle} />
+    <RailButton key={id} id={id} isOpen={open.has(id)} badge={badges?.[id]} alert={alerts?.[id]} onToggle={onToggle} />
   );
   const tail = RAIL_TAIL.filter((id) => !hidden?.has(id));
   return (
@@ -136,6 +148,8 @@ export interface DockLayout {
   togglePin: (id: PanelId) => void;
   /** Show the panel's own main screen in the main area. */
   showScreen: (id: PanelId) => void;
+  /** The panel that fills the main area; it has no width of its own then. */
+  filling: PanelId | null;
   widthOf: (id: PanelId) => number;
   maxWidth: number;
   startResize: () => void;
@@ -241,9 +255,13 @@ export function PanelShell({ id, onClose, actions, children, bare = false, hidde
 }) {
   const dock = useContext(DockContext);
   const { label, icon: Icon, accent } = PANEL_META[id];
+  const fills = dock?.filling === id;
   return (
-    <aside aria-label={label} style={{ width: dock?.widthOf(id) ?? DEFAULT_PANEL_WIDTH }}
-      className={clsx("relative shrink-0 h-full flex-col border-r border-slate-800 bg-slate-900/50 overflow-hidden", hidden ? "hidden" : "flex")}>
+    <aside aria-label={label} style={fills ? undefined : { width: dock?.widthOf(id) ?? DEFAULT_PANEL_WIDTH }}
+      className={clsx(
+        "relative h-full flex-col border-r border-slate-800 bg-slate-900/50 overflow-hidden",
+        fills ? "flex-1 min-w-140" : "shrink-0", hidden ? "hidden" : "flex",
+      )}>
       {!bare && (
         <div className="flex items-center gap-2 px-3 py-3 border-b border-slate-800 shrink-0">
           <Icon className={clsx("w-4 h-4", accent)} />
@@ -267,7 +285,7 @@ export function PanelShell({ id, onClose, actions, children, bare = false, hidde
         </div>
       )}
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">{children}</div>
-      <PanelResizeHandle id={id} />
+      {!fills && <PanelResizeHandle id={id} />}
     </aside>
   );
 }

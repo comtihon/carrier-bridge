@@ -6,6 +6,9 @@ import {
   deleteUser, getLoginScript, listTeams, listUsers, setUserTeam,
   type CurrentUser, type LoginScriptSource, type Team, type TeamRole, type UserInfo,
 } from "@/lib/api";
+import { APPROVAL_LEVELS } from "@/lib/approvalLevels";
+import { setUserApprovals } from "@/lib/listsApi";
+import type { ApprovalLevel } from "@/lib/types";
 
 const SUPER_ADMIN_HINT =
   "Super admin comes from the identity provider's roles. Change it there; it applies at the user's next login.";
@@ -81,6 +84,8 @@ export function UsersAdmin({ me }: { me: CurrentUser | null }) {
   }, [load]);
 
   const q = query.trim().toLowerCase();
+  // Older backends know no levels: everybody may answer what they see.
+  const withApprovals = users.some((u) => u.approvals !== undefined);
   const shown = useMemo(() => users.filter((u) => matches(u, q)), [users, q]);
 
   return (
@@ -119,6 +124,9 @@ export function UsersAdmin({ me }: { me: CurrentUser | null }) {
               <tr className="text-left text-[10px] uppercase tracking-wide text-slate-500 border-b border-slate-800">
                 <th className="py-1.5 pr-3 font-semibold">User</th>
                 <th className="py-1.5 pr-3 font-semibold">Team</th>
+                {withApprovals && (
+                  <th className="py-1.5 pr-3 font-semibold" title="Which approvals the user may answer">Approvals</th>
+                )}
                 <th className="py-1.5 pr-3 font-semibold">Roles</th>
                 <th className="py-1.5 pr-3 font-semibold">Last seen</th>
                 <th className="py-1.5 font-semibold sr-only">Actions</th>
@@ -129,6 +137,7 @@ export function UsersAdmin({ me }: { me: CurrentUser | null }) {
                 <UserRow key={u.sub} user={u} teams={teams} isMe={u.sub === me?.sub}
                   busy={busy === u.sub}
                   onSetTeam={(teamId, role) => act(u.sub, () => setUserTeam(u.sub, teamId, role))}
+                  onSetApprovals={withApprovals ? (level) => act(u.sub, () => setUserApprovals(u.sub, level)) : undefined}
                   onDelete={() => act(u.sub, () => deleteUser(u.sub))} />
               ))}
             </tbody>
@@ -139,12 +148,14 @@ export function UsersAdmin({ me }: { me: CurrentUser | null }) {
   );
 }
 
-function UserRow({ user, teams, isMe, busy, onSetTeam, onDelete }: {
+function UserRow({ user, teams, isMe, busy, onSetTeam, onSetApprovals, onDelete }: {
   user: UserInfo;
   teams: Team[];
   isMe: boolean;
   busy: boolean;
   onSetTeam: (teamId: string | null, role: TeamRole) => void;
+  /** Absent: the backend knows no approval levels, and the table has no column for them. */
+  onSetApprovals?: (level: ApprovalLevel) => void;
   onDelete: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
@@ -189,6 +200,16 @@ function UserRow({ user, teams, isMe, busy, onSetTeam, onDelete }: {
             {busy && <Loader2 className="w-3 h-3 text-slate-500 animate-spin" />}
           </div>
         </td>
+        {onSetApprovals && (
+          <td className="py-2 pr-3">
+            <select aria-label={`Approvals of ${label}`} value={user.approvals ?? "all"} disabled={busy}
+              title={APPROVAL_LEVELS.find((l) => l.value === (user.approvals ?? "all"))?.hint}
+              onChange={(e) => onSetApprovals(e.target.value as ApprovalLevel)}
+              className="bg-slate-800 border border-slate-700 rounded-sm px-1.5 py-1 text-[11px] text-slate-200 focus:outline-hidden focus:border-emerald-500 disabled:opacity-50">
+              {APPROVAL_LEVELS.map((l) => <option key={l.value} value={l.value} title={l.hint}>{l.label}</option>)}
+            </select>
+          </td>
+        )}
         <td className="py-2 pr-3">
           <div className="flex flex-wrap gap-1">
             {(user.roles ?? []).length === 0 && <span className="text-[10px] text-slate-600">—</span>}
@@ -210,7 +231,7 @@ function UserRow({ user, teams, isMe, busy, onSetTeam, onDelete }: {
       </tr>
       {confirming && (
         <tr>
-          <td colSpan={5} className="pb-2">
+          <td colSpan={onSetApprovals ? 6 : 5} className="pb-2">
             <div className="text-[11px] text-slate-400 bg-red-950/20 border border-red-900/60 rounded-sm px-2 py-1.5 flex items-center gap-2">
               <p className="flex-1">
                 Delete <span className="text-slate-200">{label}</span>? Their stored record and team membership are removed.

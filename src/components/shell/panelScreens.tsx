@@ -4,6 +4,7 @@ import { CopilotScreen } from "../chat/CopilotScreen";
 import { ConcurrencyScreen } from "../concurrency/ConcurrencyScreen";
 import type { PanelId } from "../panels/dock";
 import { AgentsScreen } from "../screens/AgentsScreen";
+import { ApprovalsScreen } from "../screens/ApprovalsScreen";
 import { DatasourcesScreen } from "../screens/DatasourcesScreen";
 import { EventsScreen } from "../screens/EventsScreen";
 import { RunsScreen } from "../screens/RunsScreen";
@@ -23,6 +24,7 @@ export { EmptyPanelScreen, type PanelScreenProps };
 export const PANEL_SCREENS: Partial<Record<PanelId, React.ComponentType<PanelScreenProps>>> = {
   copilot: CopilotScreen,
   runs: RunsScreen,
+  approvals: ApprovalsScreen,
   workflows: WorkflowsScreen,
   agents: AgentsScreen,
   datasources: DatasourcesScreen,

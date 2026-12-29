@@ -6,6 +6,8 @@ import { Layers, Search, X } from "lucide-react";
 import { RunCard } from "./RunCard";
 import { RunGroupList } from "./RunGroupList";
 import { RunStatusFilter, matchesAnyStatus } from "./RunStatusFilter";
+import { SystemItemsToggle } from "./SystemItemsToggle";
+import type { SystemFilter } from "@/hooks/useSystemItems";
 import { usePersistentBoolean } from "@/hooks/usePersistentBoolean";
 import type { WorkflowRun, WorkflowStatus } from "@/lib/types";
 
@@ -25,17 +27,22 @@ interface Props {
   onNext?: () => void;
   /** Workflows the user hid: their runs stay out of the grouped view too. */
   excludeWorkflowIds?: string[];
+  /** Whether runs of system workflows are listed; no toggle without it. */
+  systemFilter?: SystemFilter;
+  /** The "group by workflow" choice, for a caller that orders the runs by it. Kept here otherwise. */
+  grouping?: [grouped: boolean, setGrouped: (grouped: boolean) => void];
 }
 
 const NO_EXCLUDED: string[] = [];
 
 export function WorkflowList({
   runIds, runs, selectedRunId, onSelect, onRemove, page, total, pageSize, onPrev, onNext,
-  excludeWorkflowIds = NO_EXCLUDED,
+  excludeWorkflowIds = NO_EXCLUDED, systemFilter, grouping,
 }: Props) {
   const [search, setSearch] = useState("");
   const [statuses, setStatuses] = useState<Set<WorkflowStatus>>(() => new Set());
-  const [grouped, setGrouped] = usePersistentBoolean(GROUP_RUNS_KEY, false);
+  const ownGrouping = usePersistentBoolean(GROUP_RUNS_KEY, false);
+  const [grouped, setGrouped] = grouping ?? ownGrouping;
 
   const filteredIds = useMemo(() => {
     return runIds.filter((id) => {
@@ -55,7 +62,9 @@ export function WorkflowList({
 
   const isFiltered = search !== "" || statuses.size > 0;
 
-  if (runIds.length === 0 && !grouped) {
+  // With system items hidden the list can be empty for that reason alone: the
+  // toggle has to stay in reach.
+  if (runIds.length === 0 && !grouped && !systemFilter?.available) {
     return (
       <div className="flex flex-col items-center justify-center h-full gap-3 px-4 text-center">
         <p className="text-3xl">🤖</p>
@@ -92,6 +101,7 @@ export function WorkflowList({
           )}
         </div>
         <RunStatusFilter selected={statuses} onChange={setStatuses} />
+        {systemFilter && <SystemItemsToggle filter={systemFilter} items="runs" />}
         <button
           type="button"
           onClick={() => setGrouped(!grouped)}
@@ -109,12 +119,14 @@ export function WorkflowList({
 
       {grouped ? (
         <RunGroupList search={search} statuses={statuses} excludeWorkflowIds={excludeWorkflowIds}
-          selectedRunId={selectedRunId} onSelect={onSelect} />
+          includeSystem={systemFilter?.includeSystem} selectedRunId={selectedRunId} onSelect={onSelect} />
       ) : (
         <>
           {/* List */}
           <div className="flex flex-col gap-1 overflow-y-auto pr-1 flex-1 min-h-0">
-            {filteredIds.length === 0 ? (
+            {runIds.length === 0 ? (
+              <p className="text-xs text-slate-500 text-center py-4">No runs yet.</p>
+            ) : filteredIds.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-20 gap-1.5 text-center">
                 <p className="text-xs text-slate-500">No runs match your filter.</p>
                 <button

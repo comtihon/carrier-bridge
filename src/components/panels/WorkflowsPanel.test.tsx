@@ -61,4 +61,36 @@ describe("WorkflowsPanel", () => {
     expect(onNew).toHaveBeenCalledTimes(1);
     expect(document.body.innerHTML).not.toMatch(/dynamic/i);
   });
+
+  const names = (within_: HTMLElement = document.body) =>
+    within(within_).getAllByText(/^Name /).map((n) => n.textContent);
+
+  it("puts starred workflows on top, those of an integration too", () => {
+    renderPanel({ workflows: LIST.map((w) => ({ ...w, starred: w.id === "ours" || w.id === "pack" })) });
+    expect(names()).toEqual(["Name ours", "Name pack", "Name priv", "Name auto"]);
+    expect(screen.queryByTestId("workflow-stack-gbrain")).toBeNull();
+  });
+
+  it("has a Starred group when grouped, and lists a starred workflow only there", () => {
+    localStorage.setItem("carrier-bridge.workflows.groupByTeam", "true");
+    renderPanel({ workflows: LIST.map((w) => ({ ...w, starred: w.id === "ours" })) });
+    expect(screen.getAllByRole("region").map((r) => r.getAttribute("aria-label"))).toEqual(["Starred", "Public", "Private"]);
+    expect(names(screen.getByRole("region", { name: "Starred" }))).toEqual(["Name ours"]);
+  });
+
+  it("stars from the card without opening it, right before the eye", () => {
+    const onToggleStar = vi.fn();
+    const { onOpen } = renderPanel({ workflows: [wf("a", { starred: false })], onToggleStar });
+    const star = screen.getByRole("button", { name: "Star Name a" });
+    expect(star).toHaveAttribute("aria-pressed", "false");
+    expect(star.nextElementSibling).toBe(screen.getByRole("button", { name: /^Hide/ }));
+    fireEvent.click(star);
+    expect(onToggleStar).toHaveBeenCalledWith("a");
+    expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it("has no star on a backend that knows none", () => {
+    renderPanel({ onToggleStar: vi.fn() });
+    expect(screen.queryByRole("button", { name: /^Star / })).toBeNull();
+  });
 });

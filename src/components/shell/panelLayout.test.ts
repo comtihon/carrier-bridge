@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  MIN_PANEL_WIDTH, activatePanelIn, activePanel, availableWidth, closePanelIn, fitPanels, maxPanelWidth,
+  MIN_PANEL_WIDTH, activatePanelIn, activePanel, availableWidth, closePanelIn, fillingPanel, fitPanels, maxPanelWidth,
   openPanelIn, resizePanel, togglePinIn, type DockState,
 } from "./panelLayout";
 
@@ -61,5 +61,16 @@ describe("panel widths", () => {
     expect(total(fitPanels(widths, 700))).toBeLessThanOrEqual(700);
     expect(fitPanels(widths, 100)).toEqual({ a: MIN_PANEL_WIDTH, b: MIN_PANEL_WIDTH });
     expect(availableWidth(100)).toBe(0);
+  });
+});
+
+describe("the panel that fills the main area", () => {
+  const wide = new Set(["library"]);
+
+  it("is a wide one, used last, with nothing open", () => {
+    expect(fillingPanel("library", true, wide)).toBe("library");
+    expect(fillingPanel("library", false, wide)).toBeNull();
+    expect(fillingPanel("runs", true, wide)).toBeNull();
+    expect(fillingPanel(null, true, wide)).toBeNull();
   });
 });

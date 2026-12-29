@@ -20,7 +20,7 @@ const EDITED_STEP_TYPES = new Set<string>([
  * hold a second copy, which would bring back on save what the user cleared.
  */
 const OWNED_KEYS = new Set([
-  "id", "type", "name", "description", "when", "max_loops", "success_criteria", "fail_criteria", ...ROUTING_KEYS,
+  "id", "type", "name", "description", "when", "approvers", "max_loops", "success_criteria", "fail_criteria", ...ROUTING_KEYS,
 ]);
 
 /** The fields of a raw API step that belong to its type. */

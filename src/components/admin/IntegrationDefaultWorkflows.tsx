@@ -56,7 +56,9 @@ export function IntegrationDefaultWorkflows({ integration, onOpenWorkflow, teamI
       const res = await recreateDefaultWorkflows(integration, teamId);
       const recreated = res?.recreated?.length ?? 0;
       const created = res?.created?.length ?? 0;
-      setNotice(`Reset ${recreated} and created ${created} default workflow${recreated + created === 1 ? "" : "s"}.`);
+      const switchedOn = res?.switched_on ?? [];
+      setNotice(`Reset ${recreated} and created ${created} default workflow${recreated + created === 1 ? "" : "s"}.${
+        switchedOn.length ? ` Switched on, as they took over work of one that was on: ${switchedOn.join(", ")}.` : ""}`);
       await reload();
     } catch (err) {
       setActionError(errorText(err, "Recreate failed"));
@@ -133,6 +135,7 @@ export function IntegrationDefaultWorkflows({ integration, onOpenWorkflow, teamI
           {entries.map((e) => {
             const st = STATE_TEXT[e.state] ?? STATE_TEXT.default;
             const id = e.workflow_id;
+            const elsewhere = !!e.per_server && !!e.scope && e.scope !== (teamId ?? "global");
             const outdated = !!e.pack_version && !!e.installed_version && e.pack_version !== e.installed_version;
             return (
               <li key={e.default_key} data-testid={`default-workflow-${e.default_key}`} data-state={e.state}
@@ -144,6 +147,12 @@ export function IntegrationDefaultWorkflows({ integration, onOpenWorkflow, teamI
                     <span title={st.hint} className={clsx("px-1.5 py-px rounded-sm border text-[9px] font-semibold shrink-0", st.cls)}>
                       {st.label}
                     </span>
+                    {e.per_server && (
+                      <span title={`All brains on the same server share this workflow${elsewhere ? "; it belongs to another of them" : ""}.`}
+                        className="px-1.5 py-px rounded-sm border border-slate-600 text-slate-300 text-[9px] font-semibold shrink-0">
+                        {elsewhere ? "One per server, in another brain" : "One per server"}
+                      </span>
+                    )}
                     {outdated && (
                       <span data-testid={`default-workflow-${e.default_key}-update`}
                         title={`Installed ${e.installed_version}, the integration now ships ${e.pack_version}`}
@@ -153,6 +162,11 @@ export function IntegrationDefaultWorkflows({ integration, onOpenWorkflow, teamI
                     )}
                   </div>
                   {e.description && <p className="text-[10px] text-slate-500 line-clamp-2">{e.description}</p>}
+                  {!!e.duplicates?.length && (
+                    <p className="text-[10px] text-amber-400 break-words">
+                      Left-over copies, can be deleted: <span className="font-mono">{e.duplicates.join(", ")}</span>
+                    </p>
+                  )}
                 </div>
                 <span className="flex-1" />
                 {id && (
@@ -193,7 +207,10 @@ export function IntegrationDefaultWorkflows({ integration, onOpenWorkflow, teamI
               Every default {label} workflow is reset to the integration&apos;s version: edits made to them are lost.
               Deleted defaults are created again (switched off).
             </p>
-            <p>Each workflow keeps whether it is switched on or off.</p>
+            <p>
+              Each workflow keeps whether it is switched on or off.
+              {entries?.some((e) => e.per_server) && " One that takes over work of a workflow that is on is switched on."}
+            </p>
             <p className="text-slate-400">Copies you made with &quot;Duplicate&quot; are never touched.</p>
           </div>
           <div className="flex justify-end gap-2">

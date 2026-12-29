@@ -1,14 +1,19 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, Check, Clock, Loader2, ShieldAlert, Sparkles, X } from "lucide-react";
 import { clsx } from "clsx";
 import { decideApproval, listApprovals, vetoApproval } from "@/lib/api";
-import type { ApprovalCaseStatus, ApprovalCaseSummary } from "@/lib/types";
+import { listRunsToApprove } from "@/lib/listsApi";
+import type { ApprovalCaseStatus, ApprovalCaseSummary, WorkflowRun } from "@/lib/types";
+import { useCurrentUser } from "../Visibility";
+import { WaitingRunRow } from "./WaitingRunRow";
 import { PanelShell } from "./dock";
 
 /**
- * Approvals: every destructive data-source call the platform has held.
+ * Approvals: every destructive data-source call the platform has held, and the
+ * runs that wait at an approval step. Only what the user may answer: the
+ * backend decides that.
  *
  * Two lists in one, separated by a filter rather than a tab, because they are
  * the same rows at different ages — a pending case becomes a history entry
@@ -177,40 +182,48 @@ function CaseRow({ item, now, onAct, onOpen, selected, busy }: {
   );
 }
 
-export function ApprovalsPanel({ onClose, onOpen, selectedId, reloadToken }: {
+export function ApprovalsPanel({ onClose, onOpen, onOpenRun, selectedId, selectedRunId, reloadToken }: {
   onClose: () => void;
   /** Opens the case in the centre pane. Absent leaves rows unclickable. */
   onOpen?: (item: ApprovalCaseSummary) => void;
   /** The case the centre pane is showing, so the queue marks its place. */
   selectedId?: string | null;
+  /** Opens a waiting run, which is answered there. */
+  onOpenRun?: (runId: string) => void;
+  selectedRunId?: string | null;
   /** Bumped elsewhere (a run approved from its own panel) to refresh here. */
   reloadToken?: number;
 }) {
   const [filter, setFilter] = useState<ApprovalCaseStatus | "all">("pending");
   const [items, setItems] = useState<ApprovalCaseSummary[]>([]);
+  const [waiting, setWaiting] = useState<WorkflowRun[]>([]);
+  // Older backends do not say which runs are the user's to answer.
+  const knowsRuns = useCurrentUser()?.approvals !== undefined;
+  // Runs are only listed while they wait: nothing says later who decided what.
+  const withRuns = knowsRuns && (filter === "pending" || filter === "all");
+  // Only the last question's answer counts: filters are switched faster than they load.
+  const request = useRef(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
 
   const load = useCallback(async () => {
+    const current = ++request.current;
     setLoading(true);
-    setError(null);
-    try {
-      // Summaries: the row below reads a dozen short fields, and the detail
-      // page re-reads the case by id anyway.
-      const body = await listApprovals({
-        status: filter === "all" ? undefined : filter,
-        limit: 50,
-        view: "summary",
-      });
-      setItems(body.items);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load approvals");
-    } finally {
-      setLoading(false);
-    }
-  }, [filter]);
+    // Summaries: the row below reads a dozen short fields, and the detail
+    // page re-reads the case by id anyway.
+    const [cases, runs] = await Promise.allSettled([
+      listApprovals({ status: filter === "all" ? undefined : filter, limit: 50, view: "summary" }),
+      withRuns ? listRunsToApprove() : Promise.resolve([]),
+    ]);
+    if (request.current !== current) return;
+    if (cases.status === "fulfilled") setItems(cases.value.items);
+    if (runs.status === "fulfilled") setWaiting(runs.value);
+    const failed = [cases, runs].find((result) => result.status === "rejected");
+    setError(!failed ? null : failed.reason instanceof Error ? failed.reason.message : "Failed to load approvals");
+    setLoading(false);
+  }, [filter, withRuns]);
 
   useEffect(() => { load(); }, [load, reloadToken]);
 
@@ -254,6 +267,7 @@ export function ApprovalsPanel({ onClose, onOpen, selectedId, reloadToken }: {
           <button
             key={f.value}
             onClick={() => setFilter(f.value)}
+            aria-pressed={filter === f.value}
             className={clsx(
               "px-2 py-1 rounded-lg text-[10px] font-semibold transition-colors",
               filter === f.value
@@ -267,7 +281,7 @@ export function ApprovalsPanel({ onClose, onOpen, selectedId, reloadToken }: {
       </div>
 
       <div className="flex-1 overflow-y-auto p-2 space-y-1.5">
-        {loading && items.length === 0 && (
+        {loading && items.length + waiting.length === 0 && (
           <p className="text-[10px] text-slate-500 text-center py-3">Loading…</p>
         )}
         {error && (
@@ -275,7 +289,7 @@ export function ApprovalsPanel({ onClose, onOpen, selectedId, reloadToken }: {
             {error}
           </p>
         )}
-        {!loading && !error && items.length === 0 && (
+        {!loading && !error && items.length + waiting.length === 0 && (
           <div className="flex flex-col items-center justify-center h-32 gap-2 text-center">
             <p className="text-2xl">🛡️</p>
             <p className="text-xs text-slate-500">
@@ -283,6 +297,9 @@ export function ApprovalsPanel({ onClose, onOpen, selectedId, reloadToken }: {
             </p>
           </div>
         )}
+        {waiting.map((run) => (
+          <WaitingRunRow key={run.id} run={run} selected={selectedRunId === run.id} onOpen={onOpenRun} />
+        ))}
         {items.map((item) => (
           <CaseRow
             key={item.id}
@@ -294,7 +311,7 @@ export function ApprovalsPanel({ onClose, onOpen, selectedId, reloadToken }: {
             busy={busyId === item.id}
           />
         ))}
-        {loading && items.length > 0 && (
+        {loading && items.length + waiting.length > 0 && (
           <Loader2 className="w-3 h-3 mx-auto text-slate-600 animate-spin" />
         )}
       </div>

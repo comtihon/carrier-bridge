@@ -3,6 +3,7 @@
 import { AgentRolesSection } from "./AgentRolesSection";
 import { AutocleanSection } from "./AutocleanSection";
 import { ChatSettingsSection } from "./chat/ChatSettingsSection";
+import { LibrarySearchSettings } from "./LibrarySearchSettings";
 
 /**
  * Administration > General: settings that apply to everyone, one section per
@@ -13,6 +14,7 @@ const SECTIONS: Array<{ id: string; Section: React.ComponentType }> = [
   { id: "chat", Section: ChatSettingsSection },
   { id: "agent-roles", Section: AgentRolesSection },
   { id: "autoclean", Section: AutocleanSection },
+  { id: "library", Section: LibrarySearchSettings },
 ];
 
 export function GeneralSection({ title, description, children }: {

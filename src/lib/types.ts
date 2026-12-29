@@ -153,6 +153,9 @@ export interface ApprovalCase {
   summary?: string;
 }
 
+/** Which approvals a user may answer: all they see, their team's, only those that name them, or none. */
+export type ApprovalLevel = "all" | "team" | "personal" | "none";
+
 /**
  * A queue row: an approval case without the fields nobody reads in a list.
  *
@@ -316,6 +319,8 @@ export interface WorkflowRun {
    * means re-reading it by id.
    */
   partial?: boolean;
+  /** Only while it waits for people: whether the decision is the caller's. Absent on older backends. */
+  can_approve?: boolean;
   /** "job" for a dynamic-workflow job attempt (a child of parent_run_id). */
   kind?: "workflow" | "job";
   parent_run_id?: string | null;
@@ -868,12 +873,18 @@ export interface DefaultWorkflowEntry {
   installed_version?: string | null;
   /** "global" or a team id: whose brain these defaults belong to. */
   scope?: string | null;
+  /** One for all brains on the same server; `scope` may then be another brain than was asked for. */
+  per_server?: boolean;
+  /** Workflow ids of left-over copies of a per-server workflow in other scopes. */
+  duplicates?: string[];
 }
 
 /** `POST /integrations/{integration}/default-workflows/recreate`. */
 export interface RecreateDefaultWorkflowsResult {
   recreated: string[];
   created: string[];
+  /** Switched on because they took over work of a workflow that was on. */
+  switched_on?: string[];
 }
 
 /** One entry of the step-type catalogue (`GET /step-types`). */
@@ -907,6 +918,10 @@ export interface WorkflowDefinition extends Ownership, Sharing, IntegrationWorkf
   /** False means the backend refuses every trigger and every manual start.
    *  Absent (older backends) reads as enabled. */
   enabled?: boolean;
+  /** Starred by the caller; absent on older backends. */
+  starred?: boolean;
+  /** Carrier's own or an integration's; absent on older backends. */
+  system?: boolean;
   steps: WorkflowStepDefinition[];
 }
 
@@ -1095,6 +1110,8 @@ export interface EditableNodeConfig {
   loaded?: Record<string, unknown>;
   /** Condition for running the step at all; routes have their own. */
   when?: string;
+  /** People (email or user id) who may answer this step's approvals, besides the workflow's own. */
+  approvers?: string[];
   /** Routes to `END`, which the canvas draws no edge for (see `endRoutes`). */
   end_routes?: EndRoute[];
   /** Routes to steps that do not exist, which the canvas draws no edge for either. */
@@ -1319,6 +1336,8 @@ export interface EditableWorkflowDefinition {
   use_storage?: boolean;
   /** Shared company memory (gbrain) for this workflow's agents; caps each agent's own setting. */
   brain_access?: BrainAccess;
+  /** People (email or user id) who may answer its approvals; undefined when the backend has none. */
+  approvers?: string[];
   /** Runs at once; none: no limit. */
   max_concurrency?: number | null;
   nodes: EditableNodeConfig[];
