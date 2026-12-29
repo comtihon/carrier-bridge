@@ -92,7 +92,7 @@ export function ThreadList({ selectedId, onOpen, onOpenDraft, onDeleted }: {
             <button key={draft.workflow_id} type="button" onClick={() => onOpenDraft(draft.workflow_id)}
               className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-slate-800/60 text-left">
               <FilePen className="w-3.5 h-3.5 shrink-0 text-amber-300" />
-              <span className="truncate text-xs text-slate-200">{draft.name}</span>
+              <span className="truncate text-xs text-slate-200">{draft.name || draft.workflow_id}</span>
             </button>
           ))}
         </section>

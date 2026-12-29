@@ -54,7 +54,7 @@ export function UseLine({ standing: s }: { standing: UsageStanding }) {
   const capped = s.caps !== null;
   return (
     <p className={`text-[11px] ${s.state === "blocked" ? "text-red-300" : s.state === "warning" ? "text-amber-300" : "text-slate-400"}`}>
-      Used this {s.period}: {standingParts(s).join(", ")}
+      Used {s.period === "day" ? "today" : "this month"}: {standingParts(s).join(", ")}
       {capped && ` (${Math.floor(s.part * 100)}%${s.state === "blocked" ? ", blocked" : ""}); resets ${formatClock(s.resets_at)}`}
     </p>
   );

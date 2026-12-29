@@ -46,7 +46,7 @@ export function DraftPane({ workflowId, busy = false, onOpenWorkflow, onPublishe
   return (
     <DraftContent draft={draft} busy={busy} reload={() => reload()} onOpenWorkflow={onOpenWorkflow}
       onDiscarded={() => setPublished(null)}
-      onPublished={() => { setPublished(draft.name); onPublished?.(workflowId); }} />
+      onPublished={() => { setPublished(draft.name || draft.workflow_id); onPublished?.(workflowId); }} />
   );
 }
 
@@ -71,10 +71,13 @@ function DraftContent({ draft, busy, reload, onOpenWorkflow, onPublished, onDisc
   onPublished: () => void;
   onDiscarded: () => void;
 }) {
-  const { workflow_id: id, name, is_new: isNew, revision, live_changed: liveChanged, definition } = draft;
+  const { workflow_id: id, is_new: isNew, revision, live_changed: liveChanged, definition } = draft;
+  const name = draft.name || id;
   const edits = useDraftEdits(id);
   const forget = useForgetDraft();
   const [dialog, setDialog] = useState<"overwrite" | "discard" | null>(null);
+  // Who or what changed the live workflow, in the backend's words.
+  const [conflict, setConflict] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [stepId, setStepId] = useState<string | null>(null);
@@ -96,7 +99,10 @@ function DraftContent({ draft, busy, reload, onOpenWorkflow, onPublished, onDisc
     if (now === null) return;
     if (isApiStatus(err, 409)) {
       if (now && now.revision !== revision) return setError("The draft was edited meanwhile. Look at it again, then publish.");
-      if (!overwrite) return setDialog("overwrite");
+      if (!overwrite) {
+        setConflict(message);
+        return setDialog("overwrite");
+      }
     }
     setError(message);
   }
@@ -175,7 +181,7 @@ function DraftContent({ draft, busy, reload, onOpenWorkflow, onPublished, onDisc
         <ul aria-label="Problems of the draft" className="shrink-0 max-h-32 overflow-y-auto border-b border-slate-800 px-3 py-2 space-y-1">
           {problems.map((problem, i) => (
             <li key={i} className={clsx("text-[11px] wrap-break-word", problem.severity === "error" ? "text-red-300" : "text-amber-300")}>
-              <span className="font-semibold">{problem.severity === "error" ? "Error" : "Warning"}</span>
+              <span className="font-semibold">{problem.severity === "error" ? "Error" : "Note"}</span>
               {problem.step_id && (
                 <> in <button type="button" onClick={() => setStepId(problem.step_id ?? null)} className="font-mono underline underline-offset-2">{problem.step_id}</button></>
               )}
@@ -210,8 +216,9 @@ function DraftContent({ draft, busy, reload, onOpenWorkflow, onPublished, onDisc
 
       {dialog === "overwrite" && (
         <ConfirmDialog title="The live workflow has changed" confirm="Publish and overwrite" onConfirm={overwrite} onClose={() => setDialog(null)}>
-          Somebody saved &quot;{name}&quot; after this draft was begun. Publishing replaces their changes with the draft.
-          To keep them, cancel and look at the live workflow first.
+          {conflict && <p className="mb-2 text-slate-300">{conflict}</p>}
+          The live version of &quot;{name}&quot; is not the one this draft was begun from. Publishing replaces it with the draft.
+          To keep what others changed, cancel and look at the live workflow first.
         </ConfirmDialog>
       )}
       {dialog === "discard" && (

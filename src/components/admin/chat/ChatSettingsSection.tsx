@@ -52,7 +52,7 @@ function summaryOf(entry: TeamChatSettings | UserChatSettings, standing: UsageSt
   return [
     ...(engine ? [`runs on ${engine.kind === "llm" ? engine.model ?? engine.provider ?? "the default LLM" : engine.kind === "agent" ? "an agent" : "a runtime"}`] : []),
     ...(entry.tools ? [entry.tools.length === 0 ? "no tools" : `${entry.tools.length} tool ${entry.tools.length === 1 ? "group" : "groups or tools"}`] : []),
-    ...(hasCap(entry.caps) ? [standing ? `${standingParts(standing).join(", ")} this ${standing.period}` : "limited"] : []),
+    ...(hasCap(entry.caps) ? [standing ? `${standingParts(standing).join(", ")} ${standing.period === "day" ? "today" : "this month"}` : "limited"] : []),
   ].join(" · ") || "nothing set yet";
 }
 

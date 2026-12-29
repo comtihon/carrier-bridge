@@ -17,7 +17,7 @@ export interface ChatThread {
   title: string | null;
   status: ThreadStatus;
   error?: string | null;
-  /** Ids of the workflows it drafted, published or not. */
+  /** Ids of the workflows it drafted, published or not, the latest last. */
   workflows?: string[];
   /** Null for threads from before the backend kept dates. */
   created_at?: string | null;
@@ -98,6 +98,7 @@ export type DraftChange =
   | { in: "settings"; field: string; change: DraftChangeKind };
 
 export interface DraftProblem {
+  /** "error": it cannot be started; "notice": good to know. */
   severity: string;
   workflow_id?: string | null;
   step_id?: string | null;
@@ -106,7 +107,7 @@ export interface DraftProblem {
 
 export interface WorkflowDraftSummary {
   workflow_id: string;
-  name: string;
+  name: string | null;
   /** There is no live workflow yet. */
   is_new: boolean;
   revision: number;

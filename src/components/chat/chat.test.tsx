@@ -177,13 +177,28 @@ describe("threads", () => {
     expect(screen.getByText("Context provided")).toBeInTheDocument();
   });
 
+  it("takes a message instead of answers, and then no longer offers to answer", async () => {
+    vi.mocked(chat.getChatThread).mockResolvedValue({ ...threads[1], messages: [], questions: ["Which team?"] });
+    await openCopilot();
+    fireEvent.click(screen.getByRole("button", { name: /^Thread two/ }));
+    await screen.findByText("Which team?");
+    await ask("two", "never mind");
+    expect(screen.getByText("Which team?")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Submit" })).toBeNull();
+  });
+
   it("starts, renames and deletes one, asking first in the app", async () => {
     vi.mocked(chat.createChatThread).mockImplementation(async () => {
       const made = thread("new", { status: "not_started" });
       threads = [made, ...threads];
       return made;
     });
-    vi.mocked(chat.renameChatThread).mockImplementation(async (id, title) => ({ ...thread(id), title }));
+    // Kept, as a backend does: the list can be read again at any time.
+    vi.mocked(chat.renameChatThread).mockImplementation(async (id, title) => {
+      threads = threads.map((t) => (t.id === id ? { ...t, title } : t));
+      return threads.find((t) => t.id === id)!;
+    });
+    vi.mocked(chat.deleteChatThread).mockImplementation(async (id) => { threads = threads.filter((t) => t.id !== id); });
     await openCopilot();
     fireEvent.click(within(screen.getByRole("complementary", { name: "Copilot" })).getByRole("button", { name: "New thread" }));
     expect(await screen.findByLabelText("Message")).toBeInTheDocument();
@@ -276,6 +291,7 @@ describe("a workflow draft", () => {
     });
     fireEvent.click(within(await pane()).getByRole("button", { name: "Publish" }));
     const dialog = await screen.findByRole("dialog", { name: "The live workflow has changed" });
+    expect(within(dialog).getByText("The live workflow changed")).toBeInTheDocument();
     expect(chat.publishWorkflowDraft).toHaveBeenLastCalledWith("inv", { revision: 3 });
     vi.mocked(chat.publishWorkflowDraft).mockImplementationOnce(async () => { drafts = []; });
     fireEvent.click(within(dialog).getByRole("button", { name: "Publish and overwrite" }));
@@ -303,7 +319,7 @@ describe("a workflow draft", () => {
     await openCopilot();
     await openThread("one");
     vi.mocked(chat.publishWorkflowDraft).mockImplementationOnce(async () => {
-      drafts = [draft({ problems: [{ severity: "error", step_id: "b", message: "has no prompt" }] })];
+      drafts = [draft({ problems: [{ severity: "error", workflow_id: "inv", step_id: "b", message: "has no prompt" }] })];
       throw new api.ApiError(422, "The workflow is not valid");
     });
     fireEvent.click(within(await pane()).getByRole("button", { name: "Publish" }));

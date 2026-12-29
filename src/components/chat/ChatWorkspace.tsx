@@ -60,10 +60,10 @@ function Workspace({ thread, startWith, onPublished }: { thread: ChatThread; sta
 
   const drafts = [...new Set([
     ...draftIds,
-    ...(thread.workflows ?? []).filter((id) => stored.some((d) => d.workflow_id === id)),
+    ...(thread.workflows ?? []).filter((id) => stored.some((d) => d.workflow_id === id)).reverse(),
   ])];
   const shown = picked && drafts.includes(picked) ? picked : drafts[0] ?? published?.id;
-  const nameOf = (id: string) => stored.find((d) => d.workflow_id === id)?.name ?? id;
+  const nameOf = (id: string) => stored.find((d) => d.workflow_id === id)?.name || id;
 
   const view = (
     <ThreadView key={thread.id} thread={thread} actions={shown && (

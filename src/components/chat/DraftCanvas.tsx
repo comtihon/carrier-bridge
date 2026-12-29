@@ -15,9 +15,6 @@ const CHANGE: Record<DraftChangeKind, { label: string; outline: string; badge: s
   removed: { label: "Removed", outline: "outline-red-400", badge: "bg-red-900 text-red-200" },
 };
 
-/** Up to this many steps the whole draft stays in view; in a larger one the changed part is shown. */
-const SMALL = 10;
-
 interface Props {
   definition: Record<string, unknown>;
   /** What the latest turn changed. */
@@ -67,8 +64,9 @@ function DraftCanvasInner({ definition, edits, lastNote, onStepClick }: Props) {
     const timer = setTimeout(() => {
       shownRevision.current = latest.revision;
       void fitView({
-        nodes: drawn.length > SMALL && touched.length > 0 ? touched : undefined,
-        padding: 0.25, maxZoom: 1, duration: still ? 0 : 400,
+        // The changed part, large enough to read; the fit button shows the whole.
+        nodes: touched.length > 0 ? touched : undefined,
+        padding: 0.25, maxZoom: 0.9, duration: still ? 0 : 400,
       });
     }, 80);
     return () => clearTimeout(timer);

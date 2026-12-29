@@ -203,8 +203,11 @@ export class ChatSessions {
 
   send(threadId: string, text: string): Promise<void> {
     const before = this.session(threadId).messages;
+    // Questions passed over by a message can no longer be answered.
+    const closed = before.map((m) => (m.questions && !m.questions.answers
+      ? { ...m, content: [m.content, ...m.questions.list].filter(Boolean).join("\n\n"), questions: undefined } : m));
     return this.turn(threadId, { path: "/chat", body: { message: text, thread_id: threadId } },
-      [...before, { id: this.newId(), role: "user", content: text }],
+      [...closed, { id: this.newId(), role: "user", content: text }],
       (reason) => ({ messages: before, refused: { text, reason } }));
   }
 
