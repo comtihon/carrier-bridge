@@ -3,7 +3,7 @@
 import { GitBranch, Info } from "lucide-react";
 import { clsx } from "clsx";
 import type { ItemSource } from "@/lib/types";
-import { sourceHint, sourceRepoName, sourceTooltip } from "@/lib/definitionRepos";
+import { isSourceReadOnly, sourceHint, sourceRepoName, sourceTooltip } from "@/lib/definitionRepos";
 
 /**
  * Text badge with the repository an agent, workflow, pool or runner comes
@@ -19,7 +19,7 @@ export function SourceBadge({ source, className }: {
     <span data-testid="source-badge" title={tip} aria-label={`From repository ${sourceRepoName(source)}: ${tip}`}
       className={clsx(
         "inline-flex items-center gap-0.5 shrink-0 max-w-36 px-1 py-px rounded-sm border text-[9px] font-semibold",
-        source.mode === "read_write"
+        !isSourceReadOnly(source)
           ? "border-sky-800 bg-sky-950/40 text-sky-300"
           : "border-slate-600 bg-slate-800/60 text-slate-300",
         className,
@@ -45,7 +45,7 @@ export function SourceNotice({ source, duplicable = true, className }: {
     <p role="note" data-testid="source-notice"
       className={clsx(
         "flex items-start gap-1.5 text-[11px] rounded-lg px-3 py-2 border",
-        source.mode === "read_write"
+        !isSourceReadOnly(source)
           ? "text-sky-200 bg-sky-950/30 border-sky-800/60"
           : "text-amber-300/90 bg-amber-950/30 border-amber-800/60",
         className,

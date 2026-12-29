@@ -650,8 +650,31 @@ export interface Ownership {
 /**
  * `read_only`: the item cannot be changed in carrier (duplicate it instead).
  * `read_write`: saving an agent or workflow commits and pushes the file first.
+ * `backup`: carrier writes its items to git and replaces changes made there.
+ * `both`: changes go both ways.
  */
-export type DefinitionRepoMode = "read_only" | "read_write";
+export type DefinitionRepoMode = "read_only" | "read_write" | "backup" | "both";
+
+/** Which side wins; what an admin chooses, `mode` is how carrier does it. Absent on older backends. */
+export type SourceOfTruth = "git" | "carrier" | "both";
+
+export type RepoItemKind = "agent" | "workflow" | "script";
+
+export interface RepoItemProblem {
+  kind: RepoItemKind;
+  id: string;
+  path: string;
+  reason: string;
+}
+
+/** Both versions of an item that changed on both sides; null = deleted there. */
+export interface RepoConflictView {
+  kind: RepoItemKind;
+  id: string;
+  path: string;
+  carrier: string | null;
+  git: string | null;
+}
 
 /** Where a repository-managed item comes from, stamped on every sync. */
 export interface ItemSource {
@@ -708,6 +731,15 @@ export interface DefinitionRepoStatus {
   error?: string | null;
   counts?: DefinitionRepoCounts | null;
   problems?: DefinitionRepoProblem[] | null;
+  /** Changes in carrier that are not in git yet. */
+  pending?: number;
+  /** E.g. a change made in git that the backup replaced. */
+  warnings?: DefinitionRepoProblem[] | null;
+  conflicts?: RepoItemProblem[] | null;
+  /** Never sent to git, e.g. because they look like they hold a credential. */
+  blocked?: RepoItemProblem[] | null;
+  /** Too many deletions for one sync: they wait for a yes. Entries are `<kind>:<id>`. */
+  held_deletions?: { in_git?: string[]; in_carrier?: string[] } | null;
 }
 
 export interface DefinitionRepo {
@@ -717,6 +749,7 @@ export interface DefinitionRepo {
   ref: string;
   path?: string | null;
   mode: DefinitionRepoMode;
+  source_of_truth?: SourceOfTruth;
   visibility: Visibility;
   team_id?: string | null;
   owner_id?: string | null;
@@ -740,7 +773,9 @@ export interface DefinitionRepoWrite {
   url: string;
   ref: string;
   path: string;
-  mode: DefinitionRepoMode;
+  /** Either this or `source_of_truth`; neither on a PUT = unchanged. */
+  mode?: DefinitionRepoMode;
+  source_of_truth?: SourceOfTruth;
   visibility: Visibility;
   team_id?: string | null;
   owner_id?: string | null;
@@ -806,6 +841,17 @@ export interface IntegrationWorkflowFields {
 
 /** Whether a default workflow still matches its pack: untouched, edited, or deleted. */
 export type DefaultWorkflowState = "default" | "modified" | "missing";
+
+/** `GET /integrations/{name}/dependents`: whether it is on, and what stops working without it. */
+export interface IntegrationDependents {
+  name: string;
+  configured: boolean;
+  enabled: boolean;
+  deletable: boolean;
+  why_not?: string | null;
+  workflows: Array<{ id: string; name: string; enabled?: boolean; reason?: string | null }>;
+  agents: Array<{ id: string; name: string; reason?: string | null }>;
+}
 
 /** One row of `GET /integrations/{integration}/default-workflows`. */
 export interface DefaultWorkflowEntry {

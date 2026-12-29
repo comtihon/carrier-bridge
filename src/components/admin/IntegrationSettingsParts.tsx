@@ -16,6 +16,7 @@ import React from "react";
 import { CheckCircle2, Info, Loader2, RotateCcw, Save, Trash2, XCircle } from "lucide-react";
 import { dsFieldCls, dsFieldMonoCls } from "../fieldStyles";
 import { useUnsavedFlag } from "../shell/unsavedChanges";
+import { IntegrationActionDialog } from "./IntegrationActionDialog";
 
 /** How a secret is held. The value itself never leaves the backend. */
 export type SecretKind = "deployment" | "encrypted" | "secret_ref" | null;
@@ -218,7 +219,7 @@ export function SecretFieldEditor({
 
 /** Save, and Revert (to the deployment's configuration) / Remove with a confirmation. */
 export function OverrideActions({
-  name, source, envConfigured, saving, dirty, canSave, notice, onSave, onRevert, removeConsequence,
+  name, source, envConfigured, saving, dirty, canSave, notice, onSave, onRevert, integration, removeConsequence,
 }: {
   name: string;
   source: IntegrationSource;
@@ -228,7 +229,9 @@ export function OverrideActions({
   canSave: boolean;
   notice: string | null;
   onSave: () => void;
-  onRevert: () => void;
+  onRevert: () => void | Promise<void>;
+  /** The integration this is all of: removing it asks for its name and lists what uses it. */
+  integration?: string;
   /** What removing it without a deployment configuration breaks. */
   removeConsequence: string;
 }) {
@@ -252,7 +255,10 @@ export function OverrideActions({
         {dirty && <span className="text-[11px] text-amber-400">Unsaved changes</span>}
         {notice && !dirty && <span className="text-[11px] text-emerald-400">{notice}</span>}
       </div>
-      {confirm && (
+      {confirm && integration && !envConfigured ? (
+        <IntegrationActionDialog integration={integration} label={name} action="delete" onClose={() => setConfirm(false)}
+          onConfirm={async () => { await onRevert(); setConfirm(false); }} />
+      ) : confirm && (
         <div className="text-[11px] text-slate-400 bg-red-950/20 border border-red-900/60 rounded-sm px-2 py-1.5 flex items-center gap-2">
           <p className="flex-1">
             {envConfigured

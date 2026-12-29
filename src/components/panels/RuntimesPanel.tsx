@@ -10,18 +10,19 @@ import { PoolsPanel } from "./PoolsPanel";
  * of) side by side. Agents themselves — roles with a prompt — are in the
  * Agents panel; a workflow picks a runtime per use of an agent.
  */
-export function RuntimesPanel({ onClose, onConnect, onOpenAgent, onAgentAdded, reloadToken }: {
+export function RuntimesPanel({ onClose, onConnect, onOpen, selectedId, reloadToken }: {
   onClose: () => void;
   onConnect: () => void;
-  onOpenAgent?: (id: string) => void;
-  onAgentAdded?: () => void;
+  /** Open a machine's configuration in the main area. */
+  onOpen: (id: string) => void;
+  selectedId?: string | null;
   reloadToken?: number;
 }) {
   return (
     <PanelShell id="runners" onClose={onClose}>
       <div className="flex-1 overflow-y-auto">
-        <RunnersPanel embedded onClose={onClose} onConnect={onConnect} onOpenAgent={onOpenAgent}
-          onAgentAdded={onAgentAdded} reloadToken={reloadToken} />
+        <RunnersPanel embedded onClose={onClose} onConnect={onConnect} onOpen={onOpen}
+          selectedId={selectedId} reloadToken={reloadToken} />
         <PoolsPanel embedded onClose={onClose} reloadToken={reloadToken} />
       </div>
     </PanelShell>

@@ -44,6 +44,9 @@ import type {
   DefinitionRepoStatus,
   DefinitionRepoWebhookSecret,
   DefinitionRepoWrite,
+  IntegrationDependents,
+  RepoConflictView,
+  RepoItemKind,
   McpAccessCatalogue,
   McpServerSetting,
 } from "./types";
@@ -1029,6 +1032,10 @@ const RUNNERS = "/acp/runners";
 
 export async function listRunners(): Promise<Runner[]> {
   return request<Runner[]>(RUNNERS);
+}
+
+export async function getRunner(id: string): Promise<Runner> {
+  return request<Runner>(`${RUNNERS}/${encodeURIComponent(id)}`);
 }
 
 export interface RunnerUpdateRequest {
@@ -2937,6 +2944,28 @@ export async function startGitHubAppManifest(name: string, body: GitHubAppManife
   return request<GitHubManifestStart>(`${githubApp(name)}/manifest`, { method: "POST", body: JSON.stringify(body) });
 }
 
+// ─── Integrations: turn off, what depends on them ────────────────────────────
+
+const integrationPath = (name: string) => `/integrations/${encodeURIComponent(name)}`;
+
+/** Null on a backend that cannot turn integrations off. */
+export async function getIntegrationDependents(name: string): Promise<IntegrationDependents | null> {
+  try {
+    return await request<IntegrationDependents>(`${integrationPath(name)}/dependents`);
+  } catch (err) {
+    if (isApiStatus(err, 404)) return null;
+    throw err;
+  }
+}
+
+/** Off keeps the settings. */
+export async function setIntegrationEnabled(name: string, enabled: boolean): Promise<IntegrationDependents> {
+  return request<IntegrationDependents>(`${integrationPath(name)}/enabled`, {
+    method: "PUT",
+    body: JSON.stringify({ enabled }),
+  });
+}
+
 // ─── Setups integrations ship ────────────────────────────────────────────────
 
 const setupsOf = (integration: string) => `/integrations/${encodeURIComponent(integration)}/setups`;
@@ -3206,6 +3235,35 @@ export async function deleteDefinitionRepo(id: string, keepItems = false): Promi
 /** Fetch and apply the repository now; answers with the new status. */
 export async function syncDefinitionRepo(id: string): Promise<DefinitionRepoStatus> {
   return request<DefinitionRepoStatus>(`${defRepoPath(id)}/sync`, { method: "POST" });
+}
+
+/** Let through the deletions a sync held back: exactly the ones that were shown. */
+export async function confirmRepoDeletions(id: string, items: string[]): Promise<DefinitionRepo> {
+  return request<DefinitionRepo>(`${defRepoPath(id)}/confirm-deletions`, { method: "POST", body: JSON.stringify({ items }) });
+}
+
+const conflictPath = (id: string, kind: RepoItemKind, itemId: string) =>
+  `${defRepoPath(id)}/conflicts/${kind}/${encodeURIComponent(itemId)}`;
+
+export async function getRepoConflict(id: string, kind: RepoItemKind, itemId: string): Promise<RepoConflictView> {
+  return request<RepoConflictView>(conflictPath(id, kind, itemId));
+}
+
+export async function resolveRepoConflict(
+  id: string, kind: RepoItemKind, itemId: string, keep: "carrier" | "git",
+): Promise<DefinitionRepo> {
+  return request<DefinitionRepo>(conflictPath(id, kind, itemId), { method: "POST", body: JSON.stringify({ keep }) });
+}
+
+/** Whether this backend knows repositories that carrier writes to; asked only when no repository tells. */
+export async function supportsRepoBackup(): Promise<boolean> {
+  try {
+    await request<unknown>("/backup-state?kind=script");
+    return true;
+  } catch (err) {
+    if (isApiStatus(err, 404)) return false;
+    throw err;
+  }
 }
 
 /** A new webhook secret (the old one stops working), shown once. */

@@ -10,10 +10,11 @@ import {
   rotateDefinitionRepoWebhookSecret, syncDefinitionRepo, updateDefinitionRepo,
   type CurrentUser, type DefinitionRepo, type DefinitionRepoWrite, type Team, type UserInfo,
 } from "@/lib/api";
-import { countsText, shortCommit } from "@/lib/definitionRepos";
-import { useDefinitionRepos } from "@/hooks/useDefinitionRepos";
+import { countsText, shortCommit, sourceOfTruthOf, TRUTH_LABEL } from "@/lib/definitionRepos";
+import { useDefinitionRepos, useSourceOfTruthSupport } from "@/hooks/useDefinitionRepos";
 import { formatLastSeen } from "./UsersAdmin";
 import { DefinitionRepoForm } from "./DefinitionRepoForm";
+import { RepoSyncBadges, RepoSyncDetails } from "./RepoSyncDetails";
 
 type Editing = { kind: "new" } | { kind: "edit"; repo: DefinitionRepo } | null;
 
@@ -39,6 +40,7 @@ const STATE_LABEL: Record<string, string> = {
  */
 export function DefinitionReposAdmin({ me }: { me: CurrentUser | null }) {
   const { repos, error: loadError, isLoading, reload } = useDefinitionRepos();
+  const withTruth = useSourceOfTruthSupport(repos, isLoading || !!loadError);
   const [teams, setTeams] = useState<Team[]>([]);
   const [users, setUsers] = useState<UserInfo[]>([]);
   const [editing, setEditing] = useState<Editing>(null);
@@ -97,9 +99,7 @@ export function DefinitionReposAdmin({ me }: { me: CurrentUser | null }) {
   return (
     <div className="flex-1 min-h-0 flex flex-col">
       <div className="flex items-center gap-2 px-4 py-2 border-b border-slate-800 shrink-0">
-        <p className="text-[11px] text-slate-500 flex-1">
-          Git repositories of agents, workflows, runtime pools and runners that carrier keeps in step with.
-        </p>
+        <span className="flex-1" />
         <button onClick={() => reload()} title="Reload repositories" aria-label="Reload repositories"
           className="p-1.5 rounded-sm hover:bg-slate-800 text-slate-500 hover:text-slate-200">
           {isLoading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
@@ -119,6 +119,7 @@ export function DefinitionReposAdmin({ me }: { me: CurrentUser | null }) {
             meSub={me?.sub ?? null}
             teams={teams}
             users={users}
+            withTruth={withTruth}
             onSave={save}
             onCancel={() => setEditing(null)}
           />
@@ -138,7 +139,7 @@ export function DefinitionReposAdmin({ me }: { me: CurrentUser | null }) {
               <tr className="text-left text-[10px] uppercase tracking-wide text-slate-500 border-b border-slate-800">
                 <th className="py-1.5 pr-2 font-semibold w-5"><span className="sr-only">Details</span></th>
                 <th className="py-1.5 pr-3 font-semibold">Repository</th>
-                <th className="py-1.5 pr-3 font-semibold">Mode</th>
+                <th className="py-1.5 pr-3 font-semibold">{withTruth ? "Source of truth" : "Mode"}</th>
                 <th className="py-1.5 pr-3 font-semibold">Visibility</th>
                 <th className="py-1.5 pr-3 font-semibold">Status</th>
                 <th className="py-1.5 font-semibold"><span className="sr-only">Actions</span></th>
@@ -146,13 +147,13 @@ export function DefinitionReposAdmin({ me }: { me: CurrentUser | null }) {
             </thead>
             <tbody>
               {repos.map((r) => (
-                <RepoRow key={r.id} repo={r} busy={busy === r.id}
+                <RepoRow key={r.id} repo={r} withTruth={withTruth} busy={busy === r.id}
                   visibilityText={r.visibility === "team" ? `team: ${teamName(r.team_id)}`
                     : r.visibility === "private" ? `private: ${userName(r.owner_id)}` : "public"}
                   onSync={() => act(r.id, () => syncDefinitionRepo(r.id))}
                   onEdit={() => { setEditing({ kind: "edit", repo: r }); setSecret(null); }}
                   onDelete={(keepItems) => act(r.id, () => deleteDefinitionRepo(r.id, keepItems))}
-                  onRotate={() => rotate(r)} />
+                  onRotate={() => rotate(r)} onChanged={() => void reload()} />
               ))}
             </tbody>
           </table>
@@ -175,14 +176,17 @@ function StateBadge({ state }: { state: string }) {
   );
 }
 
-function RepoRow({ repo, busy, visibilityText, onSync, onEdit, onDelete, onRotate }: {
+function RepoRow({ repo, withTruth, busy, visibilityText, onSync, onEdit, onDelete, onRotate, onChanged }: {
   repo: DefinitionRepo;
+  withTruth: boolean;
   busy: boolean;
   visibilityText: string;
   onSync: () => void;
   onEdit: () => void;
   onDelete: (keepItems: boolean) => void;
   onRotate: () => void;
+  /** A conflict or a held deletion was decided. */
+  onChanged: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -220,7 +224,10 @@ function RepoRow({ repo, busy, visibilityText, onSync, onEdit, onDelete, onRotat
             {repo.ref}{repo.path ? ` · ${repo.path}` : ""}
           </div>
         </td>
-        <td className="py-2 pr-3 whitespace-nowrap">{repo.mode === "read_write" ? "read-write" : "read-only"}</td>
+        <td className="py-2 pr-3 whitespace-nowrap">
+          {!withTruth ? (repo.mode === "read_write" ? "read-write" : "read-only")
+            : `${TRUTH_LABEL[sourceOfTruthOf(repo)]}${repo.mode === "read_write" ? ", edits only" : ""}`}
+        </td>
         <td className="py-2 pr-3 whitespace-nowrap">{visibilityText}</td>
         <td className="py-2 pr-3">
           <div className="flex items-center gap-1.5 flex-wrap">
@@ -236,6 +243,7 @@ function RepoRow({ repo, busy, visibilityText, onSync, onEdit, onDelete, onRotat
               {problems.length} problem{problems.length === 1 ? "" : "s"}
             </button>
           )}
+          <RepoSyncBadges status={status} onOpen={() => setOpen(true)} />
         </td>
         <td className="py-2 text-right whitespace-nowrap">
           <button onClick={onSync} disabled={busy || !repo.enabled || status.state === "syncing"}
@@ -298,6 +306,7 @@ function RepoRow({ repo, busy, visibilityText, onSync, onEdit, onDelete, onRotat
                   </ul>
                 </div>
               ) : !status.error && <p className="text-slate-500">No problems.</p>}
+              <RepoSyncDetails repo={repo} onChanged={onChanged} />
               <div className="flex items-center gap-2 flex-wrap text-slate-400">
                 <span>Webhook:</span>
                 <code className="font-mono text-[10px] text-slate-300 break-all">{definitionRepoWebhookUrl(repo)}</code>

@@ -106,7 +106,7 @@ export function TeamsManager({ me, onOpenAdmin, wide = false }: {
           <button onClick={() => onOpenAdmin("login-script")} className={shortcut}>
             <KeyRound className="w-3 h-3" />Login script
           </button>
-          <button onClick={() => onOpenAdmin("integrations")} title="Sentry integration" className={shortcut}>
+          <button onClick={() => onOpenAdmin("sentry")} title="Sentry integration" className={shortcut}>
             <SentryIcon className="w-3 h-3" />Sentry
           </button>
           <button onClick={() => onOpenAdmin("gbrain")} title="gbrain (shared memory) integration" className={shortcut}>

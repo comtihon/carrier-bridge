@@ -1,33 +1,25 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Bot, Laptop, Loader2, Pencil, Plus, Unplug } from "lucide-react";
+import { Bot, Laptop, Loader2, Plus } from "lucide-react";
 import { clsx } from "clsx";
-import {
-  addRunnerAgent, deleteRunner, isSuperAdmin, listRunners, retryRunnerUpdate, updateRunner,
-  type CurrentUser, type Runner, type Visibility,
-} from "@/lib/api";
+import { listRunners, type CurrentUser, type Runner } from "@/lib/api";
 import { runnerAgentStatus, runnerStatus } from "@/lib/availability";
-import { agentDisplayName, autoUpdateOf, proxyUpdateText } from "@/lib/runners";
+import { agentDisplayName, proxyUpdateText } from "@/lib/runners";
 import { PanelOrSection } from "./dock";
-import { VisibilityBadge, VisibilityControl, canEdit, useCurrentUser, useTeams } from "../Visibility";
-import { SourceBadge, SourceNotice } from "../SourceBadge";
+import { VisibilityBadge, useCurrentUser } from "../Visibility";
+import { SourceBadge } from "../SourceBadge";
 import { AgentStatusLine, StatusDot, StatusText } from "../AgentStatusLine";
+import { UsageBars } from "../UsageBars";
 
 /**
  * Runners: the caller's machines (and ones shared with them) connected through
  * acp-web-proxy, each offering its local ACP agents to workflows.
  *
  * A row shows whether each agent can start work now or why not (signed out,
- * out of quota, busy, offline), what is known of its quota, and which agents
- * are already carrier agents — the rest get an "Add as agent" button.
- * Each agent can carry a concurrency cap (`agent_concurrency`): the most runs
- * of it on this machine at once, across all workflows and users — the rest
- * queue. Whoever can edit the machine can set or clear it.
- *
- * Under the machine line: its acp-web-proxy update state ("up to date",
- * "v0.6.0 available", "updating …", "update … failed" with a Retry), and an
- * "auto-update" toggle — on, carrier moves the machine to each new release.
+ * out of quota, busy, offline) and what is left of its quota. Clicking a
+ * machine opens its configuration in the main area (`RuntimeConfig`): name,
+ * visibility, agents, limits, updates and disconnecting are all there.
  *
  * Connecting a new machine happens in a dialog the caller owns (`onConnect`),
  * so `#approve-runner` can open it without this panel. Online state changes
@@ -36,14 +28,14 @@ import { AgentStatusLine, StatusDot, StatusText } from "../AgentStatusLine";
 
 const RELOAD_MS = 15_000;
 
-export function RunnersPanel({ onClose, onConnect, onOpenAgent, onAgentAdded, reloadToken, embedded }: {
+export function RunnersPanel({ onClose, onConnect, onOpen, selectedId, reloadToken, embedded }: {
   onClose: () => void;
   onConnect: () => void;
-  /** Open a carrier agent definition in the centre editor. */
-  onOpenAgent?: (id: string) => void;
-  /** After "Add as agent", so the Agents panel can reload. */
-  onAgentAdded?: () => void;
-  /** Bumped after an approval so the new machine shows up. */
+  /** Open a machine's configuration in the main area. */
+  onOpen: (id: string) => void;
+  /** The machine whose configuration is open. */
+  selectedId?: string | null;
+  /** Bumped after an approval or a change so the list is read again. */
   reloadToken?: number;
   /** Shown as a section of the Runtimes panel rather than a panel of its own. */
   embedded?: boolean;
@@ -71,17 +63,6 @@ export function RunnersPanel({ onClose, onConnect, onOpenAgent, onAgentAdded, re
   useEffect(() => {
     const id = setInterval(() => load(true), RELOAD_MS);
     return () => clearInterval(id);
-  }, [load]);
-
-  /** Run a change, then reload; the backend's refusal is shown as is. */
-  const act = useCallback(async (change: () => Promise<unknown>) => {
-    setError(null);
-    try {
-      await change();
-      await load(true);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Request failed");
-    }
   }, [load]);
 
   return (
@@ -113,7 +94,7 @@ export function RunnersPanel({ onClose, onConnect, onOpenAgent, onAgentAdded, re
           </div>
         )}
         {runners.map((r) => (
-          <RunnerCard key={r.id} runner={r} me={me} now={now} act={act} onOpenAgent={onOpenAgent} onAgentAdded={onAgentAdded} />
+          <RunnerCard key={r.id} runner={r} me={me} now={now} selected={r.id === selectedId} onOpen={() => onOpen(r.id)} />
         ))}
         {loading && runners.length > 0 && <Loader2 className="w-3 h-3 mx-auto text-slate-600 animate-spin" />}
       </div>
@@ -121,45 +102,31 @@ export function RunnersPanel({ onClose, onConnect, onOpenAgent, onAgentAdded, re
   );
 }
 
-function RunnerCard({ runner, me, now, act, onOpenAgent, onAgentAdded }: {
+function RunnerCard({ runner, me, now, selected, onOpen }: {
   runner: Runner;
   me: CurrentUser | null;
   now: number;
-  act: (change: () => Promise<unknown>) => Promise<void>;
-  onOpenAgent?: (id: string) => void;
-  onAgentAdded?: () => void;
+  selected: boolean;
+  onOpen: () => void;
 }) {
-  const editable = canEdit(runner);
-  // A runner from a definition repository takes its name, visibility, labels
-  // and agent limits from its file; only the proxy update stays adjustable here.
-  const settable = editable && !runner.source;
-  const [editing, setEditing] = useState(false);
-  const [confirmRevoke, setConfirmRevoke] = useState(false);
   const owner = runner.owner_id && me?.sub === runner.owner_id ? "You" : (runner.owner_name || runner.owner_id);
-  // A definition without an agent name runs the machine's default agent.
-  const definitionFor = (agent: string) =>
-    runner.agent_definitions.find((d) => (d.acp_agent ?? runner.default_agent) === agent);
   const status = runnerStatus(runner, now);
-  const caps = runner.agent_concurrency ?? {};
-  // A cap may name an agent the machine no longer reports; it still applies.
-  const agentNames = [...runner.agents, ...Object.keys(caps).filter((a) => !runner.agents.includes(a))];
-  const [capEditing, setCapEditing] = useState<string | null>(null);
+  const update = proxyUpdateText(runner.proxy);
+  const limits = runner.agent_concurrency ?? {};
 
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900/40 px-3 py-2.5 space-y-2" data-testid={`runner-${runner.id}`}>
+    <div data-testid={`runner-${runner.id}`}
+      className={clsx("relative rounded-xl border px-3 py-2.5 space-y-2 transition-colors",
+        selected ? "border-teal-700 bg-slate-800/60" : "border-slate-800 bg-slate-900/40 hover:border-slate-600")}>
       <div className="flex items-center gap-1.5 min-w-0">
         <StatusDot status={status} testId="runner-status" />
-        <p className="flex-1 text-xs font-semibold text-slate-200 truncate" title={runner.hostname}>{runner.name}</p>
+        {/* The button covers the card; what has a hint of its own lies above it. */}
+        <button type="button" onClick={onOpen} aria-label={`Configure ${runner.name}`} aria-current={selected || undefined}
+          className="flex-1 min-w-0 text-left text-xs font-semibold text-slate-200 truncate after:absolute after:inset-0 after:rounded-xl focus-visible:outline-hidden focus-visible:after:ring-1 focus-visible:after:ring-teal-500">
+          {runner.name}
+        </button>
         <VisibilityBadge resource={runner} />
         <SourceBadge source={runner.source} />
-        {settable && (
-          <>
-            <button onClick={() => setEditing((v) => !v)} title="Rename / visibility"
-              className="p-0.5 rounded-sm hover:bg-slate-700 text-slate-500 hover:text-slate-200"><Pencil className="w-3 h-3" /></button>
-            <button onClick={() => setConfirmRevoke(true)} title="Disconnect / revoke"
-              className="p-0.5 rounded-sm hover:bg-slate-700 text-slate-500 hover:text-red-400"><Unplug className="w-3 h-3" /></button>
-          </>
-        )}
       </div>
 
       <p className="text-[10px] text-slate-500">
@@ -167,194 +134,30 @@ function RunnerCard({ runner, me, now, act, onOpenAgent, onAgentAdded }: {
         {" · "}{runner.os}/{runner.arch}
         {runner.version && <> · v{runner.version}</>}
       </p>
-      <ProxyUpdateLine runner={runner} editable={editable} act={act} />
+      {update && update.tone !== "ok" && (
+        <p className={clsx("text-[10px] truncate", update.tone === "warn" ? "text-amber-300" : "text-slate-400")}>
+          acp-web-proxy: {update.text}
+        </p>
+      )}
       {owner && <p className="text-[10px] text-slate-500">Owned by <span className="text-slate-300">{owner}</span></p>}
-      <SourceNotice source={runner.source} duplicable={false} className="text-[10px]! px-2! py-1!" />
 
-      {confirmRevoke && (
-        <div className="text-[10px] text-slate-400 bg-red-950/20 border border-red-900/60 rounded-sm px-2 py-1.5 space-y-1.5">
-          <p>
-            Disconnect <span className="text-slate-200">{runner.name}</span>? The machine&apos;s credential is revoked and it
-            stops reconnecting; steps using its agents fail until it is connected again.
-          </p>
-          <div className="flex gap-1.5 justify-end">
-            <button onClick={() => setConfirmRevoke(false)} className="px-2 py-0.5 rounded-sm bg-slate-800 text-slate-300 hover:bg-slate-700">Cancel</button>
-            <button onClick={() => { setConfirmRevoke(false); act(() => deleteRunner(runner.id)); }}
-              className="px-2 py-0.5 rounded-sm bg-red-700 text-white hover:bg-red-600">Disconnect</button>
-          </div>
-        </div>
-      )}
-
-      {editing && (
-        <RunnerSettings runner={runner} me={me}
-          onCancel={() => setEditing(false)}
-          onSave={(payload) => act(() => updateRunner(runner.id, payload)).then(() => setEditing(false))} />
-      )}
-
-      <ul className="space-y-1">
-        {agentNames.length === 0 && <li className="text-[10px] text-slate-600 italic">No agents found on this machine</li>}
-        {agentNames.map((agent) => {
-          const def = definitionFor(agent);
-          const onMachine = runner.agents.includes(agent);
-          const cap = caps[agent] ?? null;
-          return (
-            <li key={agent} className="space-y-0.5">
-              <div className="flex items-center gap-1.5 text-[11px] text-slate-300 min-w-0">
-                <Bot className="w-3 h-3 shrink-0 text-fuchsia-400" />
-                <span className="truncate flex-1">
-                  {agentDisplayName(agent)}
-                  {!onMachine && <span className="text-slate-500"> (not on this machine)</span>}
-                </span>
-                {settable ? (
-                  <button onClick={() => setCapEditing((a) => (a === agent ? null : agent))}
-                    aria-label={`Concurrency cap for ${agent}`}
-                    title={cap != null ? `At most ${cap} run(s) of ${agentDisplayName(agent)} at once — click to change` : "No concurrency cap — click to set one"}
-                    className={clsx("shrink-0 px-1 rounded-sm border text-[10px] hover:bg-slate-800",
-                      cap != null ? "border-violet-800 text-violet-300" : "border-slate-800 text-slate-500")}>
-                    {cap != null ? `max ${cap}` : "no cap"}
-                  </button>
-                ) : cap != null ? (
-                  <span title={`At most ${cap} run(s) of ${agentDisplayName(agent)} at once`}
-                    className="shrink-0 px-1 rounded-sm border border-violet-800 text-[10px] text-violet-300">max {cap}</span>
-                ) : null}
-                {!onMachine ? null : def ? (
-                  <button onClick={() => onOpenAgent?.(def.id)} title={`Open agent ${def.id}`}
-                    className="truncate max-w-28 text-[10px] text-fuchsia-300 hover:underline">
-                    {def.name || def.id}
-                  </button>
-                ) : editable ? (
-                  <button onClick={() => act(async () => { await addRunnerAgent(runner.id, { acp_agent: agent }); onAgentAdded?.(); })}
-                    className="shrink-0 px-1.5 py-0.5 rounded-sm border border-slate-700 hover:bg-slate-800 text-[10px] text-slate-300">
-                    Add as agent
-                  </button>
-                ) : null}
-              </div>
-              {settable && capEditing === agent && (
-                <CapEditor agent={agent} value={cap}
-                  onCancel={() => setCapEditing(null)}
-                  onSave={(next) => act(() => updateRunner(runner.id, { agent_concurrency: { [agent]: next } }))
-                    .then(() => setCapEditing(null))} />
+      <ul className="space-y-3">
+        {runner.agents.length === 0 && <li className="text-[10px] text-slate-600 italic">No agents found on this machine</li>}
+        {runner.agents.map((agent) => (
+          <li key={agent} className="space-y-0.5" data-testid={`agent-${agent}`}>
+            <div className="flex items-center gap-1.5 text-[11px] text-slate-300 min-w-0">
+              <Bot className="w-3 h-3 shrink-0 text-fuchsia-400" />
+              <span className="truncate flex-1">{agentDisplayName(agent)}</span>
+              {limits[agent] != null && (
+                <span className="shrink-0 px-1 rounded-sm border border-violet-800 text-[10px] text-violet-300">max {limits[agent]}</span>
               )}
-              {onMachine && (
-                <AgentStatusLine status={runnerAgentStatus(runner, agent, now)} quota={runner.quota?.[agent]}
-                  title={runner.limits?.[agent]?.message} />
-              )}
-            </li>
-          );
-        })}
+            </div>
+            <AgentStatusLine status={runnerAgentStatus(runner, agent, now)} title={runner.limits?.[agent]?.message} />
+            <UsageBars quota={runner.quota?.[agent]} now={now} onClick={onOpen}
+              name={`${agentDisplayName(agent)} on ${runner.name}`} />
+          </li>
+        ))}
       </ul>
     </div>
-  );
-}
-
-/** The machine's acp-web-proxy update state, a retry, and its auto-update toggle. */
-function ProxyUpdateLine({ runner, editable, act }: {
-  runner: Runner;
-  editable: boolean;
-  act: (change: () => Promise<unknown>) => Promise<void>;
-}) {
-  const status = proxyUpdateText(runner.proxy);
-  const auto = autoUpdateOf(runner);
-  return (
-    <div className="flex items-center gap-1.5 text-[10px] text-slate-500 min-w-0" data-testid="runner-proxy">
-      {status && (
-        <span title={status.text} className={clsx("truncate", {
-          "text-emerald-400": status.tone === "ok",
-          "text-sky-300": status.tone === "busy",
-          "text-amber-300": status.tone === "warn",
-        })}>{status.text}</span>
-      )}
-      {status?.canRetry && editable && (
-        <button onClick={() => act(() => retryRunnerUpdate(runner.id))}
-          className="shrink-0 px-1 rounded-sm border border-slate-700 hover:bg-slate-800 text-slate-300">
-          {status.tone === "warn" ? "Retry" : "Update"}
-        </button>
-      )}
-      <label className="ml-auto flex items-center gap-1 shrink-0"
-        title="On: carrier moves this machine to each new acp-web-proxy release (when its agents are idle)">
-        <input type="checkbox" aria-label="Auto-update acp-web-proxy" checked={auto} disabled={!editable}
-          onChange={(e) => { const next = e.target.checked; void act(() => updateRunner(runner.id, { proxy_auto_update: next })); }}
-          className="accent-teal-500" />
-        auto-update
-      </label>
-    </div>
-  );
-}
-
-/** Set or clear one agent's concurrency cap on a machine; empty = no cap. */
-function CapEditor({ agent, value, onSave, onCancel }: {
-  agent: string;
-  value: number | null;
-  onSave: (next: number | null) => void;
-  onCancel: () => void;
-}) {
-  const [text, setText] = useState(value != null ? String(value) : "");
-  const parsed = text.trim() === "" ? null : Number(text);
-  const invalid = parsed !== null && (!Number.isInteger(parsed) || parsed < 1);
-  return (
-    <form className="ml-4 flex items-center gap-1 rounded-sm border border-slate-800 bg-slate-950/40 p-1"
-      onSubmit={(e) => { e.preventDefault(); if (!invalid) onSave(parsed); }}>
-      <input type="number" min={1} step={1} aria-label={`Max concurrent runs of ${agent}`}
-        value={text} onChange={(e) => setText(e.target.value)} placeholder="no cap"
-        className="w-16 bg-slate-800 border border-slate-700 rounded-sm px-1 py-0.5 text-[11px] text-slate-200 focus:outline-hidden focus:border-teal-500" />
-      <button type="submit" disabled={invalid}
-        className="px-1.5 py-0.5 rounded-sm bg-teal-700 text-[10px] text-white hover:bg-teal-600 disabled:opacity-40">Save</button>
-      {value != null && (
-        <button type="button" onClick={() => onSave(null)}
-          className="px-1.5 py-0.5 rounded-sm bg-slate-800 text-[10px] text-slate-300 hover:bg-slate-700">No cap</button>
-      )}
-      <button type="button" onClick={onCancel}
-        className="px-1.5 py-0.5 rounded-sm text-[10px] text-slate-500 hover:text-slate-300">Cancel</button>
-    </form>
-  );
-}
-
-/** Name and visibility of a machine. */
-function RunnerSettings({ runner, me, onCancel, onSave }: {
-  runner: Runner;
-  me: CurrentUser | null;
-  onCancel: () => void;
-  onSave: (payload: { name?: string; visibility?: Visibility; team_id?: string }) => void;
-}) {
-  const superAdmin = isSuperAdmin(me);
-  const [name, setName] = useState(runner.name);
-  const [visibility, setVisibility] = useState<Visibility>(runner.visibility ?? "private");
-  const [teamId, setTeamId] = useState(runner.team_id ?? "");
-  const teams = useTeams(superAdmin && visibility === "team");
-  const noTeam = !superAdmin && !me?.team && runner.visibility !== "team";
-
-  return (
-    <form className="space-y-1.5 rounded-lg border border-slate-800 bg-slate-950/40 p-2"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!name.trim()) return;
-        onSave({
-          name: name.trim(),
-          visibility,
-          ...(visibility === "team" && superAdmin && teamId ? { team_id: teamId } : {}),
-        });
-      }}>
-      <input aria-label="Runner name" value={name} onChange={(e) => setName(e.target.value)}
-        className="w-full bg-slate-800 border border-slate-700 rounded-sm px-1.5 py-1 text-xs text-slate-200 focus:outline-hidden focus:border-teal-500" />
-      <VisibilityControl
-        value={visibility}
-        onChange={setVisibility}
-        withTeam={(!!me && "team" in me) || runner.visibility === "team"}
-        teamLabel={!superAdmin && me?.team?.name ? me.team.name : "Team"}
-        teamUnavailable={noTeam ? "You're not in a team" : undefined}
-      />
-      {superAdmin && visibility === "team" && (
-        <select aria-label="Team" value={teamId} onChange={(e) => setTeamId(e.target.value)}
-          className="w-full rounded-sm bg-slate-800 border border-slate-600 px-1.5 py-1 text-[11px] text-slate-100 focus:outline-hidden">
-          <option value="">{teams ? "— select a team —" : "loading…"}</option>
-          {(teams ?? []).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-        </select>
-      )}
-      <div className="flex gap-1.5 justify-end">
-        <button type="button" onClick={onCancel} className="px-2 py-0.5 rounded-sm bg-slate-800 text-[11px] text-slate-300 hover:bg-slate-700">Cancel</button>
-        <button type="submit" disabled={!name.trim() || (visibility === "team" && superAdmin && !teamId)}
-          className="px-2 py-0.5 rounded-sm bg-teal-700 text-[11px] text-white hover:bg-teal-600 disabled:opacity-40">Save</button>
-      </div>
-    </form>
   );
 }

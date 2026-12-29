@@ -41,7 +41,7 @@ export function AppsAdmin() {
     <div className="flex-1 min-h-0 flex flex-col">
       <div className="flex items-center gap-2 px-4 py-2 border-b border-slate-800 shrink-0">
         <p className="text-[11px] text-slate-500 flex-1">
-          Apps that use carrier&apos;s agents. To connect Immich, open Administration → Carrier there and enter this address.
+          To connect Immich, open Administration → Carrier there and enter this address.
         </p>
         <button onClick={() => reload()} title="Reload apps" aria-label="Reload apps"
           className="p-1.5 rounded hover:bg-slate-800 text-slate-500 hover:text-slate-200">
