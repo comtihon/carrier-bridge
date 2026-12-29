@@ -155,6 +155,9 @@ export function validateRepoDraft(
   }
   if (draft.visibility === "team" && !draft.teamId) errors.teamId = "Choose the team.";
   if (draft.visibility === "private" && !draft.ownerId) errors.ownerId = "Choose the owner.";
+  if (draft.authKind === "github_app" && !errors.url && !url.startsWith("https://")) {
+    errors.url = "The GitHub App needs the https:// URL.";
+  }
   if (draft.authKind === "token") {
     if (!draft.username.trim()) errors.username = "Enter the user name for the token.";
     if (!repoSecretInput(draft.token) && !storedSecretSet(existing, "token")) errors.token = "Enter the token.";
@@ -183,7 +186,7 @@ export function repoPayload(
     const privateKey = repoSecretInput(draft.privateKey);
     auth = { kind: "ssh", known_hosts: draft.knownHosts.trim(), ...(privateKey ? { private_key: privateKey } : {}) };
   } else {
-    auth = { kind: "none" };
+    auth = { kind: draft.authKind };
   }
   return {
     ...(isNew ? { id: draft.id.trim() } : {}),

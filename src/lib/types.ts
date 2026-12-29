@@ -692,7 +692,7 @@ export interface ItemSource {
   mode: DefinitionRepoMode;
 }
 
-export type DefinitionRepoAuthKind = "none" | "token" | "ssh";
+export type DefinitionRepoAuthKind = "none" | "token" | "ssh" | "github_app";
 
 /** A write-only secret: typed (encrypted by carrier), a Secret Manager reference, or a backend config key. */
 export type DefinitionRepoSecretInput =
@@ -711,7 +711,7 @@ export interface DefinitionRepoAuthView {
 
 /** Auth as sent: a secret left out of a PUT keeps the stored one. */
 export type DefinitionRepoAuthWrite =
-  | { kind: "none" }
+  | { kind: "none" | "github_app" }
   | { kind: "token"; username: string; token?: DefinitionRepoSecretInput }
   | { kind: "ssh"; known_hosts: string; private_key?: DefinitionRepoSecretInput };
 

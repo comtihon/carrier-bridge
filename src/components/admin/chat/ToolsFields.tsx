@@ -3,7 +3,9 @@
 import type { ChatToolGroup } from "@/lib/chatApi";
 import { unknownTools, withGroup } from "@/lib/chatSettings";
 
-const AREAS: Record<string, string> = { datasource_operations: "Datasource operations" };
+const AREAS: Record<string, string> = {
+  datasource_operations: "Datasource operations", gbrain: "Shared memory (gbrain), read only",
+};
 
 /** "mcp:gbrain" → "gbrain (MCP server)". */
 export function toolGroupLabel(id: string): string {
