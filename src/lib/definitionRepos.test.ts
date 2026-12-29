@@ -84,6 +84,7 @@ describe("status and source helpers", () => {
     expect(shortCommit("0123456789abcdef")).toBe("0123456");
     expect(shortCommit(null)).toBe("");
     expect(countsText({ agents: 3, workflows: 1, pools: 0 })).toBe("3 agents · 1 workflow");
+    expect(countsText({ agents: 1, scripts: 2 })).toBe("1 agent · 2 scripts");
   });
 
   it("describes a source", () => {
