@@ -5,6 +5,8 @@ import { clsx } from "clsx";
 import { PanelShell } from "./dock";
 import { WorkflowDefinitionCard } from "../WorkflowDefinitionCard";
 import { IntegrationWorkflowStack } from "../IntegrationWorkflowStack";
+import { SystemItemsToggle } from "../SystemItemsToggle";
+import type { SystemFilter } from "@/hooks/useSystemItems";
 import { usePersistentBoolean } from "@/hooks/usePersistentBoolean";
 import { groupWorkflowsByIntegration } from "@/lib/workflowGroups";
 import { groupWorkflowsByTeam } from "@/lib/workflowTeamGroups";
@@ -30,16 +32,23 @@ export interface WorkflowsPanelProps {
   onToggleHidden: (id: string) => void;
   onToggleEnabled: (id: string) => void;
   onDuplicate: (workflow: WorkflowDefinition) => void;
+  onToggleStar?: (id: string) => void;
+  systemFilter?: SystemFilter;
+  /** Why the last star was not stored. */
+  error?: string | null;
 }
 
 export function WorkflowsPanel({
   workflows, loading, selectedId, openingId, hiddenIds, onClose, onNew,
-  onOpen, onDelete, onToggleHidden, onToggleEnabled, onDuplicate,
+  onOpen, onDelete, onToggleHidden, onToggleEnabled, onDuplicate, onToggleStar, systemFilter, error,
 }: WorkflowsPanelProps) {
   const [grouped, setGrouped] = usePersistentBoolean(GROUP_WORKFLOWS_KEY, false);
   // An integration's workflows (gbrain's pack, say) fold into one stack each,
   // so they don't bury the user's own workflows.
-  const { own, groups: integrations } = groupWorkflowsByIntegration(workflows);
+  // A starred one leaves its stack: the star is there to find it at once.
+  const starred = workflows.filter((wf) => wf.starred);
+  const { own: others, groups: integrations } = groupWorkflowsByIntegration(workflows.filter((wf) => !wf.starred));
+  const own = [...starred, ...others];
 
   const card = (wf: WorkflowDefinition) => (
     <WorkflowDefinitionCard
@@ -54,6 +63,7 @@ export function WorkflowsPanel({
       onToggleHidden={() => onToggleHidden(wf.id)}
       onToggleEnabled={() => onToggleEnabled(wf.id)}
       onDuplicate={() => onDuplicate(wf)}
+      onToggleStar={onToggleStar && (() => onToggleStar(wf.id))}
     />
   );
 
@@ -66,6 +76,7 @@ export function WorkflowsPanel({
           <Plus className="w-3 h-3" />New
         </button>
         <span className="flex-1" />
+        {systemFilter && <SystemItemsToggle filter={systemFilter} items="workflows" />}
         <button type="button" onClick={() => setGrouped(!grouped)} aria-pressed={grouped}
           aria-label="Group workflows by team"
           title={grouped ? "Grouped by team: click to list every workflow" : "Group workflows by team"}
@@ -77,9 +88,11 @@ export function WorkflowsPanel({
         </button>
       </div>
       <div className="flex-1 overflow-y-auto p-2 space-y-1">
+        {error && (
+          <p role="alert" className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded-sm px-2 py-1">{error}</p>
+        )}
         {grouped
-          // Pass the starred ids as the second argument to get a Starred group on top.
-          ? groupWorkflowsByTeam(own).map((group) => (
+          ? groupWorkflowsByTeam(own, new Set(starred.map((wf) => wf.id))).map((group) => (
             <section key={group.key} aria-label={group.label} className="space-y-1 pb-2">
               <h3 className="flex items-center gap-1.5 px-1 pt-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
                 <span className="truncate">{group.label}</span>

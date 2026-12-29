@@ -19,17 +19,18 @@ import type { RunGroup, WorkflowStatus } from "@/lib/types";
  * search to the workflow's name and the newest run's request, status to the
  * newest run.
  */
-export function RunGroupList({ search, statuses, excludeWorkflowIds, selectedRunId, onSelect, pageSize = 20 }: {
+export function RunGroupList({ search, statuses, excludeWorkflowIds, includeSystem, selectedRunId, onSelect, pageSize = 20 }: {
   search: string;
   statuses: ReadonlySet<WorkflowStatus>;
   excludeWorkflowIds: string[];
+  includeSystem?: boolean;
   selectedRunId: string | null;
   onSelect: (id: string) => void;
   pageSize?: number;
 }) {
   const [page, setPage] = useState(0);
   const [open, setOpen] = useState<string | null>(null);
-  const { groups, total, error, isLoading } = useRunGroups(page, pageSize, excludeWorkflowIds);
+  const { groups, total, error, isLoading } = useRunGroups(page, pageSize, excludeWorkflowIds, includeSystem);
 
   const q = search.toLowerCase();
   const shown = groups.filter((g) =>

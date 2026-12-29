@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Bot, Loader2, Plus, Trash2 } from "lucide-react";
 import { clsx } from "clsx";
 import { deleteAgent, listAgentSummaries, type AgentSummary } from "@/lib/api";
@@ -9,6 +9,8 @@ import { PanelShell } from "./dock";
 import { PrivateBadge, canEdit } from "../Visibility";
 import { accessLabel } from "../ResourceGrants";
 import { SourceBadge } from "../SourceBadge";
+import { SystemItemsToggle } from "../SystemItemsToggle";
+import { useSystemFilter } from "@/hooks/useSystemItems";
 import { sourceSaveErrorMessage } from "@/lib/definitionRepos";
 
 /**
@@ -35,20 +37,27 @@ export function AgentsPanel({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<AgentSummary | null>(null);
+  const systemFilter = useSystemFilter("agents");
+  const { includeSystem } = systemFilter;
+  // The answer to an older question (system items shown or not) comes too late.
+  const request = useRef(0);
 
   const load = useCallback(async () => {
+    const current = ++request.current;
     setLoading(true);
     setError(null);
     try {
       // Roles only: a machine's own agent (no prompt, added from the Runners
       // panel) is a runtime and is listed under Runtimes.
-      setAgents(builtinLast(roleAgents(await listAgentSummaries())));
+      const list = await listAgentSummaries({ includeSystem });
+      if (request.current === current) setAgents(builtinLast(roleAgents(list)));
     } catch (err) {
+      if (request.current !== current) return;
       setError(err instanceof Error ? err.message : "Failed to load agents");
     } finally {
-      setLoading(false);
+      if (request.current === current) setLoading(false);
     }
-  }, []);
+  }, [includeSystem]);
 
   useEffect(() => { load(); }, [load, reloadToken]);
 
@@ -68,13 +77,14 @@ export function AgentsPanel({
       <PanelShell
         id="agents"
         onClose={onClose}
-        actions={
+        actions={<>
+          <SystemItemsToggle filter={systemFilter} items="agents" />
           <button onClick={onNew}
             title="New agent"
             className="flex items-center gap-1 px-2 py-1 rounded-lg bg-fuchsia-700 hover:bg-fuchsia-600 text-white text-[11px] font-semibold transition-colors">
             <Plus className="w-3 h-3" />New
           </button>
-        }
+        </>}
       >
         <div className="flex-1 overflow-y-auto p-2 space-y-1">
           {loading && <p className="text-[10px] text-slate-500 text-center py-3">Loading…</p>}

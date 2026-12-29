@@ -305,3 +305,30 @@ describe("useRunList", () => {
     );
   });
 });
+
+describe("order and system runs", () => {
+  it("asks for starred first and no system runs, and again from page one when that changes", async () => {
+    vi.mocked(listWorkflowRuns).mockResolvedValue(listed([run("a")], 60));
+    const { result, rerender } = renderHook((props: { starredFirst: boolean; includeSystem: boolean }) =>
+      useWorkflowRuns({ pageSize: 20, ...props }), { initialProps: { starredFirst: true, includeSystem: true } });
+    await waitFor(() => expect(result.current.runIds).toEqual(["a"]));
+    expect(listWorkflowRuns).toHaveBeenLastCalledWith(20, 0, undefined, undefined, { starredFirst: true, includeSystem: true });
+    act(() => result.current.nextPage());
+    await waitFor(() => expect(vi.mocked(listWorkflowRuns).mock.calls.at(-1)![1]).toBe(20));
+    rerender({ starredFirst: false, includeSystem: false });
+    await waitFor(() =>
+      expect(listWorkflowRuns).toHaveBeenLastCalledWith(20, 0, undefined, undefined, { starredFirst: false, includeSystem: false }));
+  });
+
+  it("does not let a late answer replace the newer list", async () => {
+    let late: (value: ReturnType<typeof listed>) => void = () => {};
+    vi.mocked(listWorkflowRuns).mockImplementation((_l, _o, _w, _e, options) => (options?.includeSystem
+      ? new Promise((resolve) => { late = resolve; }) : Promise.resolve(listed([run("mine")]))));
+    const { result, rerender } = renderHook((props: { includeSystem: boolean }) => useWorkflowRuns(props),
+      { initialProps: { includeSystem: true } });
+    rerender({ includeSystem: false });
+    await waitFor(() => expect(result.current.runIds).toEqual(["mine"]));
+    await act(async () => late(listed([run("system")])));
+    expect(result.current.runIds).toEqual(["mine"]);
+  });
+});
