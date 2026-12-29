@@ -9,6 +9,7 @@ import { BrainAccessSelect, brainAccessOf } from "./BrainAccess";
 import { DescriptionField } from "./DescriptionField";
 import { newWorkflowDraft, type WorkflowKind } from "./dynamic/dynamicWorkflow";
 import { dsFieldCls, dsFieldMonoCls } from "./fieldStyles";
+import { useConcurrencyLimits } from "@/hooks/useConcurrencyLimits";
 import { useUnsavedChanges } from "./shell/unsavedChanges";
 
 const KINDS: Array<{ kind: WorkflowKind; label: string; hint: string; icon: typeof Workflow }> = [
@@ -26,6 +27,8 @@ export interface WorkflowSettings {
   brain_access: BrainAccess;
   /** Who may answer its approvals; undefined where the backend has none. */
   approvers?: string[];
+  /** Runs at once; none: no limit. */
+  max_concurrency?: number | null;
 }
 
 const slug = (text: string) => text.toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-_]/g, "");
@@ -121,6 +124,31 @@ export function WorkflowSettingsFields({ value, onChange, kind, onKindChange, id
       </div>
 
       <WorkflowApproversField value={value.approvers} disabled={readonly} onChange={(approvers) => onChange({ approvers })} />
+      <WorkflowLimitField value={value.max_concurrency ?? null} disabled={readonly}
+        onChange={(max_concurrency) => onChange({ max_concurrency })} />
+    </div>
+  );
+}
+
+/** Hidden on a carrier that has no limit for workflows. */
+function WorkflowLimitField({ value, onChange, disabled }: {
+  value: number | null;
+  onChange: (limit: number | null) => void;
+  disabled: boolean;
+}) {
+  const { limits } = useConcurrencyLimits({ live: false });
+  if (!limits) return null;
+  return (
+    <div className="space-y-1.5">
+      <label htmlFor="workflow-limit" className="text-xs font-medium text-slate-400">
+        Runs at once <span className="text-slate-500 font-normal">— empty = no limit; more runs wait in a queue</span>
+      </label>
+      <input id="workflow-limit" type="number" min={1} step={1} placeholder="no limit" disabled={disabled}
+        className={clsx(dsFieldCls, "max-w-60")} value={value ?? ""}
+        onChange={(e) => {
+          const limit = Math.trunc(Number(e.target.value));
+          onChange(limit >= 1 ? limit : null);
+        }} />
     </div>
   );
 }
@@ -158,6 +186,7 @@ export function NewWorkflowSettings({ draft, onContinue, onCancel }: {
     use_meta_llm: draft.use_meta_llm ?? true,
     use_storage: draft.use_storage ?? false,
     brain_access: brainAccessOf(draft.brain_access),
+    max_concurrency: draft.max_concurrency,
   });
   useUnsavedChanges(() => [kind, settings]);
   const incomplete = !settings.id || !settings.name.trim();

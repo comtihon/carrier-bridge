@@ -514,7 +514,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
         />
         {(onRunner || onPool) && (
           <p className="text-[11px] text-slate-500">
-            The machine&apos;s own cap for this agent (Runners panel) also applies; the lower one wins.
+            The machine&apos;s own limit for this agent (Concurrency panel) also applies.
           </p>
         )}
       </div>

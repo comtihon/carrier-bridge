@@ -1332,6 +1332,8 @@ export interface EditableWorkflowDefinition {
   brain_access?: BrainAccess;
   /** People (email or user id) who may answer its approvals; undefined when the backend has none. */
   approvers?: string[];
+  /** Runs at once; none: no limit. */
+  max_concurrency?: number | null;
   nodes: EditableNodeConfig[];
   edges: Array<{
     id: string;
@@ -1368,6 +1370,8 @@ export interface ApiWorkflowDefinition extends Ownership, Sharing, IntegrationWo
   use_meta_llm?: boolean;
   use_storage?: boolean;
   brain_access?: BrainAccess;
+  /** Only when it has a limit. */
+  max_concurrency?: number | null;
   created_at?: string;
   updated_at?: string;
 }
