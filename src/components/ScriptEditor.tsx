@@ -12,6 +12,7 @@ import {
 import { CodeEditor } from "./CodeEditor";
 import { AccessSection, canEdit, useVisibilityDraft } from "./Visibility";
 import { useUnsavedFlag } from "./shell/unsavedChanges";
+import { ScriptFacts } from "./library/ScriptFacts";
 
 export interface ScriptDraft extends Ownership {
   /** null for a script that has never been saved. */
@@ -116,6 +117,8 @@ export function ScriptEditor({
           <X className="w-4 h-4" />
         </button>
       </div>
+
+      {draft.id && <ScriptFacts id={draft.id} version={draft} />}
 
       {conflict && (
         <div className="mx-6 mt-4 rounded-lg border border-amber-700/60 bg-amber-950/30 px-4 py-3 flex items-center gap-3">
