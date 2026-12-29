@@ -20,6 +20,7 @@ import { ApiError } from "@/lib/api";
 import * as chat from "@/lib/chatApi";
 import type { ChatSettings } from "@/lib/chatApi";
 import { GeneralAdmin } from "../GeneralAdmin";
+import { ChatSettingsSection } from "./ChatSettingsSection";
 
 const stored: ChatSettings = {
   engine: { kind: "llm", provider: null, model: null },
@@ -40,17 +41,17 @@ beforeEach(() => {
   }]);
 });
 
-const show = () => render(<SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}><GeneralAdmin /></SWRConfig>);
+const show = (what = <GeneralAdmin />) => render(<SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>{what}</SWRConfig>);
 const save = () => fireEvent.click(screen.getByRole("button", { name: "Save chat settings" }));
+/** One section: the others on the page load and fail on their own. */
 const part = (name: string) => within(screen.getByRole("region", { name }));
 
 describe("Administration > General > Chat", () => {
   it("is not there on a backend without it", async () => {
     vi.mocked(chat.getChatSettings).mockRejectedValue(new ApiError(404, "Not Found"));
-    show();
+    const { container } = show(<ChatSettingsSection />);
     await waitFor(() => expect(chat.getChatSettings).toHaveBeenCalled());
-    expect(screen.queryByRole("region", { name: "Chat" })).toBeNull();
-    expect(screen.queryByRole("alert")).toBeNull();
+    await waitFor(() => expect(container).toBeEmptyDOMElement());
   });
 
   it("chooses what runs the chat, and wants it complete", async () => {
@@ -58,7 +59,7 @@ describe("Administration > General > Chat", () => {
     const runsOn = await screen.findByLabelText("Runs on");
     fireEvent.change(runsOn, { target: { value: "runtime" } });
     save();
-    expect(await screen.findByRole("alert")).toHaveTextContent("choose a machine or a pool");
+    expect(await part("Chat").findByRole("alert")).toHaveTextContent("choose a machine or a pool");
     expect(chat.saveChatSettings).not.toHaveBeenCalled();
     await screen.findByRole("option", { name: "Box" });
     fireEvent.change(screen.getByLabelText("Machine or pool"), { target: { value: "runner:box" } });
@@ -103,7 +104,7 @@ describe("Administration > General > Chat", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Add price" }));
     fireEvent.change(screen.getByLabelText("Model", { selector: "[role=group] input" }), { target: { value: "acme-1" } });
     save();
-    expect(await screen.findByRole("alert")).toHaveTextContent("Somebody else saved these settings meanwhile");
+    expect(await part("Chat").findByRole("alert")).toHaveTextContent("Somebody else saved these settings meanwhile");
     expect(screen.getByRole("group", { name: "Price of acme-1" })).toBeInTheDocument();
     vi.mocked(chat.getChatSettings).mockResolvedValue({ value: stored, version: 4 });
     fireEvent.click(screen.getByRole("button", { name: /Load the stored settings/ }));
