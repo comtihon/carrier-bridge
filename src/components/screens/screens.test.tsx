@@ -242,6 +242,32 @@ describe("workflows", () => {
     expect(await screen.findByRole("region", { name: "Ran last" })).toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Starred" })).toBeNull();
   });
+
+  it("shows the tokens of every workflow in the chosen period", async () => {
+    vi.mocked(api.fetchWorkflows).mockResolvedValue([wf("a", { starred: true }), wf("b")] as never);
+    answer({ tokens_by_workflow: [
+      { id: "b", name: "Workflow b", tokens: tokens(1_200_000), runs: 3 },
+      { id: "old", name: null, deleted: true, tokens: tokens(50), runs: 1 },
+    ] });
+    show("workflows");
+    const ranking = await screen.findByRole("region", { name: "Tokens per workflow" });
+    expect(within(ranking).getAllByRole("listitem").map((row) => row.textContent)).toEqual(["Workflow b3 runs1.2M", "Deleted (old)1 run50"]);
+    expect(screen.getByRole("region", { name: "Ran last" })).toHaveTextContent("1.2M tokens");
+    expect(screen.getByRole("region", { name: "Starred" })).not.toHaveTextContent("tokens");
+    fireEvent.click(within(ranking).getByRole("button", { name: "Workflow b" }));
+    expect(openItem).toHaveBeenCalledWith({ kind: "workflow", id: "b" });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "30d" })); });
+    expect(vi.mocked(getStatistics).mock.lastCall?.slice(0, 2)).toEqual(["runs?top=50", "30d"]);
+  });
+
+  it("keeps its lists when the backend has no statistics", async () => {
+    vi.mocked(api.fetchWorkflows).mockResolvedValue([wf("b")] as never);
+    vi.mocked(getStatistics).mockRejectedValue(new api.ApiError(404, "Not Found"));
+    show("workflows");
+    expect(await screen.findByRole("region", { name: "Ran last" })).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("group", { name: "Period" })).toBeNull();
+  });
 });
 
 describe("team", () => {
