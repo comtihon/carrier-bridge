@@ -63,6 +63,7 @@ vi.mock("@/lib/statisticsApi", async () => ({
 import * as api from "@/lib/api";
 import * as chatApi from "@/lib/chatApi";
 import { listConcurrencyLimits } from "@/lib/concurrencyApi";
+import { getStatistics } from "@/lib/statisticsApi";
 import type { Runner } from "@/lib/api";
 import { Dashboard } from "../Dashboard";
 import { PANEL_SCREENS } from "./panelScreens";
@@ -433,5 +434,22 @@ describe("the agent editor", () => {
     fireEvent.change(await screen.findByLabelText("System prompt"), { target: { value: "Be brief" } });
     rail("Close Agents");
     expect(dialog()).toBeInTheDocument();
+  });
+});
+
+describe("without an open panel", () => {
+  it("leads back to the overview from what was opened there", async () => {
+    vi.mocked(getStatistics).mockImplementation(async (path) => ({
+      period: "24h", from: "2026-01-01T00:00:00Z", to: "2026-01-02T00:00:00Z", include_system: false, recorded_since: "2025-01-01T00:00:00Z",
+      tokens: { input: 0, cached_input: 0, output: 0, total: 0 }, tokens_by_workflow: [], series: [], bucket: "hour", active_now: 0, runs_since: null,
+      totals: { runs: 0, succeeded: 0, failed: 0, cancelled: 0, rejected: 0, average_seconds: null },
+      agents: path === "agents" ? [{ id: "a", name: "Coder", steps: 2, tokens: { input: 0, cached_input: 0, output: 0, total: 5 } }] : [],
+    }) as never);
+    vi.mocked(api.getAgent).mockResolvedValue({ id: "a", name: "Coder" } as never);
+    render(<SWRConfig value={{ provider: () => new Map() }}><Dashboard /></SWRConfig>);
+    rail("Close Runs");
+    fireEvent.click(await screen.findByRole("button", { name: "Coder" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Back to Overview" }));
+    expect(await screen.findByText("Last 24 hours")).toBeInTheDocument();
   });
 });

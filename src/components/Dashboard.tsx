@@ -408,7 +408,7 @@ function DashboardShell() {
   function currentEntry(): HistoryEntry | null {
     const entry = (label: string, item: HistoryEntry["item"]) => ({ main, label, item });
     switch (center) {
-      case null: return active && { main: { view: null, owner: active }, label: PANEL_META[active].label, item: null };
+      case null: return { main: { view: null, owner: active }, label: active ? PANEL_META[active].label : "Overview", item: null };
       case "run": return selectedRunId ? entry(selectedRun?.workflow_name || "run", { kind: "run", id: selectedRunId }) : null;
       case "workflow": return editingWorkflow && !editingWorkflow.isNew
         ? entry(editingWorkflow.name, { kind: "workflow", id: editingWorkflow.id }) : null;

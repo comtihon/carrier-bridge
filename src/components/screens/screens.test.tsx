@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { SWRConfig } from "swr";
 
 vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
@@ -25,7 +25,7 @@ vi.mock("@/lib/statisticsApi", async () => ({
 
 import * as api from "@/lib/api";
 import { getStatistics } from "@/lib/statisticsApi";
-import { PANEL_SCREENS } from "../shell/panelScreens";
+import { PANEL_SCREENS, PanelScreen } from "../shell/panelScreens";
 import { ShellNavContext, type ShellNav } from "../shell/nav";
 import type { PanelId } from "../panels/dock";
 import { RuntimeUsage } from "./RuntimesScreen";
@@ -216,6 +216,37 @@ describe("events", () => {
     expect(screen.getAllByRole("button", { name: "Coder" })).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "On" }));
     expect(openItem).toHaveBeenCalledWith({ kind: "workflow", id: "on" });
+  });
+});
+
+describe("without an open panel", () => {
+  const totals = { runs: 12, succeeded: 10, failed: 2, cancelled: 0, rejected: 0, average_seconds: 5 };
+  const agent = (id: string, steps: number, extra = {}) => ({ id, name: `Agent ${id}`, tokens: tokens(steps * 10), steps, ...extra });
+
+  it("shows runs, tokens, the most expensive workflows and the most used agents of 24 hours", async () => {
+    vi.mocked(getStatistics).mockImplementation(async (path) => (path === "agents"
+      ? { ...head, agents: [agent("idle", 0), ...[1, 2, 3, 4, 5, 6].map((n) => agent(`${n}`, n)), agent("gone", 9, { name: null, deleted: true })] }
+      : { ...head, totals, tokens: tokens(2_500_000), tokens_by_workflow: [{ id: "w", name: "Nightly", tokens: tokens(900), runs: 1 }] }) as never);
+    render(wrap(<PanelScreen panel={null} />));
+    const workflows = await screen.findByRole("region", { name: /^Most expensive workflows/ });
+    expect(screen.getByText("Workflows run").parentElement).toHaveTextContent("Workflows run1210 succeeded, 2 failed");
+    expect(screen.getByText("Tokens used").parentElement).toHaveTextContent("Tokens used2.5M");
+    const agents = await screen.findByRole("region", { name: /^Most used agents/ });
+    expect(within(agents).getAllByRole("listitem").map((row) => row.textContent))
+      .toEqual(["Deleted (gone)90 tokens9", "Agent 660 tokens6", "Agent 550 tokens5", "Agent 440 tokens4", "Agent 330 tokens3"]);
+    fireEvent.click(within(workflows).getByRole("button", { name: "Nightly" }));
+    expect(openItem).toHaveBeenCalledWith({ kind: "workflow", id: "w" });
+    fireEvent.click(within(agents).getByRole("button", { name: "Agent 6" }));
+    expect(openItem).toHaveBeenLastCalledWith({ kind: "agent", id: "6" });
+    expect(vi.mocked(getStatistics).mock.calls).toEqual(expect.arrayContaining([["runs?top=5", "24h", false], ["agents", "24h", false]]));
+  });
+
+  it("only says how to start with an older backend", async () => {
+    vi.mocked(getStatistics).mockRejectedValue(new api.ApiError(404, "Not Found"));
+    render(wrap(<PanelScreen panel={null} />));
+    await waitFor(() => expect(screen.queryByText("Last 24 hours")).toBeNull());
+    expect(screen.getByText("Open a panel on the left to start.")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });
 
