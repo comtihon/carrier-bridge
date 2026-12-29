@@ -14,6 +14,7 @@ import {
 } from "@/lib/api";
 import { methodLevel } from "@/lib/datasourceRisk";
 import { CodeEditor } from "./CodeEditor";
+import { DescriptionField } from "./DescriptionField";
 import { dsFieldCls, dsFieldMonoCls } from "./fieldStyles";
 import { GoogleSheetsPanel } from "./GoogleSheetsPanel";
 import { MethodBadge } from "./MethodBadge";
@@ -106,6 +107,8 @@ function TryRunDeleteConfirm({ plan, busy, onConfirm, onCancel }: {
 }
 
 interface OpDraft {
+  /** The stored operation: what the form does not show (paging, retries, fixed query arguments) is saved from it. */
+  stored?: DataSourceOperation;
   name: string;
   method: string;
   /**
@@ -122,8 +125,10 @@ interface OpDraft {
   mapping: string;
 }
 
-function opToDraft(op: DataSourceOperation): OpDraft {
+/** An operation of an imported specification also has a `summary`, for the pick-list only. */
+function opToDraft({ summary: _summary, ...op }: DataSourceOperation & { summary?: string | null }): OpDraft {
   return {
+    stored: op,
     name: op.name,
     method: op.method || "GET",
     destructive: op.destructive ?? null,
@@ -154,6 +159,7 @@ function draftToOp(d: OpDraft, kind: "http" | "graphql"): DataSourceOperation {
     }
   }
   return {
+    ...d.stored,
     name: d.name.trim(),
     method: d.method,
     destructive: d.destructive,
@@ -846,13 +852,219 @@ export function DatasourceModal({ datasource, onSave, onClose, surface = "modal"
       icon={<Database className="w-5 h-5 text-cyan-400 shrink-0" />}
       onSubmit={handleSubmit}
       onClose={onClose}
-      initialWidth={640}
+      initialWidth={1200}
       minWidth={420}
       readOnly={readOnly}
       access={
         <>
           <AccessSection resource={datasource} isNew={!isEdit} draft={access} kind="datasource" />
           {isEdit && <ResourceGrants kind="datasource" resource={datasource} />}
+        </>
+      }
+      aside={
+        <div className="space-y-2">
+          <div className="flex items-center justify-between">
+            <label className="text-xs font-medium text-slate-400">Operations</label>
+            <button
+              type="button"
+              onClick={addOp}
+              className="flex items-center gap-1 px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-slate-300 transition-colors"
+            >
+              <Plus className="w-3 h-3" /> Add operation
+            </button>
+          </div>
+          {ops.length === 0 && (
+            <p className="text-[11px] text-slate-500 italic">No operations yet — add one manually or let schema discovery fill them.</p>
+          )}
+          {ops.map((op, i) => {
+            const isOpen = openOps.has(i);
+            return (
+            <div key={i} className="rounded-lg border border-slate-700 bg-slate-800/40">
+              {/* folded header — name only, click to expand */}
+              <div className="flex items-center gap-2 px-2 py-1.5">
+                <button type="button" onClick={() => toggleOp(i)}
+                  className="flex-1 flex items-center gap-2 min-w-0 text-left group"
+                  title={isOpen ? "Collapse operation" : "Expand operation"}>
+                  {isOpen
+                    ? <ChevronUp className="w-3.5 h-3.5 text-slate-500 group-hover:text-slate-300 shrink-0" />
+                    : <ChevronDown className="w-3.5 h-3.5 text-slate-500 group-hover:text-slate-300 shrink-0" />}
+                  <MethodBadge method={op.method} />
+                  <span className={clsx(
+                    "font-mono text-xs truncate",
+                    op.name.trim() ? "text-slate-200" : "text-slate-500 italic font-sans",
+                  )}>
+                    {op.name.trim() || "unnamed operation"}
+                  </span>
+                </button>
+                <button type="button" onClick={() => removeOp(i)}
+                  className="p-1.5 rounded-sm hover:bg-red-900/50 text-slate-500 hover:text-red-300 transition-colors shrink-0" title="Remove operation">
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              {isOpen && (
+              <div className="px-3 pb-3 space-y-2.5">
+              <div className="flex items-end gap-2">
+                <div className="flex-1 space-y-1">
+                  <label className="text-[10px] text-slate-500">Operation name — how agents and workflow steps refer to it</label>
+                  <input
+                    ref={(el) => { nameInputRefs.current[i] = el; }}
+                    value={op.name} onChange={(e) => setOp(i, { name: e.target.value })}
+                    placeholder="list_projects"
+                    className={dsFieldMonoCls}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[10px] text-slate-500">Method</label>
+                  <select value={op.method} onChange={(e) => setOp(i, { method: e.target.value })} className={clsx(dsFieldCls, "w-24 text-xs")}>
+                    {["GET", "POST", "PUT", "PATCH", "DELETE"].map((m) => <option key={m} value={m}>{m}</option>)}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-[10px] text-slate-500" title="A gated operation stops mid-run and waits for someone to approve it, showing how many rows it would remove.">
+                    Approval
+                  </label>
+                  <select
+                    value={op.destructive === null ? "auto" : op.destructive ? "always" : "never"}
+                    onChange={(e) => setOp(i, {
+                      destructive: e.target.value === "auto" ? null : e.target.value === "always",
+                    })}
+                    className={clsx(dsFieldCls, "w-40 text-xs")}
+                  >
+                    <option value="auto">
+                      From method ({methodLevel(op.method) === "delete" ? "gated" : "not gated"})
+                    </option>
+                    <option value="always">Always require approval</option>
+                    <option value="never">Never require approval</option>
+                  </select>
+                </div>
+                <button type="button" onClick={() => handleTryOp(i)} disabled={tryingOp !== null}
+                  className="flex items-center gap-1 px-2 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-emerald-400 hover:text-emerald-300 disabled:opacity-50 transition-colors shrink-0"
+                  title="Run this request once, fill API output with the sampled response and let the meta-LLM suggest the expected-output mapping">
+                  {tryingOp === i ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
+                  Try run
+                </button>
+              </div>
+              {tryHints[i] && (
+                <p className={clsx("text-[11px] rounded-md px-2 py-1 border",
+                  tryHints[i].ok
+                    ? "text-emerald-400 bg-emerald-950/30 border-emerald-900"
+                    : "text-red-400 bg-red-950/30 border-red-900")}>
+                  {tryHints[i].msg}
+                </p>
+              )}
+              {tryConfirm[i] && (
+                <TryRunDeleteConfirm
+                  plan={tryConfirm[i]!}
+                  busy={tryingOp === i}
+                  onConfirm={() => handleTryOp(i, true)}
+                  onCancel={() => setTryConfirm((prev) => ({ ...prev, [i]: undefined }))}
+                />
+              )}
+
+              {kind === "http" ? (
+                <div className="space-y-1">
+                  <label className="text-[10px] text-slate-500">Request path — templates: {"{params.x}"} and {"{other_op.field}"}</label>
+                  <input
+                    value={op.path} onChange={(e) => setOp(i, { path: e.target.value })}
+                    placeholder="/items/{params.id}?q={params.q}"
+                    className={dsFieldMonoCls}
+                  />
+                </div>
+              ) : (
+                <>
+                  <div className="space-y-1">
+                    <label className="text-[10px] text-slate-500">GraphQL query — templates: {"{params.x}"} and {"{other_op.field}"}</label>
+                    <CodeEditor
+                      value={op.query} onChange={(query) => setOp(i, { query })}
+                      language="graphql"
+                      placeholder={"query items($q: String) { items(q: $q) { id name } }"}
+                      minHeight={90}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="text-[10px] text-slate-500">Variables (JSON, values may use templates)</label>
+                    <CodeEditor
+                      value={op.variablesText} onChange={(variablesText) => setOp(i, { variablesText })}
+                      language="json"
+                      placeholder={'{"q": "{params.q}"}'}
+                      minHeight={72}
+                    />
+                  </div>
+                </>
+              )}
+
+              {/* Input params */}
+              <div className="space-y-1">
+                <div className="flex items-center justify-between">
+                  <label className="text-[10px] text-slate-500">Request input params</label>
+                  <button
+                    type="button"
+                    onClick={() => setOp(i, { params: [...op.params, { name: "", type: "string", required: true, description: "" }] })}
+                    className="text-[10px] text-sky-400 hover:text-sky-300 transition-colors"
+                  >
+                    + param
+                  </button>
+                </div>
+                {op.params.map((p, j) => (
+                  <div key={j} className="flex items-center gap-1.5">
+                    <input value={p.name} onChange={(e) => setOpParam(i, j, { name: e.target.value })} placeholder="name" className={clsx(dsFieldMonoCls, "w-28")} />
+                    <select value={p.type} onChange={(e) => setOpParam(i, j, { type: e.target.value as DataSourceParamSpec["type"] })} className={clsx(dsFieldCls, "w-24 text-xs")}>
+                      {["string", "number", "boolean", "array", "object"].map((t) => <option key={t} value={t}>{t}</option>)}
+                    </select>
+                    <label className="flex items-center gap-1 text-[10px] text-slate-500 shrink-0">
+                      <input type="checkbox" checked={p.required} onChange={(e) => setOpParam(i, j, { required: e.target.checked })} className="accent-sky-500" />
+                      req
+                    </label>
+                    <input value={p.description} onChange={(e) => setOpParam(i, j, { description: e.target.value })} placeholder="description" className={clsx(dsFieldCls, "flex-1 text-xs")} />
+                    <button type="button" onClick={() => setOp(i, { params: op.params.filter((_, k) => k !== j) })}
+                      className="p-1 rounded-sm hover:bg-slate-700 text-slate-500 hover:text-red-300 transition-colors">
+                      <X className="w-3 h-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] text-slate-500">API output — response schema (JSON, filled from discovered schema)</label>
+                <CodeEditor
+                  value={op.responseSchemaText} onChange={(responseSchemaText) => setOp(i, { responseSchemaText })}
+                  language="json"
+                  placeholder={'{"type": "object", "properties": {"items": {"type": "array"}}}'}
+                  minHeight={90}
+                />
+              </div>
+
+              <div className="space-y-1">
+                <label className="text-[10px] text-slate-500">Expected output — JMESPath mapping applied to the response; result becomes the step&apos;s output</label>
+                <input
+                  value={op.mapping} onChange={(e) => setOp(i, { mapping: e.target.value })}
+                  placeholder="items[].{id: id, name: name}"
+                  className={dsFieldMonoCls}
+                />
+              </div>
+              </div>
+              )}
+            </div>
+            );
+          })}
+        </div>
+      }
+      footer={
+        <>
+          {error && (
+            <p className="text-xs text-red-400 bg-red-950/30 border border-red-800 rounded-lg px-3 py-2">{error}</p>
+          )}
+          {!readOnly && <div className="flex justify-end gap-2">
+            <button type="button" onClick={onClose}
+              className="px-6 py-2 rounded-lg border border-slate-700 text-slate-400 hover:text-white hover:border-slate-600 text-sm font-medium transition-colors">
+              Cancel
+            </button>
+            <button type="submit"
+              disabled={saving || (!isEdit && !id.trim()) || !baseUrl.trim()}
+              className="flex items-center justify-center gap-2 px-6 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-sm font-semibold transition-colors disabled:opacity-50">
+              {saving ? "Saving…" : isEdit ? "Save Changes" : "Create Datasource"}
+            </button>
+          </div>}
         </>
       }
     >
@@ -892,14 +1104,12 @@ export function DatasourceModal({ datasource, onSave, onClose, surface = "modal"
           </select>
         </div>
       </div>
-      <div className="space-y-1.5">
-        <label className="text-xs font-medium text-slate-400">Description</label>
-        <textarea
-          value={description} onChange={(e) => setDescription(e.target.value)}
-          placeholder="What does this datasource provide?" rows={2}
-          className={clsx(dsFieldCls, "resize-none")}
-        />
-      </div>
+      <DescriptionField
+        kind="datasource"
+        value={description}
+        onChange={setDescription}
+        placeholder="What does this datasource provide?"
+      />
 
       {/* Base URL + reachability */}
       <div className="space-y-1.5">
@@ -1344,209 +1554,6 @@ export function DatasourceModal({ datasource, onSave, onClose, surface = "modal"
         )}
       </div>
       )}
-
-      {/* Operations */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <label className="text-xs font-medium text-slate-400">Operations</label>
-          <button
-            type="button"
-            onClick={addOp}
-            className="flex items-center gap-1 px-2 py-1 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-slate-300 transition-colors"
-          >
-            <Plus className="w-3 h-3" /> Add operation
-          </button>
-        </div>
-        {ops.length === 0 && (
-          <p className="text-[11px] text-slate-500 italic">No operations yet — add one manually or let schema discovery fill them.</p>
-        )}
-        {ops.map((op, i) => {
-          const isOpen = openOps.has(i);
-          return (
-          <div key={i} className="rounded-lg border border-slate-700 bg-slate-800/40">
-            {/* folded header — name only, click to expand */}
-            <div className="flex items-center gap-2 px-2 py-1.5">
-              <button type="button" onClick={() => toggleOp(i)}
-                className="flex-1 flex items-center gap-2 min-w-0 text-left group"
-                title={isOpen ? "Collapse operation" : "Expand operation"}>
-                {isOpen
-                  ? <ChevronUp className="w-3.5 h-3.5 text-slate-500 group-hover:text-slate-300 shrink-0" />
-                  : <ChevronDown className="w-3.5 h-3.5 text-slate-500 group-hover:text-slate-300 shrink-0" />}
-                <MethodBadge method={op.method} />
-                <span className={clsx(
-                  "font-mono text-xs truncate",
-                  op.name.trim() ? "text-slate-200" : "text-slate-500 italic font-sans",
-                )}>
-                  {op.name.trim() || "unnamed operation"}
-                </span>
-              </button>
-              <button type="button" onClick={() => removeOp(i)}
-                className="p-1.5 rounded-sm hover:bg-red-900/50 text-slate-500 hover:text-red-300 transition-colors shrink-0" title="Remove operation">
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
-            </div>
-            {isOpen && (
-            <div className="px-3 pb-3 space-y-2.5">
-            <div className="flex items-end gap-2">
-              <div className="flex-1 space-y-1">
-                <label className="text-[10px] text-slate-500">Operation name — how agents and workflow steps refer to it</label>
-                <input
-                  ref={(el) => { nameInputRefs.current[i] = el; }}
-                  value={op.name} onChange={(e) => setOp(i, { name: e.target.value })}
-                  placeholder="list_projects"
-                  className={dsFieldMonoCls}
-                />
-              </div>
-              <div className="space-y-1">
-                <label className="text-[10px] text-slate-500">Method</label>
-                <select value={op.method} onChange={(e) => setOp(i, { method: e.target.value })} className={clsx(dsFieldCls, "w-24 text-xs")}>
-                  {["GET", "POST", "PUT", "PATCH", "DELETE"].map((m) => <option key={m} value={m}>{m}</option>)}
-                </select>
-              </div>
-              <div className="space-y-1">
-                <label className="text-[10px] text-slate-500" title="A gated operation stops mid-run and waits for someone to approve it, showing how many rows it would remove.">
-                  Approval
-                </label>
-                <select
-                  value={op.destructive === null ? "auto" : op.destructive ? "always" : "never"}
-                  onChange={(e) => setOp(i, {
-                    destructive: e.target.value === "auto" ? null : e.target.value === "always",
-                  })}
-                  className={clsx(dsFieldCls, "w-40 text-xs")}
-                >
-                  <option value="auto">
-                    From method ({methodLevel(op.method) === "delete" ? "gated" : "not gated"})
-                  </option>
-                  <option value="always">Always require approval</option>
-                  <option value="never">Never require approval</option>
-                </select>
-              </div>
-              <button type="button" onClick={() => handleTryOp(i)} disabled={tryingOp !== null}
-                className="flex items-center gap-1 px-2 py-1.5 rounded-md bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] text-emerald-400 hover:text-emerald-300 disabled:opacity-50 transition-colors shrink-0"
-                title="Run this request once, fill API output with the sampled response and let the meta-LLM suggest the expected-output mapping">
-                {tryingOp === i ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Play className="w-3.5 h-3.5" />}
-                Try run
-              </button>
-            </div>
-            {tryHints[i] && (
-              <p className={clsx("text-[11px] rounded-md px-2 py-1 border",
-                tryHints[i].ok
-                  ? "text-emerald-400 bg-emerald-950/30 border-emerald-900"
-                  : "text-red-400 bg-red-950/30 border-red-900")}>
-                {tryHints[i].msg}
-              </p>
-            )}
-            {tryConfirm[i] && (
-              <TryRunDeleteConfirm
-                plan={tryConfirm[i]!}
-                busy={tryingOp === i}
-                onConfirm={() => handleTryOp(i, true)}
-                onCancel={() => setTryConfirm((prev) => ({ ...prev, [i]: undefined }))}
-              />
-            )}
-
-            {kind === "http" ? (
-              <div className="space-y-1">
-                <label className="text-[10px] text-slate-500">Request path — templates: {"{params.x}"} and {"{other_op.field}"}</label>
-                <input
-                  value={op.path} onChange={(e) => setOp(i, { path: e.target.value })}
-                  placeholder="/items/{params.id}?q={params.q}"
-                  className={dsFieldMonoCls}
-                />
-              </div>
-            ) : (
-              <>
-                <div className="space-y-1">
-                  <label className="text-[10px] text-slate-500">GraphQL query — templates: {"{params.x}"} and {"{other_op.field}"}</label>
-                  <CodeEditor
-                    value={op.query} onChange={(query) => setOp(i, { query })}
-                    language="graphql"
-                    placeholder={"query items($q: String) { items(q: $q) { id name } }"}
-                    minHeight={90}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label className="text-[10px] text-slate-500">Variables (JSON, values may use templates)</label>
-                  <CodeEditor
-                    value={op.variablesText} onChange={(variablesText) => setOp(i, { variablesText })}
-                    language="json"
-                    placeholder={'{"q": "{params.q}"}'}
-                    minHeight={72}
-                  />
-                </div>
-              </>
-            )}
-
-            {/* Input params */}
-            <div className="space-y-1">
-              <div className="flex items-center justify-between">
-                <label className="text-[10px] text-slate-500">Request input params</label>
-                <button
-                  type="button"
-                  onClick={() => setOp(i, { params: [...op.params, { name: "", type: "string", required: true, description: "" }] })}
-                  className="text-[10px] text-sky-400 hover:text-sky-300 transition-colors"
-                >
-                  + param
-                </button>
-              </div>
-              {op.params.map((p, j) => (
-                <div key={j} className="flex items-center gap-1.5">
-                  <input value={p.name} onChange={(e) => setOpParam(i, j, { name: e.target.value })} placeholder="name" className={clsx(dsFieldMonoCls, "w-28")} />
-                  <select value={p.type} onChange={(e) => setOpParam(i, j, { type: e.target.value as DataSourceParamSpec["type"] })} className={clsx(dsFieldCls, "w-24 text-xs")}>
-                    {["string", "number", "boolean", "array", "object"].map((t) => <option key={t} value={t}>{t}</option>)}
-                  </select>
-                  <label className="flex items-center gap-1 text-[10px] text-slate-500 shrink-0">
-                    <input type="checkbox" checked={p.required} onChange={(e) => setOpParam(i, j, { required: e.target.checked })} className="accent-sky-500" />
-                    req
-                  </label>
-                  <input value={p.description} onChange={(e) => setOpParam(i, j, { description: e.target.value })} placeholder="description" className={clsx(dsFieldCls, "flex-1 text-xs")} />
-                  <button type="button" onClick={() => setOp(i, { params: op.params.filter((_, k) => k !== j) })}
-                    className="p-1 rounded-sm hover:bg-slate-700 text-slate-500 hover:text-red-300 transition-colors">
-                    <X className="w-3 h-3" />
-                  </button>
-                </div>
-              ))}
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-[10px] text-slate-500">API output — response schema (JSON, filled from discovered schema)</label>
-              <CodeEditor
-                value={op.responseSchemaText} onChange={(responseSchemaText) => setOp(i, { responseSchemaText })}
-                language="json"
-                placeholder={'{"type": "object", "properties": {"items": {"type": "array"}}}'}
-                minHeight={90}
-              />
-            </div>
-
-            <div className="space-y-1">
-              <label className="text-[10px] text-slate-500">Expected output — JMESPath mapping applied to the response; result becomes the step&apos;s output</label>
-              <input
-                value={op.mapping} onChange={(e) => setOp(i, { mapping: e.target.value })}
-                placeholder="items[].{id: id, name: name}"
-                className={dsFieldMonoCls}
-              />
-            </div>
-            </div>
-            )}
-          </div>
-          );
-        })}
-      </div>
-
-      {error && (
-        <p className="text-xs text-red-400 bg-red-950/30 border border-red-800 rounded-lg px-3 py-2">{error}</p>
-      )}
-      {!readOnly && <div className="flex gap-2 pt-1">
-        <button type="button" onClick={onClose}
-          className="flex-1 py-2.5 rounded-lg border border-slate-700 text-slate-400 hover:text-white hover:border-slate-600 text-sm font-medium transition-colors">
-          Cancel
-        </button>
-        <button type="submit"
-          disabled={saving || (!isEdit && !id.trim()) || !baseUrl.trim()}
-          className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-sm font-semibold transition-colors disabled:opacity-50">
-          {saving ? "Saving…" : isEdit ? "Save Changes" : "Create Datasource"}
-        </button>
-      </div>}
     </ResourceEditorFrame>
   );
 }
