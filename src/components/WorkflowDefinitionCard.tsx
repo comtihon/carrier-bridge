@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { clsx } from "clsx";
-import { Copy, Eye, EyeOff, Loader2, Lock, Pencil, PenTool, Power, PowerOff, Sparkles, Trash2 } from "lucide-react";
+import { Copy, Eye, EyeOff, Loader2, Lock, Pencil, PenTool, Power, PowerOff, Sparkles, Star, Trash2 } from "lucide-react";
 import { canEdit } from "./Visibility";
 import { VisibilityIcon } from "./VisibilityIcon";
 import { IntegrationWorkflowBadge } from "./IntegrationWorkflows";
@@ -27,11 +27,12 @@ function KindTag({ auto }: { auto: boolean }) {
 }
 
 /** One workflow in the workflows panel. */
-export function WorkflowDefinitionCard({ workflow, selected, loading, hidden, disabled, onEdit, onDelete, onToggleHidden, onToggleEnabled, onDuplicate }: {
+export function WorkflowDefinitionCard({ workflow, selected, loading, hidden, disabled, onEdit, onDelete, onToggleHidden, onToggleEnabled, onDuplicate, onToggleStar }: {
   workflow: WorkflowDefinition; selected: boolean; loading: boolean; hidden: boolean; disabled: boolean;
   onEdit: () => void; onDelete: () => void; onToggleHidden: () => void; onToggleEnabled: () => void;
   /** Absent: no Duplicate action (e.g. older callers). */
   onDuplicate?: () => void;
+  onToggleStar?: () => void;
 }) {
   const [confirming, setConfirming] = useState(false);
   // Someone else's workflow behaves like a read-only one: no edit, no delete.
@@ -121,7 +122,23 @@ export function WorkflowDefinitionCard({ workflow, selected, loading, hidden, di
                 <Copy className="w-3 h-3" />
               </button>
             )}
-            {/* The star goes here, right before the eye. */}
+            {/* Star: always visible once set. A backend without stars sends no `starred`. */}
+            {onToggleStar && workflow.starred !== undefined && (
+              <button
+                onClick={(e) => { e.stopPropagation(); onToggleStar(); }}
+                className={clsx(
+                  "p-1 rounded-sm transition-colors",
+                  workflow.starred
+                    ? "text-amber-400 hover:text-amber-300"
+                    : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-slate-500 hover:text-amber-400",
+                )}
+                aria-pressed={workflow.starred}
+                title={workflow.starred ? "Starred: click to remove the star" : "Star: keep it on top"}
+                aria-label={`Star ${workflow.name}`}
+              >
+                <Star className={clsx("w-3 h-3", workflow.starred && "fill-current")} />
+              </button>
+            )}
             {/* Eye toggle — always visible */}
             <button
               onClick={(e) => { e.stopPropagation(); onToggleHidden(); }}

@@ -44,6 +44,15 @@ export function activePanel<P extends string>(state: DockState<P>): P | null {
   return state.open[state.open.length - 1] ?? null;
 }
 
+/**
+ * The panel that takes the main area's space as well: a wide one, used last,
+ * while nothing is open in the main area. An item opened next to it gives it
+ * its ordinary width back.
+ */
+export function fillingPanel<P extends string>(active: P | null, mainEmpty: boolean, wide: ReadonlySet<P>): P | null {
+  return mainEmpty && active !== null && wide.has(active) ? active : null;
+}
+
 // ─── Widths ───────────────────────────────────────────────────────────────────
 
 export const DEFAULT_PANEL_WIDTH = 256;

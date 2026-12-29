@@ -7,11 +7,13 @@ vi.mock("@/lib/api", async () => {
     ...actual,
     listAgentSummaries: vi.fn(async () => []),
     deleteAgent: vi.fn(async () => undefined),
+    getCurrentUser: vi.fn(async () => null),
   };
 });
 
+import { resetCurrentUserCache } from "../Visibility";
 import { AgentsPanel } from "./AgentsPanel";
-import { deleteAgent, listAgentSummaries, type AgentSummary } from "@/lib/api";
+import { deleteAgent, getCurrentUser, listAgentSummaries, type AgentSummary, type CurrentUser } from "@/lib/api";
 
 // A summary is all the panel gets: no agent_input, no addons.
 const planner: AgentSummary = {
@@ -102,5 +104,39 @@ describe("AgentsPanel", () => {
     renderPanel();
 
     expect(await screen.findByText("API 500: boom")).toBeInTheDocument();
+  });
+});
+
+describe("the system agents toggle", () => {
+  const admin = { sub: "u", name: "A", is_admin: true, is_super_admin: true, auth_enabled: true, approvals: "all" } as CurrentUser;
+  const show = (user: CurrentUser) => {
+    vi.mocked(getCurrentUser).mockResolvedValue(user);
+    renderPanel();
+  };
+  beforeEach(() => { localStorage.clear(); resetCurrentUserCache(); });
+
+  it("is on for a super admin, and asks for the list without them once off", async () => {
+    show(admin);
+    const toggle = await screen.findByRole("button", { name: "Show system agents" });
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    expect(listAgentSummaries).toHaveBeenLastCalledWith({ includeSystem: true });
+    fireEvent.click(toggle);
+    await waitFor(() => expect(listAgentSummaries).toHaveBeenLastCalledWith({ includeSystem: false }));
+    expect(toggle).toHaveAttribute("aria-pressed", "false");
+    expect(localStorage.getItem("carrier-bridge.system-items.agents")).toBe("0");
+  });
+
+  it("is not there for others, whose stored choice does not count", async () => {
+    localStorage.setItem("carrier-bridge.system-items.agents", "0");
+    show({ ...admin, is_admin: false, is_super_admin: false });
+    await screen.findByText("Planner");
+    expect(screen.queryByRole("button", { name: "Show system agents" })).toBeNull();
+    expect(listAgentSummaries).not.toHaveBeenCalledWith({ includeSystem: false });
+  });
+
+  it("is not there on an older backend", async () => {
+    show({ ...admin, approvals: undefined });
+    await screen.findByText("Planner");
+    expect(screen.queryByRole("button", { name: "Show system agents" })).toBeNull();
   });
 });

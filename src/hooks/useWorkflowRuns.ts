@@ -96,9 +96,20 @@ export function useWorkflowRun(runId: string | null) {
 
 // ─── Hook: manage the list of tracked run IDs + their latest data ─────────────
 
-export function useWorkflowRuns(opts?: { pageSize?: number; excludeWorkflowIds?: string[] }) {
+export function useWorkflowRuns(opts?: {
+  pageSize?: number;
+  excludeWorkflowIds?: string[];
+  /** Runs of starred workflows before the others. */
+  starredFirst?: boolean;
+  includeSystem?: boolean;
+  /** Changed when the order may have (a star was set): reads the page again at once. */
+  reloadKey?: unknown;
+}) {
   const pageSize = opts?.pageSize ?? 20;
   const excludeWorkflowIds = opts?.excludeWorkflowIds ?? [];
+  const starredFirst = opts?.starredFirst ?? false;
+  const includeSystem = opts?.includeSystem ?? true;
+  const reloadKey = opts?.reloadKey;
   const [page, setPage] = useState(0);
   const [total, setTotal] = useState(0);
   const [runIds, setRunIds] = useState<string[]>([]);
@@ -116,7 +127,7 @@ export function useWorkflowRuns(opts?: { pageSize?: number; excludeWorkflowIds?:
 
   // Reset to page 0 when filters/pageSize change
   const excludeKey = excludeWorkflowIds.join(",");
-  useEffect(() => { setPage(0); }, [excludeKey, pageSize]);
+  useEffect(() => { setPage(0); }, [excludeKey, pageSize, starredFirst, includeSystem]);
 
   // Hydrate from localStorage, then keep syncing with backend every 10s
   useEffect(() => {
@@ -130,8 +141,12 @@ export function useWorkflowRuns(opts?: { pageSize?: number; excludeWorkflowIds?:
     const offset = page * pageSize;
     const excluded = excludeWorkflowIds.length ? excludeWorkflowIds : undefined;
 
+    // An answer to the question before this one must not replace the new page.
+    let live = true;
+
     const sync = () => {
-      listWorkflowRuns(pageSize, offset, undefined, excluded).then(({ runs, total: t }) => {
+      listWorkflowRuns(pageSize, offset, undefined, excluded, { starredFirst, includeSystem }).then(({ runs, total: t }) => {
+        if (!live) return;
         setTotal(t);
         setListedRuns(Object.fromEntries(runs.map((r) => [r.id, r])));
         setRunIds((prev) => {
@@ -173,9 +188,9 @@ export function useWorkflowRuns(opts?: { pageSize?: number; excludeWorkflowIds?:
 
     sync();
     const interval = setInterval(sync, 10_000);
-    return () => clearInterval(interval);
+    return () => { live = false; clearInterval(interval); };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page, pageSize, excludeKey]);
+  }, [page, pageSize, excludeKey, starredFirst, includeSystem, reloadKey]);
 
   const addRunId = useCallback((id: string) => {
     startedRef.current.set(id, Date.now());

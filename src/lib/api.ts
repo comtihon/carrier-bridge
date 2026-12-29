@@ -1,4 +1,5 @@
 import type {
+  ApprovalLevel,
   WorkflowRun,
   WorkflowRequest,
   ApproveRequest,
@@ -58,6 +59,7 @@ import { getAccessToken } from "./oidc";
 
 const BASE = `${BACKEND_URL}/api/v1`;
 
+/** For the slices that keep their calls in a file of their own (`lib/*Api.ts`). */
 export async function request<T>(
   path: string,
   options: RequestInit = {}
@@ -181,8 +183,12 @@ async function postFormWithDetail<T>(path: string, body: FormData): Promise<T> {
  * Workflows the caller can see. With `workflowId` — the workflow being edited
  * — also the ones granted to it (that it may call), marked `granted_to_workflow`.
  */
-export async function fetchWorkflows(workflowId?: string | null): Promise<WorkflowDefinition[]> {
-  return request<WorkflowDefinition[]>(`/workflows${workflowQuery(workflowId)}`);
+export async function fetchWorkflows(
+  workflowId?: string | null,
+  { includeSystem = true }: { includeSystem?: boolean } = {},
+): Promise<WorkflowDefinition[]> {
+  const query = workflowQuery(workflowId);
+  return request<WorkflowDefinition[]>(`/workflows${query}${includeSystem ? "" : `${query ? "&" : "?"}include_system=false`}`);
 }
 
 function workflowQuery(workflowId?: string | null, sep: "?" | "&" = "?"): string {
@@ -202,11 +208,20 @@ export async function getWorkflowRun(runId: string): Promise<WorkflowRun> {
   return request<WorkflowRun>(`/workflows/runs/${runId}`);
 }
 
+export interface RunListOptions {
+  /** Runs of the caller's starred workflows before the others. */
+  starredFirst?: boolean;
+  /** False leaves out runs of carrier's and its integrations' workflows (super admins only). */
+  includeSystem?: boolean;
+  status?: WorkflowRun["status"];
+}
+
 export async function listWorkflowRuns(
   limit = 20,
   offset = 0,
   workflowId?: string,
   excludeWorkflowIds?: string[],
+  { starredFirst = false, includeSystem = true, status }: RunListOptions = {},
 ): Promise<PaginatedRunsResponse> {
   const params = new URLSearchParams();
   params.set("limit", String(limit));
@@ -215,6 +230,9 @@ export async function listWorkflowRuns(
   if (excludeWorkflowIds?.length) {
     for (const id of excludeWorkflowIds) params.append("exclude_workflow_ids", id);
   }
+  if (starredFirst) params.set("starred_first", "true");
+  if (!includeSystem) params.set("include_system", "false");
+  if (status) params.set("status", status);
   return request<PaginatedRunsResponse>(`/workflows/runs?${params}`);
 }
 
@@ -223,11 +241,13 @@ export async function listRunGroups(
   limit = 20,
   offset = 0,
   excludeWorkflowIds?: string[],
+  { includeSystem = true }: Pick<RunListOptions, "includeSystem"> = {},
 ): Promise<PaginatedRunGroupsResponse> {
   const params = new URLSearchParams();
   params.set("limit", String(limit));
   params.set("offset", String(offset));
   for (const id of excludeWorkflowIds ?? []) params.append("exclude_workflow_ids", id);
+  if (!includeSystem) params.set("include_system", "false");
   return request<PaginatedRunGroupsResponse>(`/workflows/runs/groups?${params}`);
 }
 
@@ -324,6 +344,7 @@ export async function createWorkflowDefinition(payload: {
   max_concurrency?: number | null;
   enabled?: boolean;
   visibility?: Visibility;
+  approvers?: string[];
 }): Promise<ApiWorkflowDefinition> {
   return request<ApiWorkflowDefinition>("/workflows", {
     method: "POST",
@@ -350,6 +371,8 @@ export async function updateWorkflowDefinition(
     enabled?: boolean;
     /** Same: omitted keeps who can see it. */
     visibility?: Visibility;
+    /** Omitted keeps the stored ones, [] removes them. */
+    approvers?: string[];
   },
 ): Promise<ApiWorkflowDefinition> {
   return request<ApiWorkflowDefinition>(`/workflows/${id}`, {
@@ -477,6 +500,8 @@ export interface CurrentUser {
   auth_enabled: boolean;
   /** The caller's team, if any; older backends omit it. */
   team?: { id: string; name: string; role?: TeamRole } | null;
+  /** Which approvals are theirs to answer; absent on older backends, where all are. */
+  approvals?: ApprovalLevel;
 }
 
 /** Super admin, whichever field the backend spells it with. */
@@ -530,6 +555,8 @@ export interface UserInfo {
   is_super_admin?: boolean;
   /** Roles from the identity provider (and the login script, if one is set). */
   roles?: string[];
+  /** Which approvals are theirs to answer; absent on older backends. */
+  approvals?: ApprovalLevel;
 }
 
 /** One user row whichever shape the backend sends: `team` object or flat `team_id`/`team_name`. */
@@ -793,6 +820,8 @@ export type AgentSummary =
     acp_agent?: string | null;
     /** False for a machine's own agent (added from the Runners panel): a runtime, not a role. */
     has_prompt?: boolean;
+    /** Shipped with carrier or an integration; absent on older backends. */
+    system?: boolean;
   };
 
 /**
@@ -801,8 +830,8 @@ export type AgentSummary =
  * Pair every use of this with `getAgent` before editing — a summary is missing
  * fields that a `PUT` would otherwise reset.
  */
-export async function listAgentSummaries(): Promise<AgentSummary[]> {
-  return request<AgentSummary[]>("/agents?view=summary");
+export async function listAgentSummaries({ includeSystem = true }: { includeSystem?: boolean } = {}): Promise<AgentSummary[]> {
+  return request<AgentSummary[]>(`/agents?view=summary${includeSystem ? "" : "&include_system=false"}`);
 }
 
 /** A role an agent can have; `listed` = on the admins' list, so any agent may be given it. */
@@ -2327,10 +2356,13 @@ export async function listApprovals(params: {
   return request<ApprovalListResponse>(`/approvals${qs ? `?${qs}` : ""}`);
 }
 
-/** Badge count for the dock rail. Deliberately its own cheap endpoint. */
+/**
+ * How much waits for the caller's decision, for the dock rail: held data source
+ * calls, and runs at an approval step (which older backends do not count).
+ */
 export async function countPendingApprovals(): Promise<number> {
-  const body = await request<{ count: number }>("/approvals/pending/count");
-  return body.count ?? 0;
+  const body = await request<{ count?: number; runs?: number }>("/approvals/pending/count");
+  return (body.count ?? 0) + (body.runs ?? 0);
 }
 
 export async function getApproval(caseId: string): Promise<ApprovalCase> {

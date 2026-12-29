@@ -4,6 +4,7 @@ import { useState } from "react";
 import { clsx } from "clsx";
 import { ArrowLeft, ArrowRight, Check, Copy, Sparkles, Workflow } from "lucide-react";
 import type { BrainAccess, EditableWorkflowDefinition } from "@/lib/types";
+import { WorkflowApproversField } from "./ApproversField";
 import { BrainAccessSelect, brainAccessOf } from "./BrainAccess";
 import { DescriptionField } from "./DescriptionField";
 import { newWorkflowDraft, type WorkflowKind } from "./dynamic/dynamicWorkflow";
@@ -24,6 +25,8 @@ export interface WorkflowSettings {
   use_meta_llm: boolean;
   use_storage: boolean;
   brain_access: BrainAccess;
+  /** Who may answer its approvals; undefined where the backend has none. */
+  approvers?: string[];
   /** Runs at once; none: no limit. */
   max_concurrency?: number | null;
 }
@@ -120,6 +123,7 @@ export function WorkflowSettingsFields({ value, onChange, kind, onKindChange, id
         />
       </div>
 
+      <WorkflowApproversField value={value.approvers} disabled={readonly} onChange={(approvers) => onChange({ approvers })} />
       <WorkflowLimitField value={value.max_concurrency ?? null} disabled={readonly}
         onChange={(max_concurrency) => onChange({ max_concurrency })} />
     </div>

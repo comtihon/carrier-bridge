@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 
+vi.mock("@/lib/listsApi", () => ({ setUserApprovals: vi.fn(async () => undefined) }));
 vi.mock("@/lib/api", async () => {
   const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
   return {
@@ -21,6 +22,7 @@ vi.mock("@/lib/api", async () => {
 });
 
 import * as api from "@/lib/api";
+import { setUserApprovals } from "@/lib/listsApi";
 import type { CurrentUser, LoginScript, Team, UserInfo } from "@/lib/api";
 import { useState } from "react";
 import { AdminView } from "./admin/AdminView";
@@ -336,5 +338,22 @@ describe("administration access", () => {
     await screen.findByTestId("team-t-alpha");
     expect(screen.queryByRole("button", { name: "Users" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Login script" })).toBeNull();
+  });
+});
+
+describe("approval levels", () => {
+  it("are set per user", async () => {
+    vi.mocked(api.listUsers).mockResolvedValue(USERS.map((u) => ({ ...u, approvals: "all" as const })));
+    render(<UsersAdmin me={SUPER} />);
+    const level = await screen.findByLabelText("Approvals of Bob");
+    expect(level).toHaveValue("all");
+    fireEvent.change(level, { target: { value: "personal" } });
+    await waitFor(() => expect(setUserApprovals).toHaveBeenCalledWith("u-bob", "personal"));
+  });
+
+  it("have no column on an older backend", async () => {
+    render(<UsersAdmin me={SUPER} />);
+    await screen.findByText("Bob");
+    expect(screen.queryByRole("columnheader", { name: "Approvals" })).toBeNull();
   });
 });

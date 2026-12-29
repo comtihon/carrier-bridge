@@ -140,7 +140,7 @@ export function mergeRouting(loaded: Fields, base: Fields, edited: Fields): Fiel
 const SERVER_KEYS = new Set([
   "readonly", "created_at", "updated_at", "integration", "managed_by", "default_key", "pack_version",
   "source", "visibility", "owner_id", "owner_name", "team_id", "team_name", "can_edit", "can_share",
-  "grants", "granted_access", "granted_to_workflow",
+  "grants", "granted_access", "granted_to_workflow", "starred", "system",
 ]);
 
 /** A definition as loaded from the backend or YAML. */

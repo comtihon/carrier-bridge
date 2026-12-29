@@ -10,11 +10,11 @@ export const RUN_GROUPS_POLL_MS = 10_000;
 export const GROUP_RUNS_PAGE = 10;
 
 /** One page of runs grouped by workflow. */
-export function useRunGroups(page: number, pageSize: number, excludeWorkflowIds: string[]) {
+export function useRunGroups(page: number, pageSize: number, excludeWorkflowIds: string[], includeSystem = true) {
   const offset = page * pageSize;
   const { data, error, isLoading } = useSWR<PaginatedRunGroupsResponse>(
-    ["/workflows/runs/groups", offset, pageSize, excludeWorkflowIds.join(",")],
-    () => listRunGroups(pageSize, offset, excludeWorkflowIds.length ? excludeWorkflowIds : undefined),
+    ["/workflows/runs/groups", offset, pageSize, excludeWorkflowIds.join(","), includeSystem],
+    () => listRunGroups(pageSize, offset, excludeWorkflowIds.length ? excludeWorkflowIds : undefined, { includeSystem }),
     { refreshInterval: RUN_GROUPS_POLL_MS, revalidateOnFocus: false, keepPreviousData: true },
   );
   return { groups: data?.groups ?? [], total: data?.total ?? 0, error, isLoading };

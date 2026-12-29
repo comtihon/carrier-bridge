@@ -32,7 +32,10 @@ class WorkflowDetailErrorBoundary extends Component<{ children: ReactNode }, { h
 }
 import { Plus, Wifi, WifiOff, Loader2 } from "lucide-react";
 import { useWorkflowRuns, useRunList } from "@/hooks/useWorkflowRuns";
-import { WorkflowList } from "./WorkflowList";
+import { GROUP_RUNS_KEY, WorkflowList } from "./WorkflowList";
+import { usePersistentBoolean } from "@/hooks/usePersistentBoolean";
+import { useSystemFilter } from "@/hooks/useSystemItems";
+import { setWorkflowStar } from "@/lib/listsApi";
 import { WorkflowDetail } from "./WorkflowDetail";
 import { newWorkflowDraft } from "./dynamic/dynamicWorkflow";
 import { SubmitWorkflowModal } from "./SubmitWorkflowModal";
@@ -49,13 +52,13 @@ import type { GitHubSetupStatus } from "@/lib/githubIntegration";
 import { BrainsView } from "./admin/BrainsView";
 import { EventEditor, emptyEventDraft, eventToDraft, type EventDraft } from "./EventEditor";
 import {
-  DockContext, DockRail, PanelPinButton, PanelShell, PANEL_META, PANEL_ORDER, type DockLayout, type PanelId,
+  DockContext, DockRail, PanelPinButton, PanelShell, PANEL_META, PANEL_ORDER, WIDE_PANELS, type DockLayout, type PanelId,
 } from "./panels/dock";
 import { WorkflowsPanel } from "./panels/WorkflowsPanel";
 import { BackBar, ShellNavContext, type ItemRef, type NewKind, type ShellNav } from "./shell/nav";
 import { PanelScreen } from "./shell/panelScreens";
+import { activatePanelIn, activePanel, closePanelIn, fillingPanel, openPanelIn, togglePinIn, type DockState } from "./shell/panelLayout";
 import { TEAM_KEY } from "./screens/TeamScreen";
-import { activatePanelIn, activePanel, closePanelIn, openPanelIn, togglePinIn, type DockState } from "./shell/panelLayout";
 import { UnsavedChangesProvider, useUnsavedFlag, useUnsavedGuard } from "./shell/unsavedChanges";
 import { useDockState, usePanelWidths } from "./shell/usePanelDock";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
@@ -110,16 +113,13 @@ export { WorkflowDefinitionCard } from "./WorkflowDefinitionCard";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-/** The ownership fields of a resource, and nothing else. */
-/** Icons hidden from everyone who can't manage a team; members open theirs from the team tag. */
-const TEAMS_HIDDEN = new Set<PanelId>(["teams"]);
-
 /** The integration fields of a workflow, null for an ordinary one. */
 function integrationFieldsOf(w: IntegrationWorkflowFields): IntegrationWorkflowFields | null {
   if (!integrationOf(w)) return null;
   return { integration: w.integration, managed_by: w.managed_by, default_key: w.default_key, pack_version: w.pack_version };
 }
 
+/** The ownership fields of a resource, and nothing else. */
 function ownershipOf(r: Ownership & Sharing): Ownership & Sharing {
   return {
     visibility: r.visibility, owner_id: r.owner_id, owner_name: r.owner_name,
@@ -197,6 +197,10 @@ function DashboardShell() {
   // State, not a ref: the runs panel comes and goes, and its list with it.
   const [listContainer, setListContainer] = useState<HTMLDivElement | null>(null);
   const [pageSize, setPageSize] = useState(20);
+  // Grouped runs keep their own order; a plain list has the starred workflows' runs first.
+  const runGrouping = usePersistentBoolean(GROUP_RUNS_KEY, false);
+  const runsSystemFilter = useSystemFilter("runs");
+  const [starsToken, setStarsToken] = useState(0);
   useEffect(() => {
     const el = listContainer;
     if (!el) return;
@@ -210,7 +214,10 @@ function DashboardShell() {
   const {
     runIds, listedRuns, addRunId, removeRunId,
     page, total, pageSize: ps, hasNext, hasPrev, nextPage, prevPage,
-  } = useWorkflowRuns({ pageSize, excludeWorkflowIds: Array.from(hiddenWorkflows) });
+  } = useWorkflowRuns({
+    pageSize, excludeWorkflowIds: Array.from(hiddenWorkflows),
+    starredFirst: !runGrouping[0], includeSystem: runsSystemFilter.includeSystem, reloadKey: starsToken,
+  });
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
   // The list call already carries a row for every run on the page, so hand
   // those to the poller as its starting data rather than making it fetch each
@@ -233,6 +240,9 @@ function DashboardShell() {
   // ── Workflow definitions state ────────────────────────────────────────────
   const [wfList, setWfList]           = useState<WorkflowDefinition[]>([]);
   const [wfListLoading, setWfListLoading] = useState(false);
+  const [wfListError, setWfListError] = useState<string | null>(null);
+  const workflowsSystemFilter = useSystemFilter("workflows");
+  const wfListRequestRef = useRef(0);
   const [editingWorkflow, setEditingWorkflow] = useState<EditableWorkflowDefinition | null>(null);
   const [editorLoading, setEditorLoading]     = useState(false);
   // The workflow asked for last: a slower, older fetch must not replace it.
@@ -256,6 +266,18 @@ function DashboardShell() {
   const me = useCurrentUser();
   const canManageTeams = isSuperAdmin(me) || isTeamAdmin(me);
   const canSeeTeams = canManageTeams || !!me?.team;
+  const approvalsHidden = me?.approvals === "none";
+  /** Panels the user does not have. */
+  const missingPanels = useMemo(() => new Set<PanelId>([
+    ...(canSeeTeams ? [] : ["teams" as const]), ...(approvalsHidden ? ["approvals" as const] : []),
+  ]), [canSeeTeams, approvalsHidden]);
+  /** Those without an icon: members open their team from the team tag. */
+  const hiddenIcons = useMemo(
+    () => new Set<PanelId>([...missingPanels, ...(canManageTeams ? [] : ["teams" as const])]),
+    [missingPanels, canManageTeams],
+  );
+  /** The panel used last, of those the user has: a pinned one can be taken away. */
+  const active = activePanel({ ...dock, open: dock.open.filter((id) => !missingPanels.has(id)) });
   // Users and the login script: super admins only, in the centre pane.
   const [adminTab, setAdminTab] = useState<AdminTab>("users");
   const openAdmin = (tab: AdminTab) => show({ view: "admin", owner: null }, () => setAdminTab(tab));
@@ -376,7 +398,6 @@ function DashboardShell() {
   /** The current view as a place to come back to; null for something never saved. */
   function currentEntry(): HistoryEntry | null {
     const entry = (label: string, item: HistoryEntry["item"]) => ({ main, label, item });
-    const active = activePanel(dock);
     switch (center) {
       case null: return active && { main: { view: null, owner: active }, label: PANEL_META[active].label, item: null };
       case "run": return selectedRunId ? entry(selectedRun?.workflow_name || "run", { kind: "run", id: selectedRunId }) : null;
@@ -501,7 +522,7 @@ function DashboardShell() {
     // A run named by something else may not be on any page this tab listed;
     // adding the id is what makes the poller fetch it.
     if (item.kind === "run") addRunId(item.id);
-    show({ view: item.kind, owner: center === null ? activePanel(dock) : main.owner }, () => loadItem(item), { keep: true });
+    show({ view: item.kind, owner: center === null ? active : main.owner }, () => loadItem(item), { keep: true });
   }
 
   /** A blank editor, next to the panel that lists what it creates. */
@@ -537,7 +558,8 @@ function DashboardShell() {
   // ── Held deletions ────────────────────────────────────────────────────────
 
   const handleApprovalDecided = useCallback((updated: ApprovalCaseSummary) => {
-    setApprovalCase(updated);
+    // Another case may have been opened before the answer came.
+    setApprovalCase((prev) => (prev?.id === updated.id ? updated : prev));
     // The queue and the rail badge both counted this case as open a moment
     // ago; neither watches the centre pane, so tell them.
     setApprovalsToken((t) => t + 1);
@@ -553,18 +575,19 @@ function DashboardShell() {
     .map((id) => runs[id])
     .filter((r) => r && effectiveStatus(r) === "waiting_approval").length;
 
-  // Held deletions are counted server-side, not derived from the runs this
+  // What waits for this user is counted server-side, not derived from the runs this
   // tab happens to be watching: a case an agent's tool call opened belongs to
   // no run in the list, and one from another user's run belongs to no run this
   // tab has ever loaded. Both still need somebody to answer them.
-  const [pendingDeletions, setPendingDeletions] = useState(0);
+  const [waitingForMe, setWaitingForMe] = useState(0);
   const approvalsOpen = dock.open.includes("approvals");
   useEffect(() => {
+    if (approvalsHidden) return;
     let cancelled = false;
     const poll = async () => {
       try {
         const count = await countPendingApprovals();
-        if (!cancelled) setPendingDeletions(count);
+        if (!cancelled) setWaitingForMe(count);
       } catch {
         // silent — the rail draws without a badge rather than not at all
       }
@@ -579,22 +602,25 @@ function DashboardShell() {
     // badge refreshes then instead of on the next tick of the timer.
     // approvalsToken is the same moment reached the other way — a case
     // answered in the centre pane, which no run in this list reports.
-  }, [approvalsOpen, pendingApprovals, approvalsToken]);
+  }, [approvalsOpen, approvalsHidden, pendingApprovals, approvalsToken]);
 
   // ── Load workflow list ────────────────────────────────────────────────────
+  const { includeSystem: includeSystemWorkflows } = workflowsSystemFilter;
   const loadWorkflowList = useCallback(async (): Promise<WorkflowDefinition[]> => {
+    const current = ++wfListRequestRef.current;
     setWfListLoading(true);
     try {
-      const list = await fetchWorkflows();
-      setWfList(list);
+      const list = await fetchWorkflows(null, { includeSystem: includeSystemWorkflows });
+      // The toggle was pressed again meanwhile: the newer answer is the list.
+      if (wfListRequestRef.current === current) setWfList(list);
       return list;
     } catch {
       // silent — backend may not be running
       return [];
     } finally {
-      setWfListLoading(false);
+      if (wfListRequestRef.current === current) setWfListLoading(false);
     }
-  }, []);
+  }, [includeSystemWorkflows]);
 
   const workflowsOpen = dock.open.includes("workflows");
   useEffect(() => {
@@ -720,6 +746,22 @@ function DashboardShell() {
     }
   }, [wfList]);
 
+  // ── Star a workflow ───────────────────────────────────────────────────────
+  // Flips at once and back if the backend refuses, like the toggle above.
+  const handleToggleStar = async (id: string) => {
+    const starred = !wfList.find((w) => w.id === id)?.starred;
+    const mark = (value: boolean) => setWfList((prev) => prev.map((w) => (w.id === id ? { ...w, starred: value } : w)));
+    setWfListError(null);
+    mark(starred);
+    try {
+      await setWorkflowStar(id, starred);
+      setStarsToken((t) => t + 1);
+    } catch (err) {
+      mark(!starred);
+      setWfListError(err instanceof Error ? err.message : "The star could not be saved");
+    }
+  };
+
   // ── Delete workflow ───────────────────────────────────────────────────────
   const handleDeleteWorkflow = async (id: string) => {
     try {
@@ -753,22 +795,26 @@ function DashboardShell() {
     );
   };
 
-  // ── Script library ────────────────────────────────────────────────────────
-  const handleScriptSaved = useCallback((script: ScriptDefinition) => {
+  // ── Saved items ───────────────────────────────────────────────────────────
+  // A save can end after its item was left for another one, or for another new
+  // one, which has no id to tell it by. So each handler gets what the editor was
+  // showing when the save began, and only updates the main area if that is still
+  // there. The list is refreshed either way.
+  const handleScriptSaved = (saved: ScriptDraft, script: ScriptDefinition) => {
     // A brand-new script gains an id — keep editing the same document.
     // Ownership too: a new script comes back with its owner and visibility.
-    setScriptDraft((prev) => (prev ? {
+    setScriptDraft((prev) => (prev === saved ? {
       id: script.id, name: script.name, description: script.description ?? "", code: script.code, ...ownershipOf(script),
     } : prev));
     setLibraryToken((t) => t + 1);
-  }, []);
+  };
 
   // ── Agents ────────────────────────────────────────────────────────────────
-  const handleAgentSaved = useCallback((agent: AgentDefinition) => {
+  const handleAgentSaved = (saved: { agent: AgentDefinition | null }, agent: AgentDefinition) => {
     // Adopt what came back so a second Save updates it instead of re-creating.
-    setAgentTarget((prev) => (prev && prev.agent === null ? { agent } : prev));
+    setAgentTarget((prev) => (prev === saved && prev.agent === null ? { agent } : prev));
     setAgentsToken((t) => t + 1);
-  }, []);
+  };
 
   // ── Runners ───────────────────────────────────────────────────────────────
   useApproveRunnerDeepLink(() => {
@@ -779,18 +825,18 @@ function DashboardShell() {
   useConnectAppDeepLink(setConnectApp);
 
   // ── Datasources ───────────────────────────────────────────────────────────
-  const handleDatasourceSaved = useCallback((datasource: DataSourceDefinition) => {
-    setDsTarget((prev) => (prev && prev.datasource === null ? { datasource } : prev));
+  const handleDatasourceSaved = (saved: { datasource: DataSourceDefinition | null }, datasource: DataSourceDefinition) => {
+    setDsTarget((prev) => (prev === saved && prev.datasource === null ? { datasource } : prev));
     setDsToken((t) => t + 1);
-  }, []);
+  };
 
-  const handleEventSaved = useCallback((event: EventDefinition) => {
+  const handleEventSaved = (saved: EventDraft, event: EventDefinition) => {
     // A create hands back the stored event: adopt it so the next Save updates
     // that event instead of trying to create it a second time. One that already
     // had an id keeps its draft, so an edit in progress is not rewound.
-    setEventDraft((prev) => (prev && prev.id === null ? eventToDraft(event) : prev));
+    setEventDraft((prev) => (prev === saved && prev.id === null ? eventToDraft(event) : prev));
     setEventsToken((t) => t + 1);
-  }, []);
+  };
 
   // ── Panels ────────────────────────────────────────────────────────────────
   function renderPanel(id: PanelId) {
@@ -821,6 +867,8 @@ function DashboardShell() {
                 onPrev={hasPrev ? prevPage : undefined}
                 onNext={hasNext ? nextPage : undefined}
                 excludeWorkflowIds={Array.from(hiddenWorkflows)}
+                systemFilter={runsSystemFilter}
+                grouping={runGrouping}
               />
             </div>
           </PanelShell>
@@ -841,6 +889,9 @@ function DashboardShell() {
             onToggleHidden={toggleHiddenWorkflow}
             onToggleEnabled={(workflowId) => void handleToggleWorkflowEnabled(workflowId)}
             onDuplicate={setDuplicating}
+            onToggleStar={(workflowId) => void handleToggleStar(workflowId)}
+            systemFilter={workflowsSystemFilter}
+            error={wfListError}
           />
         );
       case "approvals":
@@ -850,6 +901,8 @@ function DashboardShell() {
             onClose={() => closePanel(id)}
             onOpen={(item) => selectItem({ kind: "approval", item }, id)}
             selectedId={approvalCase?.id ?? null}
+            onOpenRun={(runId) => { addRunId(runId); selectItem({ kind: "run", id: runId }, id); }}
+            selectedRunId={selectedRunId}
             reloadToken={pendingApprovals + approvalsToken}
           />
         );
@@ -928,7 +981,7 @@ function DashboardShell() {
 
   // ── Centre pane ───────────────────────────────────────────────────────────
   // Also what an item that is not there (yet) leaves to show.
-  const homeScreen = <PanelScreen key={teamPageToken} panel={activePanel(dock)} />;
+  const homeScreen = <PanelScreen key={teamPageToken} panel={active} />;
 
   function renderCenter() {
     if (center === "run") {
@@ -1046,7 +1099,7 @@ function DashboardShell() {
         <AgentEditor
           key={agentTarget.agent?.id ?? "new-agent"}
           agent={agentTarget.agent}
-          onSave={handleAgentSaved}
+          onSave={(agent) => handleAgentSaved(agentTarget, agent)}
           onClose={closeItem}
         />
       );
@@ -1056,7 +1109,7 @@ function DashboardShell() {
         <DatasourceEditor
           key={dsTarget.datasource?.id ?? "new-datasource"}
           datasource={dsTarget.datasource}
-          onSave={handleDatasourceSaved}
+          onSave={(datasource) => handleDatasourceSaved(dsTarget, datasource)}
           onClose={closeItem}
         />
       );
@@ -1066,7 +1119,7 @@ function DashboardShell() {
         <EventEditor
           key={eventDraft.id ?? "new-event"}
           draft={eventDraft}
-          onSaved={handleEventSaved}
+          onSaved={(event) => handleEventSaved(eventDraft, event)}
           onClose={closeItem}
         />
       );
@@ -1076,7 +1129,7 @@ function DashboardShell() {
         <ScriptEditor
           key={scriptDraft.id ?? "new-script"}
           draft={scriptDraft}
-          onSaved={handleScriptSaved}
+          onSaved={(script) => handleScriptSaved(scriptDraft, script)}
           onClose={closeItem}
         />
       );
@@ -1091,10 +1144,13 @@ function DashboardShell() {
     && (wfAccess.visibility !== storedVisibility || wfAccess.teamId !== (wfOwnership?.team_id ?? "")));
 
   const shownPanels = useMemo(
-    () => PANEL_ORDER.filter((id) => dock.open.includes(id) && (id !== "teams" || canSeeTeams)),
-    [dock.open, canSeeTeams],
+    () => PANEL_ORDER.filter((id) => dock.open.includes(id) && !missingPanels.has(id)),
+    [dock.open, missingPanels],
   );
-  const widths = usePanelWidths(shownPanels);
+  // The Library's grid is its main screen: with nothing open it has the main area too.
+  const filling = fillingPanel(active, center === null, WIDE_PANELS);
+  const sizedPanels = useMemo(() => shownPanels.filter((id) => id !== filling), [shownPanels, filling]);
+  const widths = usePanelWidths(sizedPanels);
   // Once opened, the chat stays mounted: closing it must not stop the answer.
   const [chatOpened, setChatOpened] = useState(false);
   if (!chatOpened && dock.open.includes("copilot")) setChatOpened(true);
@@ -1102,8 +1158,8 @@ function DashboardShell() {
   const togglePin = useLatestCallback((id: PanelId) => changeDock((d) => togglePinIn(d, id)));
   const showScreen = useLatestCallback((id: PanelId) => goHome(id));
   const layout = useMemo<DockLayout>(
-    () => ({ ...widths, isPinned: (id) => dock.pinned.includes(id), togglePin, showScreen }),
-    [widths, dock.pinned, togglePin, showScreen],
+    () => ({ ...widths, filling, isPinned: (id) => dock.pinned.includes(id), togglePin, showScreen }),
+    [widths, filling, dock.pinned, togglePin, showScreen],
   );
 
   const navOpenItem = useLatestCallback(openItem);
@@ -1124,9 +1180,10 @@ function DashboardShell() {
         onToggle={togglePanel}
         badges={{
           runs: pendingApprovals > 0 ? pendingApprovals : undefined,
-          approvals: pendingDeletions > 0 ? pendingDeletions : undefined,
+          approvals: waitingForMe > 0 ? waitingForMe : undefined,
         }}
-        hidden={canManageTeams ? undefined : TEAMS_HIDDEN}
+        alerts={{ approvals: waitingForMe > 0 ? `${waitingForMe} waiting for you` : undefined }}
+        hidden={hiddenIcons}
         footer={
           <div className="flex flex-col items-center gap-2">
             <TeamTag me={me} onOpen={openMyTeam} />
@@ -1145,16 +1202,18 @@ function DashboardShell() {
       />
 
       <DockContext.Provider value={layout}>
-        <div className="flex min-w-0 overflow-x-auto" data-testid="dock-panels">
+        <div className={`flex min-w-0 overflow-x-auto${filling ? " flex-1" : ""}`} data-testid="dock-panels">
           {PANEL_ORDER.filter((id) => shownPanels.includes(id) || (id === "copilot" && chatOpened)).map(renderPanel)}
         </div>
       </DockContext.Provider>
 
       {/* ── Centre ─────────────────────────────────────────────────────── */}
-      <main className="flex-1 overflow-hidden flex flex-col min-w-140">
-        {center !== null && <BackBar />}
-        {renderCenter()}
-      </main>
+      {!filling && (
+        <main className="flex-1 overflow-hidden flex flex-col min-w-140">
+          {center !== null && <BackBar />}
+          {renderCenter()}
+        </main>
+      )}
 
       {duplicating && (
         <DuplicateWorkflowDialog
@@ -1168,7 +1227,7 @@ function DashboardShell() {
           onSubmit={(run) => {
             addRunId(run.id);
             setShowModal(false);
-            const panel = dock.open.includes("runs") ? "runs" : activePanel(dock);
+            const panel = dock.open.includes("runs") ? "runs" : active;
             show({ view: "run", owner: panel }, () => setSelectedRunId(run.id), { dock: (d) => (panel ? activatePanelIn(d, panel) : d) });
           }}
           onClose={() => setShowModal(false)}

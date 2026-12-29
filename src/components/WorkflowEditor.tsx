@@ -49,6 +49,8 @@ import { DatasourceParamsEditor } from "@/components/DatasourceParamsEditor";
 import { RuntimeSelect } from "./RuntimeSelect";
 import { AddonsEditor } from "./AddonsEditor";
 import { StepWhenField } from "./StepWhenField";
+import { StepApproversField } from "./ApproversField";
+import { isTriggerStep } from "@/lib/workflowKind";
 import { AgentStepMcpAccess } from "./McpAccessEditor";
 import { applyServerToggles } from "@/lib/mcpAccess";
 import { roleAgents, type RuntimeSelection } from "@/lib/agentUsage";
@@ -511,6 +513,7 @@ function serializeStep(config: EditableNodeConfig, strict = true): Record<string
       break;
   }
   if (config.when) step.when = config.when;
+  if (config.approvers?.length) step.approvers = config.approvers;
   if (config.max_loops !== undefined) step.max_loops = config.max_loops;
   if (config.success_criteria) step.success_criteria = config.success_criteria;
   if (config.fail_criteria) step.fail_criteria = config.fail_criteria;
@@ -535,6 +538,7 @@ export function apiStepToConfig(step: Record<string, unknown>): EditableNodeConf
     loaded:               step,
     description:          step.description as string | undefined,
     when:                 typeof step.when === "string" ? step.when : undefined,
+    approvers:            listOf(step.approvers),
     success_criteria:     step.success_criteria as string | undefined,
     fail_criteria:        step.fail_criteria as string | undefined,
     llm_provider:         step.llm_provider as string | undefined,
@@ -931,6 +935,7 @@ export function editableToApiPayload(wf: EditableWorkflowDefinition): WorkflowPa
     use_meta_llm: wf.use_meta_llm ?? true,
     use_storage: wf.use_storage ?? false,
     brain_access: brainAccessOf(wf.brain_access),
+    ...(wf.approvers ? { approvers: wf.approvers } : {}),
     ...(wf.max_concurrency ? { max_concurrency: wf.max_concurrency } : {}),
   };
   // `on_finish`, `fail_on_quota` and whatever else the editor does not show.
@@ -1122,6 +1127,7 @@ export function definitionToEditable(
     ...(typeof obj.use_meta_llm === "boolean" ? { use_meta_llm: obj.use_meta_llm } : {}),
     ...(typeof obj.use_storage === "boolean" ? { use_storage: obj.use_storage } : {}),
     ...(obj.brain_access !== undefined ? { brain_access: brainAccessOf(obj.brain_access) } : {}),
+    ...(Array.isArray(obj.approvers) ? { approvers: obj.approvers.map(String) } : {}),
     ...(typeof obj.max_concurrency === "number" ? { max_concurrency: obj.max_concurrency } : {}),
   };
 }
@@ -3678,6 +3684,11 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
           <StepWhenField value={config.when} disabled={readonly} onChange={(when) => onChange(node.id, { when })} />
         )}
 
+        {!isAddonNodeType(config.type) && !isTriggerStep(config.type) && (
+          <StepApproversField key={`${node.id}-approvers`} value={config.approvers} main={config.type === "human_approval"} disabled={readonly}
+            onChange={(approvers) => onChange(node.id, { approvers })} />
+        )}
+
         {/* ── Loop guard ─────────────────────────────────────────────── */}
         <PropField label="Max loops" hint="Max times node may execute (default: 10)">
           <input
@@ -4535,6 +4546,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
   const [useMetaLlm, setUseMetaLlm]    = useState<boolean>(workflow.use_meta_llm ?? true);
   const [useStorage, setUseStorage]    = useState<boolean>(workflow.use_storage ?? false);
   const [brainAccess, setBrainAccess]  = useState<BrainAccess>(brainAccessOf(workflow.brain_access));
+  const [approvers, setApprovers]      = useState(workflow.approvers);
   const [maxConcurrency, setMaxConcurrency] = useState(workflow.max_concurrency ?? null);
   // What saves are merged into; YAML that was applied replaces it.
   const [loaded, setLoaded] = useState(workflow.loaded);
@@ -4589,7 +4601,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
   const { screenToFlowPosition: toFlow } = useReactFlow();
   const unsaved = useUnsavedWorkflow(() => [
-    workflowId, workflowName, workflowDesc, useMetaLlm, useStorage, brainAccess, maxConcurrency,
+    workflowId, workflowName, workflowDesc, useMetaLlm, useStorage, brainAccess, approvers, maxConcurrency,
     nodes.map((n) => [rfNodeToConfig(n), n.position]),
     edges.map((e) => [e.id, e.source, e.target, e.data]),
     mode === "yaml" && yamlText !== generatedYaml ? yamlText : null,
@@ -4711,6 +4723,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
       use_meta_llm: useMetaLlm,
       use_storage: useStorage,
       brain_access: brainAccess,
+      approvers,
       max_concurrency: maxConcurrency,
       loaded,
     };
@@ -4727,7 +4740,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
     setGeneratedYaml(yaml);
     setYamlError(null);
     setMode("yaml");
-  }, [workflowId, workflowName, workflowDesc, nodes, edges, workflow.isNew, useMetaLlm, useStorage, brainAccess, maxConcurrency, loaded]);
+  }, [workflowId, workflowName, workflowDesc, nodes, edges, workflow.isNew, useMetaLlm, useStorage, brainAccess, approvers, maxConcurrency, loaded]);
 
   const switchToVisual = useCallback(() => {
     try {
@@ -4743,6 +4756,8 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
       if (parsed.use_meta_llm !== undefined) setUseMetaLlm(parsed.use_meta_llm);
       if (parsed.use_storage !== undefined) setUseStorage(parsed.use_storage);
       if (parsed.brain_access !== undefined) setBrainAccess(parsed.brain_access);
+      // Removed in the YAML: an empty list says so, a missing one would keep the stored names.
+      setApprovers((prev) => parsed.approvers ?? (prev ? [] : undefined));
       setMaxConcurrency(parsed.max_concurrency ?? null);
       setLoaded(parsed.loaded);
       setNodes(parsed.nodes.map((n, i) => configToRFNode(n, parsed.layout?.[n.id] ?? snakePosition(i), readonly ? undefined : deleteNodeCb)));
@@ -5323,7 +5338,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
           description: workflowDesc || undefined, isNew: workflow.isNew,
         });
         unsaved.saveStarted();
-        onSave?.(parsed);
+        onSave?.({ ...parsed, approvers: parsed.approvers ?? (approvers ? [] : undefined) });
       } catch (err) {
         setYamlError(err instanceof Error ? err.message : "Invalid YAML");
       }
@@ -5349,10 +5364,11 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
       use_meta_llm: useMetaLlm,
       use_storage: useStorage,
       brain_access: brainAccess,
+      approvers,
       max_concurrency: maxConcurrency,
       loaded,
     });
-  }, [mode, yamlText, workflow, workflowId, workflowName, workflowDesc, nodes, edges, onSave, useMetaLlm, useStorage, brainAccess, maxConcurrency, loaded, unsaved]);
+  }, [mode, yamlText, workflow, workflowId, workflowName, workflowDesc, nodes, edges, onSave, useMetaLlm, useStorage, brainAccess, approvers, maxConcurrency, loaded, unsaved]);
 
   // ── Auto-save when a node is added ────────────────────────────────────────
   //
@@ -5493,7 +5509,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
                 value={{
                   id: workflowId, name: workflowName, description: workflowDesc,
                   use_meta_llm: useMetaLlm, use_storage: useStorage, brain_access: brainAccess,
-                  max_concurrency: maxConcurrency,
+                  max_concurrency: maxConcurrency, approvers,
                 }}
                 onChange={(patch) => {
                   if (patch.id !== undefined) setWorkflowId(patch.id);
@@ -5502,6 +5518,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
                   if (patch.use_meta_llm !== undefined) setUseMetaLlm(patch.use_meta_llm);
                   if (patch.use_storage !== undefined) setUseStorage(patch.use_storage);
                   if (patch.brain_access !== undefined) setBrainAccess(patch.brain_access);
+                  if (patch.approvers !== undefined) setApprovers(patch.approvers);
                   if (patch.max_concurrency !== undefined) setMaxConcurrency(patch.max_concurrency);
                 }}
               />
