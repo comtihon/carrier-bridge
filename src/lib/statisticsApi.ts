@@ -115,9 +115,10 @@ export interface TeamStats extends StatsHead {
   people: { sub: string; name: string | null; role: string; runs: number; tokens: Tokens; chat_tokens: Tokens }[] | null;
 }
 
-/** `path` after `/statistics/`, its ids already encoded. */
+/** `path` after `/statistics/`, its ids already encoded; it may have a query of its own. */
 export async function getStatistics<T extends StatsHead>(path: string, period: Period, includeSystem: boolean): Promise<T> {
-  return request<T>(`/statistics/${path}?period=${period}${includeSystem ? "" : "&include_system=false"}`);
+  const query = `period=${period}${includeSystem ? "" : "&include_system=false"}`;
+  return request<T>(`/statistics/${path}${path.includes("?") ? "&" : "?"}${query}`);
 }
 
 /** What to call an item in a list; a deleted one has only its id left. */
