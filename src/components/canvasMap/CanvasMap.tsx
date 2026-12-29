@@ -10,7 +10,13 @@ import { clsx } from "clsx";
 
 export type MapView = Viewport;
 
-/** A box at a fixed place. Its content brings its own button or link when it can be opened. */
+/** Below this zoom, small text cannot be read. */
+const FAR_ZOOM = 0.55;
+
+/**
+ * A box at a fixed place. Zoomed far out, `data-far` is set around the map:
+ * content can then show its name larger and drop the rest, with
+ * `group-data-far/map:` classes. Its content brings its own button or link when it can be opened. */
 export interface MapNode {
   id: string;
   x: number;
@@ -66,6 +72,9 @@ const Line = memo(function Line({ sourceX, sourceY, targetX, targetY, data }: Ed
   return <path d={path} fill="none" strokeWidth={1.5} className={data?.dimmed ? "stroke-slate-800" : "stroke-slate-600"} />;
 });
 
+/** Room for the search field and the legend at the top. */
+const FIT_PADDING = { top: "56px", bottom: "24px", left: "3%", right: "3%" } as const;
+
 const NODE_TYPES = { box: Box };
 const EDGE_TYPES = { line: Line };
 
@@ -96,6 +105,7 @@ export function CanvasMap(props: CanvasMapProps) {
 function MapInner({ label, nodes, edges, view, onViewChange, search, minFitZoom = 0.2, children }: CanvasMapProps) {
   const flow = useReactFlow();
   const frame = useRef<HTMLDivElement>(null);
+  const [far, setFar] = useState(false);
   const [query, setQuery] = useState("");
   const [position, setPosition] = useState(0);
   const matches = useMemo(() => matchingNodes(nodes, query), [nodes, query]);
@@ -144,7 +154,7 @@ function MapInner({ label, nodes, edges, view, onViewChange, search, minFitZoom 
   }
 
   return (
-    <div ref={frame} role="region" aria-label={label} className="relative h-full min-h-0 w-full flex-1" onFocus={onFocus}>
+    <div ref={frame} role="region" aria-label={label} data-far={far || undefined} className="group/map relative h-full min-h-0 w-full flex-1" onFocus={onFocus}>
       <ReactFlow
         nodes={flowNodes}
         edges={flowEdges}
@@ -157,7 +167,9 @@ function MapInner({ label, nodes, edges, view, onViewChange, search, minFitZoom 
         elementsSelectable={false}
         defaultViewport={view ?? undefined}
         fitView={view === null}
-        fitViewOptions={{ padding: 0.08, minZoom: minFitZoom, maxZoom: 1 }}
+        fitViewOptions={{ padding: FIT_PADDING, minZoom: minFitZoom, maxZoom: 1 }}
+        onMove={(_event, next) => setFar(next.zoom < FAR_ZOOM)}
+        onInit={(instance) => setFar(instance.getZoom() < FAR_ZOOM)}
         onMoveEnd={(_event, next) => onViewChange(next)}
         forceColorMode="dark"
         className="bg-transparent!"
@@ -168,7 +180,7 @@ function MapInner({ label, nodes, edges, view, onViewChange, search, minFitZoom 
         proOptions={{ hideAttribution: true }}
       >
         <Background variant={BackgroundVariant.Dots} gap={16} size={1} color="#1e293b" bgColor="transparent" />
-        <Controls showInteractive={false} fitViewOptions={{ padding: 0.08, minZoom: 0.1, maxZoom: 1 }}
+        <Controls showInteractive={false} fitViewOptions={{ padding: FIT_PADDING, minZoom: 0.1, maxZoom: 1 }}
           className="[&>button]:bg-slate-800 [&>button]:border-slate-700 [&>button]:text-slate-300 [&>button:hover]:bg-slate-700" />
         {search !== undefined && (
           <Panel position="top-left">
