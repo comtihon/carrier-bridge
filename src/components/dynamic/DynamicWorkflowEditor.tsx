@@ -40,6 +40,7 @@ export function DynamicWorkflowEditor({ workflow, onSave, onCancel, saving, save
     use_meta_llm: workflow.use_meta_llm ?? true,
     use_storage: workflow.use_storage ?? false,
     brain_access: brainAccessOf(workflow.brain_access),
+    max_concurrency: workflow.max_concurrency,
   });
   const [cfg, setCfg] = useState<DynamicStepConfig>(() => editedDynamicConfig(node?.dynamic));
   const problems = useMemo(() => dynamicConfigProblems(cfg), [cfg]);
@@ -56,6 +57,7 @@ export function DynamicWorkflowEditor({ workflow, onSave, onCancel, saving, save
       description: settings.description,
       use_meta_llm: settings.use_meta_llm,
       brain_access: settings.brain_access,
+      max_concurrency: settings.max_concurrency,
       nodes: [...others, { ...dyn, dynamic: cfg }],
     });
   }

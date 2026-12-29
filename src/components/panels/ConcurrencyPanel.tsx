@@ -10,7 +10,8 @@ import { formatAgo, runtimeKeyLabel } from "@/lib/runners";
 import { PanelShell } from "./dock";
 
 /**
- * Concurrency: every agent runtime that is limited or busy right now — its
+ * Concurrency on a carrier without `/concurrency/limits` (see `LimitsPanel`):
+ * every agent runtime that is limited or busy right now — its
  * effective limit, the runs holding a slot, and the runs queued for one, in
  * order. Runs in workflows the caller cannot see still count; they show as
  * "private run".
@@ -149,13 +150,16 @@ function RuntimeCard({ entry, label, now, onOpenRun, onOpenWorkflow, onOpenAgent
   );
 }
 
-/** One run holding or waiting for a slot: run · step, workflow, agent. */
-function EntryRow({ entry, time, onOpenRun, onOpenWorkflow, onOpenAgent }: {
-  entry: ConcurrencyEntry;
-  time: string | null;
+export interface EntryLinks {
   onOpenRun?: (runId: string) => void;
   onOpenWorkflow?: (workflowId: string) => void;
   onOpenAgent?: (agentId: string) => void;
+}
+
+/** One run holding or waiting for a slot: run · step, workflow, agent. */
+export function EntryRow({ entry, time, onOpenRun, onOpenWorkflow, onOpenAgent }: EntryLinks & {
+  entry: ConcurrencyEntry & { workflow_name?: string | null };
+  time: string | null;
 }) {
   if (entry.hidden || !entry.run_id) {
     return (
@@ -175,8 +179,8 @@ function EntryRow({ entry, time, onOpenRun, onOpenWorkflow, onOpenAgent }: {
       {entry.workflow_id && (
         <> · {onOpenWorkflow ? (
           <button onClick={() => onOpenWorkflow(entry.workflow_id!)} title={`Open workflow ${entry.workflow_id}`}
-            className="text-violet-300 hover:underline">{entry.workflow_id}</button>
-        ) : entry.workflow_id}</>
+            className="text-violet-300 hover:underline">{entry.workflow_name || entry.workflow_id}</button>
+        ) : entry.workflow_name || entry.workflow_id}</>
       )}
       {entry.agent_id && (
         <> · {onOpenAgent ? (

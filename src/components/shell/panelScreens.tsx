@@ -2,6 +2,7 @@
 
 import { Plus } from "lucide-react";
 import { clsx } from "clsx";
+import { ConcurrencyScreen } from "../concurrency/ConcurrencyScreen";
 import { PANEL_META, type PanelId } from "../panels/dock";
 import { useShellNav, type NewKind } from "./nav";
 
@@ -14,7 +15,9 @@ export interface PanelScreenProps {
  * open in it. Add yours here, one line per panel, with the component in its
  * own file; a panel without one gets the short empty state below.
  */
-export const PANEL_SCREENS: Partial<Record<PanelId, React.ComponentType<PanelScreenProps>>> = {};
+export const PANEL_SCREENS: Partial<Record<PanelId, React.ComponentType<PanelScreenProps>>> = {
+  concurrency: ConcurrencyScreen,
+};
 
 const EMPTY_STATES: Record<PanelId, { text: string; actions?: { kind: NewKind; label: string }[] }> = {
   copilot: { text: "Ask Copilot to start a workflow or to check on one. Runs it starts open here." },

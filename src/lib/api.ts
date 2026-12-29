@@ -58,7 +58,7 @@ import { getAccessToken } from "./oidc";
 
 const BASE = `${BACKEND_URL}/api/v1`;
 
-async function request<T>(
+export async function request<T>(
   path: string,
   options: RequestInit = {}
 ): Promise<T> {
@@ -321,6 +321,7 @@ export async function createWorkflowDefinition(payload: {
   use_meta_llm?: boolean;
   use_storage?: boolean;
   brain_access?: BrainAccess;
+  max_concurrency?: number | null;
   enabled?: boolean;
   visibility?: Visibility;
 }): Promise<ApiWorkflowDefinition> {
@@ -343,6 +344,8 @@ export async function updateWorkflowDefinition(
     use_storage?: boolean;
     /** Omitted keeps the stored value, but the editor always sends it. */
     brain_access?: BrainAccess;
+    /** Runs at once: null = no limit, omitted keeps the stored one. */
+    max_concurrency?: number | null;
     /** Omit to keep the stored value; the backend only changes it when sent. */
     enabled?: boolean;
     /** Same: omitted keeps who can see it. */
