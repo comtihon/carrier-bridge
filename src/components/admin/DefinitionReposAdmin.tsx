@@ -14,6 +14,7 @@ import { countsText, shortCommit, sourceOfTruthOf, TRUTH_LABEL } from "@/lib/def
 import { useDefinitionRepos, useSourceOfTruthSupport } from "@/hooks/useDefinitionRepos";
 import { formatLastSeen } from "./UsersAdmin";
 import { DefinitionRepoForm } from "./DefinitionRepoForm";
+import { useUnsavedGuard } from "../shell/unsavedChanges";
 import { RepoSyncBadges, RepoSyncDetails } from "./RepoSyncDetails";
 
 type Editing = { kind: "new" } | { kind: "edit"; repo: DefinitionRepo } | null;
@@ -43,6 +44,7 @@ export function DefinitionReposAdmin({ me }: { me: CurrentUser | null }) {
   const withTruth = useSourceOfTruthSupport(repos, isLoading || !!loadError);
   const [teams, setTeams] = useState<Team[]>([]);
   const [users, setUsers] = useState<UserInfo[]>([]);
+  const guard = useUnsavedGuard();
   const [editing, setEditing] = useState<Editing>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -151,7 +153,7 @@ export function DefinitionReposAdmin({ me }: { me: CurrentUser | null }) {
                   visibilityText={r.visibility === "team" ? `team: ${teamName(r.team_id)}`
                     : r.visibility === "private" ? `private: ${userName(r.owner_id)}` : "public"}
                   onSync={() => act(r.id, () => syncDefinitionRepo(r.id))}
-                  onEdit={() => { setEditing({ kind: "edit", repo: r }); setSecret(null); }}
+                  onEdit={() => guard(() => { setEditing({ kind: "edit", repo: r }); setSecret(null); })}
                   onDelete={(keepItems) => act(r.id, () => deleteDefinitionRepo(r.id, keepItems))}
                   onRotate={() => rotate(r)} onChanged={() => void reload()} />
               ))}

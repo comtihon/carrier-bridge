@@ -12,6 +12,7 @@ import {
   type RepoDraft, type RepoSecretDraft, type RepoSecretMode,
 } from "@/lib/definitionRepos";
 import { dsFieldCls, dsFieldMonoCls } from "../fieldStyles";
+import { useUnsavedFlag } from "../shell/unsavedChanges";
 
 const TRUTH_HELP: Record<SourceOfTruth, string> = {
   git: "Changes made in git come to carrier. Its items cannot be changed in carrier; duplicate one to customise it.",
@@ -49,7 +50,9 @@ export function DefinitionRepoForm({ repo, meSub, teams, users, withTruth = fals
   onCancel: () => void;
 }) {
   const isNew = repo === null;
-  const [draft, setDraft] = useState<RepoDraft>(() => (repo ? repoDraftOf(repo, meSub) : newRepoDraft(meSub)));
+  const [initial] = useState<RepoDraft>(() => (repo ? repoDraftOf(repo, meSub) : newRepoDraft(meSub)));
+  const [draft, setDraft] = useState(initial);
+  useUnsavedFlag(JSON.stringify(draft) !== JSON.stringify(initial));
   const [touched, setTouched] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);

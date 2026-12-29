@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { Laptop, Loader2, Unplug, X } from "lucide-react";
 import { clsx } from "clsx";
 import {
@@ -20,6 +21,7 @@ import { AgentStatusLine, StatusText } from "./AgentStatusLine";
 import { ModalShell } from "./IntegrationWorkflows";
 import { SourceNotice } from "./SourceBadge";
 import { UsageBars } from "./UsageBars";
+import { useUnsavedFlag } from "./shell/unsavedChanges";
 import { VisibilityControl, canEdit, useCurrentUser, useTeams } from "./Visibility";
 import { dsFieldCls } from "./fieldStyles";
 
@@ -90,11 +92,13 @@ function RuntimeForm({ runner, summaries, onClose, onOpenAgent, onChanged, reloa
   const [notice, setNotice] = useState<string | null>(null);
   const [checking, setChecking] = useState<string | null>(null);
   const [untick, setUntick] = useState<Untick | null>(null);
-  const [leaving, setLeaving] = useState<"close" | "disconnect" | null>(null);
+  const [disconnecting, setDisconnecting] = useState(false);
 
   const badLimit = machine.some((a) => parseLimit(draft.limits[a.name]) === undefined);
   const missingTeam = superAdmin && draft.visibility === "team" && !draft.teamId;
   const dirty = hasChanges(changes) || badLimit || !draft.name.trim();
+  // Whoever closes or replaces this page asks first.
+  useUnsavedFlag(dirty);
   const canSave = hasChanges(changes) && !badLimit && !missingTeam && !!draft.name.trim();
   const proxy = proxyUpdateText(runner.proxy);
   const noTeam = !superAdmin && !me?.team && runner.visibility !== "team";
@@ -163,7 +167,7 @@ function RuntimeForm({ runner, summaries, onClose, onOpenAgent, onChanged, reloa
             {owner && <> · owned by {owner}</>}
           </p>
         </div>
-        <button type="button" onClick={() => (dirty ? setLeaving("close") : onClose())}
+        <button type="button" onClick={onClose}
           title="Close runtime" aria-label="Close runtime"
           className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-500 hover:text-slate-200">
           <X className="w-4 h-4" />
@@ -252,7 +256,7 @@ function RuntimeForm({ runner, summaries, onClose, onOpenAgent, onChanged, reloa
             {notice && !dirty && <span role="status" className="text-[11px] text-emerald-400">{notice}</span>}
             <span className="flex-1" />
             {settable && (
-              <button type="button" onClick={() => setLeaving("disconnect")}
+              <button type="button" onClick={() => setDisconnecting(true)}
                 className="flex items-center gap-1 px-3 py-1.5 rounded-lg border border-red-900 text-xs text-red-300 hover:bg-red-950/50">
                 <Unplug className="w-3.5 h-3.5" />Disconnect
               </button>
@@ -282,17 +286,13 @@ function RuntimeForm({ runner, summaries, onClose, onOpenAgent, onChanged, reloa
           </div>
         </ModalShell>
       )}
-      {leaving === "close" && (
-        <ModalShell title="Discard your changes?" onClose={() => setLeaving(null)}>
-          <p className="text-xs text-slate-300">The changes to {runner.name} are not saved.</p>
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={() => setLeaving(null)} className={secondaryBtn}>Keep editing</button>
-            <button type="button" onClick={onClose} className={dangerBtn}>Discard</button>
-          </div>
-        </ModalShell>
-      )}
-      {leaving === "disconnect" && (
-        <DisconnectDialog runner={runner} onCancel={() => setLeaving(null)} onDone={() => { onChanged(); onClose(); }} />
+      {disconnecting && (
+        <DisconnectDialog runner={runner} onCancel={() => setDisconnecting(false)} onDone={() => {
+          // The machine is gone, and its unsaved edits with it: nothing left to ask about.
+          flushSync(() => setEdits({}));
+          onChanged();
+          onClose();
+        }} />
       )}
     </div>
   );

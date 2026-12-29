@@ -34,12 +34,16 @@ vi.mock("@/lib/api", async () => {
     listAgents: vi.fn(async () => []),
     listDatasources: vi.fn(async () => []),
     listEvents: vi.fn(async () => []),
+    listRunners: vi.fn(async () => []),
+    getRunner: vi.fn(),
+    listRuntimePools: vi.fn(async () => []),
     listMcpIntegrations: vi.fn(async () => []),
     listAgentTools: vi.fn(async () => []),
   };
 });
 
 import * as api from "@/lib/api";
+import type { Runner } from "@/lib/api";
 import { Dashboard } from "../Dashboard";
 import { PANEL_SCREENS } from "./panelScreens";
 import { useScreenState, useShellNav } from "./nav";
@@ -166,6 +170,29 @@ describe("unsaved edits", () => {
     fireEvent.click(screen.getByTitle("Close editor"));
     fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
     expect(screen.getByTestId("screen-library")).toBeInTheDocument();
+  });
+
+  it("of a machine ask before another machine, and before its panel closes it", async () => {
+    const machines = ["one", "two"].map((id) => ({
+      id, name: `Machine ${id}`, hostname: id, os: "linux", arch: "arm64", tz: "UTC", version: "1", agents: [], default_agent: null,
+      labels: {}, online: true, last_seen: null, connected_at: null, created_at: null, approved_by_name: null, limits: {},
+      visibility: "public", owner_id: null, owner_name: null, team_id: null, team_name: null, can_edit: true,
+      agent_definitions: [], agent_concurrency: {},
+    } as unknown as Runner));
+    vi.mocked(api.listRunners).mockResolvedValue(machines);
+    vi.mocked(api.getRunner).mockImplementation(async (id) => machines.find((m) => m.id === id)!);
+    render(<Dashboard />);
+    rail("Open Runtimes");
+    fireEvent.click(await screen.findByText("Machine one"));
+    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Edited" } });
+    fireEvent.click(screen.getByText("Machine two"));
+    expect(dialog()).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    expect(screen.getByLabelText("Name")).toHaveValue("Edited");
+    rail("Close Runtimes");
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+    expect(panel("Runtimes")).toBeNull();
+    expect(screen.queryByLabelText("Name")).toBeNull();
   });
 
   it("do not ask when an unrelated panel opens next to a pinned one", async () => {
