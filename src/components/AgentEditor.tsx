@@ -18,6 +18,7 @@ import { BrainAccessSelect, brainAccessOf } from "./BrainAccess";
 import { CodeEditor } from "./CodeEditor";
 import { DescriptionField } from "./DescriptionField";
 import { dsFieldCls } from "./fieldStyles";
+import { NeverCleanToggle } from "./NeverCleanToggle";
 import { ResourceEditorFrame, type EditorSurface } from "./ResourceEditorFrame";
 import { ResourceGrants } from "./ResourceGrants";
 import { RolesField } from "./RolesField";
@@ -219,6 +220,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
               {isEdit && <ResourceGrants kind="agent" resource={agent} />}
             </>
           )}
+          {isEdit && <NeverCleanToggle kind="agent" item={agent} />}
         </>
       }
       aside={

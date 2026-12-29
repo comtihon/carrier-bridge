@@ -720,6 +720,7 @@ export interface DefinitionRepoProblem {
 export interface DefinitionRepoCounts {
   agents?: number;
   workflows?: number;
+  scripts?: number;
   pools?: number;
   runners?: number;
 }
@@ -1653,6 +1654,8 @@ export interface GitHubPolicy {
   dependabot_groups: Record<string, string>;
   /** Public repositories (globs) whose reviews may use internal documents; absent when there are none. */
   research_in_public_repos?: string[];
+  /** Repositories (owner/name) where agents may look up how things run; absent when there are none. */
+  research_repositories?: string[];
   /** The version a change was made from: storing it is refused (409) when there is a newer one. Absent on an older backend. */
   revision?: string;
 }

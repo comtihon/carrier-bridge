@@ -120,8 +120,8 @@ function RuntimeCard({ entry, label, now, onOpenRun, onOpenWorkflow, onOpenAgent
         <div className="space-y-0.5">
           <p className="text-[10px] uppercase tracking-wide text-slate-600">Running</p>
           <ul className="space-y-0.5">
-            {entry.holders.map((h) => (
-              <li key={h.id}>
+            {entry.holders.map((h, i) => (
+              <li key={h.id ?? `private:${i}`}>
                 <EntryRow entry={h} {...links}
                   time={h.acquired_at ? `since ${formatAgo(h.acquired_at, now).replace(/ ago$/, "")}` : null} />
               </li>
@@ -135,7 +135,7 @@ function RuntimeCard({ entry, label, now, onOpenRun, onOpenWorkflow, onOpenAgent
           <p className="text-[10px] uppercase tracking-wide text-slate-600">Queue</p>
           <ol className="space-y-0.5">
             {[...entry.queue].sort((a, b) => a.position - b.position).map((w) => (
-              <li key={w.id} className="flex items-start gap-1">
+              <li key={w.id ?? `private:${w.position}`} className="flex items-start gap-1">
                 <span className="shrink-0 w-4 text-right text-[10px] text-violet-300 font-semibold">{w.position}.</span>
                 <div className="min-w-0 flex-1">
                   <EntryRow entry={w} {...links}

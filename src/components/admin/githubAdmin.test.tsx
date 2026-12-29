@@ -368,6 +368,20 @@ describe("rules editor", () => {
     expect(saved()?.rules[0]).not.toHaveProperty("restart_ignores_labels");
   });
 
+  it("edits where agents may look up how things run", async () => {
+    vi.mocked(api.getGitHubPolicy).mockResolvedValue(NEWER);
+    vi.mocked(api.saveGitHubPolicy).mockResolvedValue(NEWER);
+    renderAdmin();
+    const repos = await screen.findByLabelText("Repositories where agents may look up how things run");
+    expect(repos).toHaveValue("");
+    fireEvent.change(repos, { target: { value: "acme/*" } });
+    expect(screen.getByRole("status")).toHaveTextContent("patterns are not allowed");
+    fireEvent.change(repos, { target: { value: "acme/infra" } });
+    fireEvent.click(button(/save rules/i));
+    await waitFor(() => expect(api.saveGitHubPolicy).toHaveBeenCalled());
+    expect(saved()).toMatchObject({ research_repositories: ["acme/infra"], research_in_public_repos: ["acme/website"] });
+  });
+
   async function refused() {
     vi.mocked(api.getGitHubPolicy).mockResolvedValueOnce(NEWER).mockResolvedValue(CHANGED);
     vi.mocked(api.saveGitHubPolicy).mockRejectedValueOnce(new api.ApiError(409, "somebody changed the GitHub policy"));

@@ -127,11 +127,11 @@ function LimitCard({ limit, now, links, onDelete, onChanged }: {
       )}
       {open && (
         <ul className="space-y-0.5">
-          {limit.holders.map((h) => (
-            <li key={h.id}><EntryRow entry={h} {...links} time={since("since", h.acquired_at, now)} /></li>
+          {limit.holders.map((h, i) => (
+            <li key={h.id ?? `private:${i}`}><EntryRow entry={h} {...links} time={since("since", h.acquired_at, now)} /></li>
           ))}
           {[...limit.queue].sort((a, b) => a.position - b.position).map((w) => (
-            <li key={w.id} className="flex items-start gap-1">
+            <li key={w.id ?? `private:${w.position}`} className="flex items-start gap-1">
               <span className="shrink-0 text-[10px] text-amber-300 font-semibold">{w.position}.</span>
               <EntryRow entry={w} {...links} time={since("waiting", w.enqueued_at, now)} />
             </li>

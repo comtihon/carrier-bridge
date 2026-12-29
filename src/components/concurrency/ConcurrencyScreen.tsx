@@ -234,7 +234,7 @@ function Pool({ data: { limit, expanded } }: NodeProps<PoolNode>) {
           {queue.length === 0 && <p className="text-[11px] text-slate-600">Nobody waits</p>}
           <ol>
             {queue.slice(0, rows).map((entry) => (
-              <EntryRow key={entry.id} entry={entry} place={entry.position} since={entry.enqueued_at} verb="waiting" />
+              <EntryRow key={entry.id ?? `private:${entry.position}`} entry={entry} place={entry.position} since={entry.enqueued_at} verb="waiting" />
             ))}
           </ol>
         </div>
@@ -244,8 +244,8 @@ function Pool({ data: { limit, expanded } }: NodeProps<PoolNode>) {
             Running ({limit.used} of {limit.limit})
           </p>
           <ul>
-            {limit.holders.slice(0, rows).map((entry) => (
-              <EntryRow key={entry.id} entry={entry} since={entry.acquired_at} verb="running" />
+            {limit.holders.slice(0, rows).map((entry, i) => (
+              <EntryRow key={entry.id ?? `private:${i}`} entry={entry} since={entry.acquired_at} verb="running" />
             ))}
           </ul>
           {limit.holders.length === 0 && <p className="text-[11px] text-slate-600">{free} free</p>}

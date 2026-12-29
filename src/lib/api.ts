@@ -1085,7 +1085,8 @@ export async function retryRunnerUpdate(id: string): Promise<{ runner_id: string
  * come back `hidden`, with their ids nulled (they still count).
  */
 export interface ConcurrencyEntry {
-  id: string;
+  /** Null, like the run, when the caller may not see it. */
+  id: string | null;
   run_id: string | null;
   step_id: string | null;
   agent_id: string | null;
@@ -1430,6 +1431,8 @@ export interface DataSourceDefinition extends Ownership, Sharing {
   cache?: Record<string, unknown>;
   timeout_seconds?: number;
   retries?: Record<string, unknown>;
+  /** The source system it is drawn under, where somebody named one; else carrier detects it. */
+  cluster?: string | null;
   created_at?: string | null;
   updated_at?: string | null;
 }
@@ -1445,6 +1448,7 @@ export interface DataSourceCreateRequest {
   operations?: DataSourceOperation[];
   timeout_seconds?: number;
   visibility?: Visibility;
+  cluster?: string;
 }
 
 export interface DataSourceUpdateRequest {
@@ -1457,6 +1461,8 @@ export interface DataSourceUpdateRequest {
   operations?: DataSourceOperation[];
   timeout_seconds?: number;
   visibility?: Visibility;
+  /** "" goes back to the detected one. */
+  cluster?: string;
 }
 
 /**

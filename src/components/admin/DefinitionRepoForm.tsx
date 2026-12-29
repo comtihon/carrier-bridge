@@ -108,7 +108,7 @@ export function DefinitionRepoForm({ repo, meSub, teams, users, withTruth = fals
         <Row label="Ref" hint="Branch to follow. Tags and SHAs only for read-only repositories." error={shown.ref}>
           {(id) => <input id={id} value={draft.ref} onChange={(e) => set("ref", e.target.value)} className={dsFieldMonoCls} />}
         </Row>
-        <Row label="Path" hint="Folder holding agents/, workflows/, pools/, runners/. Empty: the root." error={shown.path}>
+        <Row label="Path" hint={`Folder holding agents/, workflows/, ${withTruth ? "scripts/, " : ""}pools/, runners/. Empty: the root.`} error={shown.path}>
           {(id) => <input id={id} value={draft.path} placeholder="carrier" onChange={(e) => set("path", e.target.value)} className={dsFieldMonoCls} />}
         </Row>
       </div>

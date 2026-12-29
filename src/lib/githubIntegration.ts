@@ -94,6 +94,8 @@ export function policyProblem(policy: GitHubPolicy): string | null {
   if (policy.auto_merge.update_types.includes("major")) return "Auto-merge allows only patch and minor updates.";
   const notARepo = policy.research_in_public_repos?.find((repo) => !repo.includes("/"));
   if (notARepo) return `Public repositories: "${notARepo}" is not owner/name.`;
+  const notOne = policy.research_repositories?.find((repo) => !/^[\w.-]+\/[\w.-]+$/.test(repo));
+  if (notOne) return `Lookup repositories: "${notOne}" is not owner/name; patterns are not allowed.`;
   return null;
 }
 

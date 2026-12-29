@@ -219,6 +219,7 @@ export function countsText(counts: DefinitionRepoCounts | null | undefined): str
   };
   add(counts.agents, "agent", "agents");
   add(counts.workflows, "workflow", "workflows");
+  add(counts.scripts, "script", "scripts");
   add(counts.pools, "pool", "pools");
   add(counts.runners, "runner", "runners");
   return parts.join(" · ");
