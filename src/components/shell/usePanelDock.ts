@@ -42,12 +42,13 @@ export function readPinnedPanels(): PanelId[] {
 }
 
 /**
- * Which panels are open and pinned. Pinned ones come back after a reload.
+ * Which panels are open and pinned. Pinned ones come back after a reload;
+ * without any, the page starts with no panel and shows the overview.
  * What may be opened or closed when is decided by the caller, which knows
  * about unsaved edits; the rules are in `panelLayout.ts`.
  */
-export function useDockState(initial: PanelId) {
-  const [dock, setDockState] = useState<DockState<PanelId>>({ open: [initial], pinned: [] });
+export function useDockState() {
+  const [dock, setDockState] = useState<DockState<PanelId>>({ open: [], pinned: [] });
   // Read after mount, so the static build and the first client render agree.
   useEffect(() => {
     const pinned = readPinnedPanels();

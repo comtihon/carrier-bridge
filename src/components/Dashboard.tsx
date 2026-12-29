@@ -233,7 +233,7 @@ function DashboardShell() {
 
   // ── Dock and main area ────────────────────────────────────────────────────
   // One unpinned panel at a time, plus the pinned ones (`shell/panelLayout`).
-  const [dock, setDock] = useDockState("runs");
+  const [dock, setDock] = useDockState();
   const [main, setMain] = useState<MainView>(HOME);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const center = main.view;
