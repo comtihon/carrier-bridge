@@ -3,6 +3,7 @@
 import { Plus } from "lucide-react";
 import { clsx } from "clsx";
 import { PANEL_META, type PanelId } from "../panels/dock";
+import { ApprovalsScreen } from "../screens/ApprovalsScreen";
 import { useShellNav, type NewKind } from "./nav";
 
 export interface PanelScreenProps {
@@ -14,7 +15,9 @@ export interface PanelScreenProps {
  * open in it. Add yours here, one line per panel, with the component in its
  * own file; a panel without one gets the short empty state below.
  */
-export const PANEL_SCREENS: Partial<Record<PanelId, React.ComponentType<PanelScreenProps>>> = {};
+export const PANEL_SCREENS: Partial<Record<PanelId, React.ComponentType<PanelScreenProps>>> = {
+  approvals: ApprovalsScreen,
+};
 
 const EMPTY_STATES: Record<PanelId, { text: string; actions?: { kind: NewKind; label: string }[] }> = {
   copilot: { text: "Ask Copilot to start a workflow or to check on one. Runs it starts open here." },
