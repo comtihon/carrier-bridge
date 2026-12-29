@@ -71,7 +71,7 @@ function NotConnectedNote() {
   return (
     <div role="note" className="rounded-md bg-amber-950/40 border border-amber-900/40 px-3 py-2 text-[11px] text-amber-300">
       Sentry is not configured on this backend: this step will not fire / will fail until an admin connects
-      Sentry (Administration → Sentry).
+      Sentry (Administration → Integrations → Sentry).
     </div>
   );
 }

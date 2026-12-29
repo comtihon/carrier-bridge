@@ -1031,8 +1031,8 @@ export function Dashboard() {
             <BrainHealthIndicator compact
               active={isSuperAdmin(me) ? adminOpenAt("gbrain") : center === "brains"}
               onClick={isSuperAdmin(me) ? () => toggleAdmin("gbrain") : () => setCenter((c) => toggledCenter<CenterViewName, AdminTab>(c, "brains"))} />
-            <SentryHealthIndicator active={adminOpenAt("integrations")}
-              onClick={isSuperAdmin(me) ? () => toggleAdmin("integrations") : undefined} />
+            <SentryHealthIndicator active={adminOpenAt("sentry")}
+              onClick={isSuperAdmin(me) ? () => toggleAdmin("sentry") : undefined} />
           </div>
         }
         end={

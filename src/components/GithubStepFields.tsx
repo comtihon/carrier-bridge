@@ -94,7 +94,7 @@ export function GithubStepFields({ stepId, value, onChange, readonly }: {
       {text("number", "Issue / PR number", "empty = the trigger event's", "{github_event.pr_number}")}
       {text("installation_id", "Installation id", "empty = the event's or the repository's")}
       {fields.app && (
-        <GithubAppSelect id="github-app" label="GitHub App" none="Main App" hint="who writes; its name in Administration → GitHub"
+        <GithubAppSelect id="github-app" label="GitHub App" none="Main App" hint="who writes; its name in Administration → Integrations → GitHub"
           value={str(value.app)} disabled={readonly} onChange={(name) => set("app", name)} />
       )}
       {fields.fallbackApp && (
