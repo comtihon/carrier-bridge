@@ -102,6 +102,7 @@ import { DanglingRoutesField } from "./DanglingRoutesField";
 import { type ApiRoute, edgePlaces, pickDanglingRoutes, pickEndRoutes, withEndRoutes } from "@/lib/endRoutes";
 import { isPassthroughStepType, pickPassthrough } from "@/lib/passthroughStep";
 import { DynamicWorkflowEditor } from "./dynamic/DynamicWorkflowEditor";
+import { useUnsavedChanges, useUnsavedWorkflow } from "./shell/unsavedChanges";
 import { configToRFNode, snakePosition, rfNodeToConfig, isAddonNodeType, stepDisplayLabel } from "./workflow-canvas/utils/nodeUtils";
 
 type EnvVarEntry = { name: string; from_config?: string; value?: string };
@@ -134,7 +135,7 @@ export const TYPE_LABELS: Record<string, string> = {
   proceed_or:       "Proceed (Or)",
   storage:          "Storage",
   slack:            "Slack",
-  dynamic:          "Dynamic",
+  dynamic:          "Auto-workflow",
   github:           "GitHub",
   github_trigger:   "GitHub Trigger",
   ...GBRAIN_STEP_LABELS,
@@ -172,7 +173,7 @@ const PALETTE_GROUPS: Array<{ label: string; items: Array<{ type: ApiStepType; l
       { type: "data",      label: "Data"         },
       { type: "combined_datasource", label: "Combined Datasource" },
       { type: "workflow",  label: "Sub-Workflow" },
-      { type: "dynamic",   label: "Dynamic"      },
+      { type: "dynamic",   label: "Auto-workflow" },
     ],
   },
 ];
@@ -4103,6 +4104,11 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
   );
   const [saving, setSaving] = useState(false);
   const [error, setError]   = useState<string | null>(null);
+  const unsaved = useUnsavedChanges(() => [
+    id, name, description, agentInput, agentModel, agentProvider, agentExtra, defaultRuntime, image, healthTimeout,
+    protocol, acpAgent, runnerId, brainAccess, addons, maxConcurrency, rolesText, proxyAutoUpdate, poolId, helmChart,
+    helmValuesText, access.visibility, access.teamId,
+  ], !readOnly);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -4122,6 +4128,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
       setError("Max concurrent runs must be a whole number of at least 1, or empty for unlimited.");
       return;
     }
+    const markSaved = unsaved.capture();
     setSaving(true);
     setError(null);
     try {
@@ -4168,9 +4175,11 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
       if (onRunner && runner && autoUpdate !== autoUpdateOf(runner)) {
         await updateRunner(runner.id, { proxy_auto_update: autoUpdate });
       }
-      onSave(isEdit
+      const stored = isEdit
         ? await updateAgent(agent.id, payload)
-        : await createAgent({ id: id.trim(), ...payload }));
+        : await createAgent({ id: id.trim(), ...payload });
+      markSaved();
+      onSave(stored);
     } catch (err) {
       // A read-write repository's agent is committed first: say why git refused.
       setError(sourceSaveErrorMessage(err, agent?.source, "Failed to save agent"));
@@ -5289,12 +5298,20 @@ export function DatasourceModal({ datasource, onSave, onClose, surface = "modal"
     }
   }
 
+  // `tokenSource` is left out: it follows the backend's config keys by itself.
+  const unsaved = useUnsavedChanges(() => [
+    id, name, description, kind, baseUrl, authType, token, username, password, headerName, headerValue,
+    queryParamName, querySource, querySecretRef, queryConfigKey, queryValue, tokenConfigKey, serviceIdentityName,
+    ops, spreadsheetId, sheetTab, access.visibility, access.teamId,
+  ], !readOnly);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (access.missingTeam) {
       setError("Choose the team this belongs to.");
       return;
     }
+    const markSaved = unsaved.capture();
     setSaving(true);
     setError(null);
     try {
@@ -5352,9 +5369,11 @@ export function DatasourceModal({ datasource, onSave, onClose, surface = "modal"
         operations,
         ...access.payload,
       };
-      onSave(isEdit
+      const stored = isEdit
         ? await updateDatasource(datasource.id, authUntouched ? payload : { ...payload, auth })
-        : await createDatasource({ id: id.trim(), ...payload, auth }));
+        : await createDatasource({ id: id.trim(), ...payload, auth });
+      markSaved();
+      onSave(stored);
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Failed to save datasource";
       // A folded operation can be the one that fails validation — unfold them
@@ -6631,6 +6650,8 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
   const [mode, setMode] = useState<"visual" | "yaml">("visual");
   const [yamlText, setYamlText] = useState<string>("");
   const [yamlError, setYamlError] = useState<string | null>(null);
+  // The YAML as it was generated: only a difference from it is an edit.
+  const [generatedYaml, setGeneratedYaml] = useState("");
 
   // Stable ref used to pass a delete handler into shared node components without
   // causing unnecessary re-renders. Assigned after handleNodeDelete is defined.
@@ -6661,6 +6682,12 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
   const [nodes, setNodes, onNodesChange] = useNodesState(initialNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(initialEdges);
   const { screenToFlowPosition: toFlow } = useReactFlow();
+  const unsaved = useUnsavedWorkflow(() => [
+    workflowId, workflowName, workflowDesc, useMetaLlm, useStorage, brainAccess,
+    nodes.map((n) => [rfNodeToConfig(n), n.position]),
+    edges.map((e) => [e.id, e.source, e.target, e.data]),
+    mode === "yaml" && yamlText !== generatedYaml ? yamlText : null,
+  ], workflow, !readonly);
 
   // Names the steps that are bound to an event; same request the trigger's
   // property fields use, so both see an event the moment it is created.
@@ -6790,6 +6817,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
       return;
     }
     setYamlText(yaml);
+    setGeneratedYaml(yaml);
     setYamlError(null);
     setMode("yaml");
   }, [workflowId, workflowName, workflowDesc, nodes, edges, workflow.isNew, useMetaLlm, useStorage, brainAccess, loaded]);
@@ -6800,6 +6828,8 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
         id: workflowId, name: workflowName,
         description: workflowDesc || undefined, isNew: workflow.isNew,
       });
+      // Reading the YAML back normalises the canvas, which is no edit by itself.
+      if (!unsaved.isDirty()) unsaved.rebaseline();
       setWorkflowId(parsed.id);
       setWorkflowName(parsed.name);
       setWorkflowDesc(parsed.description ?? "");
@@ -6823,7 +6853,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
     } catch (err) {
       setYamlError(err instanceof Error ? err.message : "Invalid YAML");
     }
-  }, [yamlText, workflowId, workflowName, workflowDesc, workflow.isNew, setNodes, setEdges]);
+  }, [yamlText, workflowId, workflowName, workflowDesc, workflow.isNew, setNodes, setEdges, unsaved]);
 
   // ── Node handlers ─────────────────────────────────────────────────────────
 
@@ -7384,6 +7414,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
           id: workflowId, name: workflowName,
           description: workflowDesc || undefined, isNew: workflow.isNew,
         });
+        unsaved.saveStarted();
         onSave?.(parsed);
       } catch (err) {
         setYamlError(err instanceof Error ? err.message : "Invalid YAML");
@@ -7393,6 +7424,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
     const layout: Record<string, { x: number; y: number }> = {};
     for (const n of nodes) layout[n.id] = n.position;
 
+    unsaved.saveStarted();
     onSave?.({
       id:           workflowId.trim() || workflow.id,
       name:         workflowName.trim() || workflow.name,
@@ -7411,7 +7443,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
       brain_access: brainAccess,
       loaded,
     });
-  }, [mode, yamlText, workflow, workflowId, workflowName, workflowDesc, nodes, edges, onSave, useMetaLlm, useStorage, brainAccess, loaded]);
+  }, [mode, yamlText, workflow, workflowId, workflowName, workflowDesc, nodes, edges, onSave, useMetaLlm, useStorage, brainAccess, loaded, unsaved]);
 
   // ── Auto-save when a node is added ────────────────────────────────────────
   //
@@ -7474,7 +7506,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
           onChange={(e) => setWorkflowName(e.target.value)}
           disabled={readonly || inYaml}
           className={clsx(
-            "flex-1 bg-transparent text-white text-sm font-semibold focus:outline-hidden placeholder-slate-600 min-w-0",
+            "flex-1 bg-transparent text-white text-sm font-semibold focus:outline-hidden placeholder-slate-600 min-w-24",
             (readonly || inYaml) && "cursor-default opacity-60",
           )}
           placeholder="Workflow name…" />
@@ -7484,7 +7516,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
           onChange={(e) => setWorkflowDesc(e.target.value)}
           disabled={readonly || inYaml}
           className={clsx(
-            "w-56 shrink-0 bg-transparent text-slate-400 text-xs focus:outline-hidden placeholder-slate-600",
+            "w-56 min-w-0 bg-transparent text-slate-400 text-xs focus:outline-hidden placeholder-slate-600",
             (readonly || inYaml) && "cursor-default opacity-60",
           )}
           placeholder="Short description…" />

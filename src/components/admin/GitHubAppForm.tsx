@@ -9,6 +9,7 @@ import { dsFieldMonoCls } from "../fieldStyles";
 import {
   emptySecretDraft, ErrorLine, Field, needsReentry, SecretFieldEditor, secretDraftDirty, secretInputOf,
 } from "./IntegrationSettingsParts";
+import { useUnsavedFlag } from "../shell/unsavedChanges";
 
 /** Enter an App that exists on GitHub, or edit `app`. Its key goes one way: it is never shown again. */
 export function GitHubAppForm({ app, taken = [], kmsAvailable, onSaved, onCancel }: {
@@ -34,6 +35,7 @@ export function GitHubAppForm({ app, taken = [], kmsAvailable, onSaved, onCancel
   const hasKey = kmsKey.trim() !== ""
     || (key.mode !== "clear" && (typedKey !== undefined || (app !== undefined && app.private_key !== null && !missingKey)));
   const dirty = appId.trim() !== (app?.app_id ?? "") || kmsKey.trim() !== (app?.kms_key_version ?? "") || secretDraftDirty(key);
+  useUnsavedFlag(dirty);
 
   async function save() {
     setSaving(true);

@@ -12,6 +12,7 @@ import type { GitHubAutoMergePolicy, GitHubPolicyView, GitHubRule } from "@/lib/
 import { useGitHubPolicy } from "@/hooks/useGitHubIntegration";
 import { dsFieldCls, dsFieldMonoCls } from "../fieldStyles";
 import { ErrorLine, Field, formatWhen } from "./IntegrationSettingsParts";
+import { useUnsavedFlag } from "../shell/unsavedChanges";
 
 const LIST_FIELDS: { field: RuleListField; label: string; placeholder: string }[] = [
   { field: "events", label: "Events", placeholder: "check_run, check_suite, pull_request, push, dependabot_alert" },
@@ -38,6 +39,7 @@ export function GitHubRulesEditor() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [clashes, setClashes] = useState<string[]>([]);
+  useUnsavedFlag(edits !== null);
 
   if (isLoading || (!policy && !loadError)) return <p className="text-[11px] text-slate-500">Loading rules…</p>;
   const loadProblem = loadError ? (loadError instanceof Error ? loadError.message : "Could not load the routing rules") : null;

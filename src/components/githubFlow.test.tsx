@@ -83,7 +83,7 @@ describe("the palette", () => {
     vi.mocked(api.listStepTypes).mockResolvedValue([{ type: "dynamic" }]);
     show();
     await act(async () => {});
-    expect(screen.getByRole("button", { name: /Dynamic$/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Auto-workflow$/ })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /GitHub/ })).toBeNull();
   });
 
@@ -114,7 +114,7 @@ describe("the palette", () => {
 
 it("builds the guarded workflow change", async () => {
   show();
-  const work = await add("Nodes", /Dynamic$/);
+  const work = await add("Nodes", /Auto-workflow$/);
   type("Output key", "work");
 
   const check = await add("Nodes", /GitHub$/);
@@ -126,7 +126,7 @@ it("builds the guarded workflow change", async () => {
   expect(screen.queryByRole("alert")).toBeNull();
 
   const allowed = await add("Ops", /^Switch$/);
-  const guard = await add("Nodes", /Dynamic$/);
+  const guard = await add("Nodes", /Auto-workflow$/);
   type("Output key", "guard");
   const approved = await add("Ops", /^Switch$/);
 

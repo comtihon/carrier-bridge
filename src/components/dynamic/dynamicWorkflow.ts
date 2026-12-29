@@ -7,11 +7,10 @@ import type {
   JobSlot,
 } from "@/lib/types";
 import { typeFields } from "@/lib/passthroughStep";
+import { hasOnlyDynamicStep } from "@/lib/workflowKind";
 
 /** The step id a dynamic workflow's orchestrator step is saved under. */
 export const DYNAMIC_STEP_ID = "orchestrator";
-
-const TRIGGER_TYPES = new Set(["http", "cron", "pubsub", "sentry_trigger", "gbrain_events"]);
 
 /** What a new dynamic workflow starts with. */
 const NEW_SLOTS: Record<JobCategory, JobSlot> = {
@@ -87,9 +86,7 @@ export function editedDynamicConfig(stored: DynamicStepConfig | undefined): Dyna
  * the canvas.
  */
 export function isDynamicWorkflow(wf: Pick<EditableWorkflowDefinition, "nodes">): boolean {
-  const steps = wf.nodes.filter((n) => !String(n.type).endsWith("-addon"));
-  const dynamic = steps.filter((n) => n.type === "dynamic");
-  return dynamic.length === 1 && steps.every((n) => n.type === "dynamic" || TRIGGER_TYPES.has(n.type));
+  return hasOnlyDynamicStep(wf.nodes.map((n) => String(n.type)).filter((type) => !type.endsWith("-addon")));
 }
 
 export function dynamicNode(wf: Pick<EditableWorkflowDefinition, "nodes">): EditableNodeConfig | undefined {
@@ -99,7 +96,7 @@ export function dynamicNode(wf: Pick<EditableWorkflowDefinition, "nodes">): Edit
 export function newDynamicWorkflow(id: string): EditableWorkflowDefinition {
   return {
     id,
-    name: "New Dynamic Workflow",
+    name: "New auto-workflow",
     description: "",
     nodes: [{ id: DYNAMIC_STEP_ID, type: "dynamic", name: "Orchestrator", dynamic: defaultDynamicConfig() }],
     edges: [],

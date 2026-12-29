@@ -93,7 +93,7 @@ export function AgentsPanel({
             <div key={a.id}
               data-testid={`agent-${a.id}`}
               onClick={() => onOpen(a.id)}
-              title={builtin ? "Built into carrier: any provider and model, on the workflow owner's runtime or inside carrier. Dynamic workflows fall back to it when no pool agent fits. Read-only." : undefined}
+              title={builtin ? "Built into carrier: any provider and model, on the workflow owner's runtime or inside carrier. Auto-workflows fall back to it when no pool agent fits. Read-only." : undefined}
               className={clsx(
                 "group rounded-xl border px-3 py-2.5 cursor-pointer transition-all",
                 selectedId === a.id

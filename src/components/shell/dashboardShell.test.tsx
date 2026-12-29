@@ -1,0 +1,265 @@
+/**
+ * The shell as the user meets it: one unpinned panel, pins, main screens,
+ * the way back, and the question before unsaved edits are lost.
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+
+class ResizeObserverStub {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+vi.stubGlobal("ResizeObserver", ResizeObserverStub);
+// jsdom has no layout, and knows no pointer that a test made up.
+Element.prototype.scrollIntoView = () => {};
+Element.prototype.setPointerCapture = () => {};
+
+vi.mock("@/lib/api", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
+  return {
+    ...actual,
+    getCurrentUser: vi.fn(async () => null),
+    countPendingApprovals: vi.fn(async () => 0),
+    listAgentSummaries: vi.fn(async () => []),
+    listScriptSummaries: vi.fn(async () => []),
+    listEventSummaries: vi.fn(async () => []),
+    getScript: vi.fn(),
+    updateScript: vi.fn(),
+    getEvent: vi.fn(),
+    updateEvent: vi.fn(),
+    fetchWorkflows: vi.fn(async () => []),
+    getWorkflowDefinition: vi.fn(),
+    listWorkflowRuns: vi.fn(async () => ({ runs: [], total: 0 })),
+    listAgents: vi.fn(async () => []),
+    listDatasources: vi.fn(async () => []),
+    listEvents: vi.fn(async () => []),
+    listMcpIntegrations: vi.fn(async () => []),
+    listAgentTools: vi.fn(async () => []),
+  };
+});
+
+import * as api from "@/lib/api";
+import { Dashboard } from "../Dashboard";
+import { PANEL_SCREENS } from "./panelScreens";
+import { useScreenState, useShellNav } from "./nav";
+
+const SCRIPTS = ["one", "two"].map((id) => ({ id, name: `Script ${id}`, description: "", code: `output = "${id}"` }));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  localStorage.clear();
+  delete PANEL_SCREENS.events;
+  vi.mocked(api.listScriptSummaries).mockResolvedValue(SCRIPTS);
+  vi.mocked(api.getScript).mockImplementation(async (id) => SCRIPTS.find((s) => s.id === id)!);
+});
+
+const panel = (name: string) => screen.queryByRole("complementary", { name });
+const rail = (name: string) =>
+  fireEvent.click(within(screen.getByRole("navigation", { name: "Panels" })).getByRole("button", { name }));
+const dialog = () => screen.queryByRole("dialog", { name: "Discard unsaved changes?" });
+
+async function openScript(name = "Script one") {
+  rail("Open Library");
+  fireEvent.click(await screen.findByText(name));
+  return await screen.findByDisplayValue(name) as HTMLInputElement;
+}
+
+describe("panels", () => {
+  it("opens one at a time and shows its main screen", async () => {
+    render(<Dashboard />);
+    expect(screen.getByTestId("screen-runs")).toBeInTheDocument();
+    expect(screen.queryByText(/LangGraph/)).toBeNull();
+    rail("Open Agents");
+    expect(panel("Runs")).toBeNull();
+    expect(panel("Agents")).toBeInTheDocument();
+    expect(within(screen.getByTestId("screen-agents")).getByRole("button", { name: "New agent" })).toBeInTheDocument();
+    await act(async () => {});
+  });
+
+  it("keeps pinned panels, also after a reload", async () => {
+    const { unmount } = render(<Dashboard />);
+    fireEvent.click(screen.getByRole("button", { name: "Pin Runs" }));
+    rail("Open Agents");
+    rail("Open Events");
+    expect(panel("Runs")).toBeInTheDocument();
+    expect(panel("Agents")).toBeNull();
+    expect(panel("Events")).toBeInTheDocument();
+    unmount();
+    render(<Dashboard />);
+    expect(screen.getByRole("button", { name: "Pin Runs" })).toHaveAttribute("aria-pressed", "true");
+    await act(async () => {});
+  });
+
+  it("closes the editor with the panel it was opened from, but not with another one", async () => {
+    render(<Dashboard />);
+    fireEvent.click(screen.getByRole("button", { name: "Pin Runs" }));
+    await openScript();
+    rail("Close Runs");
+    expect(screen.getByDisplayValue("Script one")).toBeInTheDocument();
+    rail("Close Library");
+    expect(screen.queryByDisplayValue("Script one")).toBeNull();
+    expect(dialog()).toBeNull();
+  });
+
+  it("returns to the main screen from the panel's title", async () => {
+    render(<Dashboard />);
+    await openScript();
+    fireEvent.click(screen.getByRole("button", { name: "Library" }));
+    expect(screen.getByTestId("screen-library")).toBeInTheDocument();
+  });
+
+  it("resizes with the keyboard and the pointer, stores the width and resets it on double-click", async () => {
+    render(<Dashboard />);
+    const handle = screen.getByRole("separator", { name: "Resize Runs" });
+    fireEvent.keyDown(handle, { key: "ArrowRight" });
+    expect(panel("Runs")).toHaveStyle({ width: "272px" });
+    expect(JSON.parse(localStorage.getItem("carrier-bridge.panels.widths")!)).toEqual({ runs: 272 });
+    fireEvent.pointerDown(handle, { button: 0, clientX: 100 });
+    fireEvent.pointerMove(handle, { clientX: 140 });
+    fireEvent.pointerUp(handle);
+    expect(handle).toHaveAttribute("aria-valuenow", "312");
+    fireEvent.doubleClick(handle);
+    expect(panel("Runs")).toHaveStyle({ width: "256px" });
+    expect(localStorage.getItem("carrier-bridge.panels.widths")).toBe("{}");
+    await act(async () => {});
+  });
+
+  it("keeps the chat alive when another panel replaces it", async () => {
+    render(<Dashboard />);
+    rail("Open Copilot");
+    fireEvent.change(screen.getByPlaceholderText("Ask me anything…"), { target: { value: "hello" } });
+    rail("Open Agents");
+    rail("Open Copilot");
+    expect(screen.getByPlaceholderText("Ask me anything…")).toHaveValue("hello");
+    await act(async () => {});
+  });
+});
+
+describe("unsaved edits", () => {
+  it("ask before the panel is replaced, and stay when the user keeps editing", async () => {
+    render(<Dashboard />);
+    const name = await openScript();
+    fireEvent.change(name, { target: { value: "Edited" } });
+    rail("Open Agents");
+    expect(dialog()).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Keep editing" })).toHaveFocus();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(dialog()).toBeNull();
+    expect(screen.getByDisplayValue("Edited")).toBeInTheDocument();
+    expect(panel("Library")).toBeInTheDocument();
+
+    rail("Open Agents");
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+    expect(panel("Agents")).toBeInTheDocument();
+    expect(screen.queryByDisplayValue("Edited")).toBeNull();
+    await act(async () => {});
+  });
+
+  it("ask before another row or the editor's own Close", async () => {
+    render(<Dashboard />);
+    const name = await openScript();
+    fireEvent.change(name, { target: { value: "Edited" } });
+    fireEvent.click(screen.getByText("Script two"));
+    expect(dialog()).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    fireEvent.click(screen.getByTitle("Close editor"));
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+    expect(screen.getByTestId("screen-library")).toBeInTheDocument();
+  });
+
+  it("do not ask when an unrelated panel opens next to a pinned one", async () => {
+    render(<Dashboard />);
+    const name = await openScript();
+    fireEvent.click(screen.getByRole("button", { name: "Pin Library" }));
+    fireEvent.change(name, { target: { value: "Edited" } });
+    rail("Open Agents");
+    expect(dialog()).toBeNull();
+    expect(screen.getByDisplayValue("Edited")).toBeInTheDocument();
+    await act(async () => {});
+  });
+
+  it("are gone after a save, which keeps the edited code in the editor", async () => {
+    vi.mocked(api.updateScript).mockImplementation(async (id, p) => ({ ...SCRIPTS[0], id, ...p }) as never);
+    render(<Dashboard />);
+    const name = await openScript();
+    fireEvent.change(name, { target: { value: "Edited" } });
+    fireEvent.change(screen.getByDisplayValue('output = "one"'), { target: { value: "output = 42" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await screen.findByText(/^Saved/);
+    expect(screen.getByDisplayValue("output = 42")).toBeInTheDocument();
+    rail("Open Agents");
+    expect(dialog()).toBeNull();
+    await act(async () => {});
+  });
+
+  it("are seen in an event, also after a save", async () => {
+    const event = { id: "orders", name: "Orders", description: null, topic: "orders", subscription: "", event_schema: null };
+    vi.mocked(api.listEventSummaries).mockResolvedValue([event]);
+    vi.mocked(api.getEvent).mockResolvedValue(event as never);
+    vi.mocked(api.updateEvent).mockResolvedValue(event as never);
+    render(<Dashboard />);
+    rail("Open Events");
+    fireEvent.click(await screen.findByText("Orders"));
+    fireEvent.change(await screen.findByDisplayValue("Orders"), { target: { value: "Orders 2" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+    await screen.findByText(/^Saved/);
+    fireEvent.click(screen.getByTitle("Close editor"));
+    expect(dialog()).toBeNull();
+    expect(screen.getByTestId("screen-events")).toBeInTheDocument();
+  });
+});
+
+describe("a panel's main screen", () => {
+  function EventsScreen() {
+    const nav = useShellNav();
+    const [period, setPeriod] = useScreenState("events.period", "7d");
+    return (
+      <>
+        <p>period {period}</p>
+        <button onClick={() => setPeriod("24h")}>24h</button>
+        <button onClick={() => nav.openItem({ kind: "script", id: "one" })}>open script</button>
+      </>
+    );
+  }
+
+  it("opens an item with a way back to the same view", async () => {
+    PANEL_SCREENS.events = EventsScreen;
+    render(<Dashboard />);
+    rail("Open Events");
+    fireEvent.click(screen.getByRole("button", { name: "24h" }));
+    fireEvent.click(screen.getByRole("button", { name: "open script" }));
+    await screen.findByDisplayValue("Script one");
+    // The dock stays as it was; the item belongs to Events.
+    expect(panel("Events")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Back to Events" }));
+    expect(screen.getByText("period 24h")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Back to/ })).toBeNull();
+  });
+});
+
+describe("the workflow editor", () => {
+  const stored = { id: "deps", name: "Dependabot", description: "", steps: [{ id: "a", type: "llm", name: "Ask", next: "END" }], can_edit: true };
+  beforeEach(() => {
+    vi.mocked(api.fetchWorkflows).mockResolvedValue([stored] as never);
+    vi.mocked(api.getWorkflowDefinition).mockResolvedValue(stored as never);
+  });
+
+  it("is not unsaved by being opened or shown as YAML, only by an edit", async () => {
+    render(<Dashboard />);
+    rail("Open Workflows");
+    fireEvent.click(await screen.findByText("Dependabot"));
+    await screen.findByText("Ask");
+    expect(screen.getByRole("button", { name: "Copy id deps" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /YAML/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Visual/ }));
+    fireEvent.click(screen.getByTitle("Show the Workflows main screen"));
+    expect(dialog()).toBeNull();
+
+    fireEvent.click(await screen.findByText("Dependabot"));
+    await screen.findByText("Ask");
+    fireEvent.change(screen.getByPlaceholderText("Workflow name…"), { target: { value: "Renamed" } });
+    rail("Close Workflows");
+    await waitFor(() => expect(dialog()).toBeInTheDocument());
+  });
+});

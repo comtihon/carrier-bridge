@@ -12,6 +12,7 @@ import { clsx } from "clsx";
 import { duplicateWorkflow } from "@/lib/api";
 import type { ApiWorkflowDefinition, IntegrationWorkflowFields, ItemSource } from "@/lib/types";
 import { SourceBadge, SourceNotice } from "./SourceBadge";
+import { CopyableId } from "./CopyableId";
 import { copyNameOf, integrationBadgeLabel, integrationLabel, integrationOf, isManagedDefault } from "@/lib/integrationWorkflows";
 import { dsFieldCls } from "./fieldStyles";
 
@@ -154,6 +155,7 @@ export function WorkflowIntegrationBar({ workflow, onDuplicate, notice, source }
   return (
     <div className="flex items-center gap-2 px-4 py-1.5 border-b border-slate-800 bg-slate-900/40 shrink-0 text-[11px]"
       data-testid="workflow-integration-bar">
+      <CopyableId id={workflow.id} />
       <IntegrationWorkflowBadge workflow={workflow} />
       <SourceBadge source={source} />
       {source && <SourceNotice source={source} className="py-0.5! px-2! min-w-0" />}

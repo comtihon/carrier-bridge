@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback, useEffect, useRef, Component } from "react";
+import { useState, useCallback, useEffect, useMemo, useRef, Component } from "react";
 import type { ErrorInfo, ReactNode } from "react";
 import { reportBoundaryError } from "@/lib/sentry";
 
@@ -30,11 +30,7 @@ class WorkflowDetailErrorBoundary extends Component<{ children: ReactNode }, { h
     return this.props.children;
   }
 }
-import {
-  Plus, BotMessageSquare, Wifi, WifiOff, Pencil, Trash2,
-  Workflow, ListOrdered, Loader2, Lock, ChevronLeft, ChevronRight,
-  Eye, EyeOff, Power, PowerOff, Copy,
-} from "lucide-react";
+import { Plus, Wifi, WifiOff, Loader2 } from "lucide-react";
 import { useWorkflowRuns, useRunList } from "@/hooks/useWorkflowRuns";
 import { WorkflowList } from "./WorkflowList";
 import { WorkflowDetail } from "./WorkflowDetail";
@@ -42,8 +38,7 @@ import { newDynamicWorkflow } from "./dynamic/dynamicWorkflow";
 import { SubmitWorkflowModal } from "./SubmitWorkflowModal";
 import { ChatPanel } from "./ChatPanel";
 import { ScriptEditor, type ScriptDraft } from "./ScriptEditor";
-import { AccessSection, IntegrationAccessNote, TeamTag, UsageScopeProvider, VisibilityBadge, canEdit, useCurrentUser, useVisibilityDraft } from "./Visibility";
-import { SourceBadge } from "./SourceBadge";
+import { AccessSection, IntegrationAccessNote, TeamTag, UsageScopeProvider, canEdit, useCurrentUser, useVisibilityDraft } from "./Visibility";
 import { sourceSaveErrorMessage } from "@/lib/definitionRepos";
 import { ResourceGrants } from "./ResourceGrants";
 import { TeamsPanel } from "./panels/TeamsPanel";
@@ -53,9 +48,17 @@ import { useGitHubSetupDeepLink } from "./admin/GitHubAdmin";
 import type { GitHubSetupStatus } from "@/lib/githubIntegration";
 import { BrainsView } from "./admin/BrainsView";
 import { EventEditor, emptyEventDraft, eventToDraft, type EventDraft } from "./EventEditor";
-import { DockRail, PanelShell, PANEL_ORDER, type PanelId } from "./panels/dock";
+import {
+  DockContext, DockRail, PanelPinButton, PanelShell, PANEL_META, PANEL_ORDER, type DockLayout, type PanelId,
+} from "./panels/dock";
+import { WorkflowsPanel } from "./panels/WorkflowsPanel";
+import { BackBar, ShellNavContext, type ItemRef, type NewKind, type ShellNav } from "./shell/nav";
+import { PanelScreen } from "./shell/panelScreens";
+import { activatePanelIn, activePanel, closePanelIn, openPanelIn, togglePinIn, type DockState } from "./shell/panelLayout";
+import { UnsavedChangesProvider, useUnsavedFlag, useUnsavedGuard } from "./shell/unsavedChanges";
+import { useDockState, usePanelWidths } from "./shell/usePanelDock";
+import { useLatestCallback } from "@/hooks/useLatestCallback";
 import { isShowing, toggledCenter } from "@/lib/centerToggle";
-import { SYSTEM_ROW, systemWorkflowLabel } from "@/lib/systemWorkflow";
 import { AgentsPanel } from "./panels/AgentsPanel";
 import { PoolsPanel } from "./panels/PoolsPanel";
 import { RuntimesPanel } from "./panels/RuntimesPanel";
@@ -70,13 +73,10 @@ import { DatasourcesPanel } from "./panels/DatasourcesPanel";
 import { EventsPanel } from "./panels/EventsPanel";
 import { LibraryPanel } from "./panels/LibraryPanel";
 import { BrainHealthIndicator } from "./BrainAccess";
-import { DuplicateWorkflowDialog, IntegrationWorkflowBadge, WorkflowIntegrationBar } from "./IntegrationWorkflows";
+import { DuplicateWorkflowDialog, WorkflowIntegrationBar } from "./IntegrationWorkflows";
 import { integrationOf, visibleWorkflows } from "@/lib/integrationWorkflows";
-import { groupWorkflowsByIntegration } from "@/lib/workflowGroups";
-import { IntegrationWorkflowStack } from "./IntegrationWorkflowStack";
 import { SentryHealthIndicator } from "./SentryIntegration";
 import { WorkflowEditor, AgentEditor, DatasourceEditor, apiWorkflowToEditable, editableToApiPayload } from "./WorkflowEditor";
-import { clsx } from "clsx";
 import {
   countPendingApprovals,
   fetchWorkflows,
@@ -100,8 +100,11 @@ import { effectiveStatus } from "@/lib/types";
 import { BACKEND_URL } from "@/lib/config";
 import type {
   ApprovalCaseSummary, WorkflowRun, EditableWorkflowDefinition, WorkflowDefinition,
-  Ownership, Sharing, Visibility, IntegrationWorkflowFields,
+  Ownership, Sharing, IntegrationWorkflowFields,
 } from "@/lib/types";
+
+/** Kept importable from here; it lives in its own file. */
+export { WorkflowDefinitionCard } from "./WorkflowDefinitionCard";
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -161,20 +164,46 @@ type CenterViewName =
   | "run" | "workflow" | "script" | "event" | "agent" | "datasource" | "approval" | "admin" | "brains";
 type CenterView = CenterViewName | null;
 
+/** What the main area shows. `owner`: the panel it was opened from, which closes it when it closes. */
+interface MainView {
+  view: CenterView;
+  owner: PanelId | null;
+}
+
+const HOME: MainView = { view: null, owner: null };
+
+/** A view the Back bar returns to; `item` null is a panel's main screen. */
+interface HistoryEntry {
+  main: MainView;
+  label: string;
+  item: ItemRef | { kind: "admin"; tab: AdminTab } | { kind: "brains" } | null;
+}
+
+const MAX_HISTORY = 20;
+
 export function Dashboard() {
+  return (
+    <UnsavedChangesProvider>
+      <DashboardShell />
+    </UnsavedChangesProvider>
+  );
+}
+
+function DashboardShell() {
   const { hidden: hiddenWorkflows, toggle: toggleHiddenWorkflow } = useHiddenWorkflows();
 
-  const listContainerRef = useRef<HTMLDivElement>(null);
+  // State, not a ref: the runs panel comes and goes, and its list with it.
+  const [listContainer, setListContainer] = useState<HTMLDivElement | null>(null);
   const [pageSize, setPageSize] = useState(20);
   useEffect(() => {
-    const el = listContainerRef.current;
+    const el = listContainer;
     if (!el) return;
     const obs = new ResizeObserver(() => {
       setPageSize(Math.max(5, Math.min(50, Math.floor(el.clientHeight / 72))));
     });
     obs.observe(el);
     return () => obs.disconnect();
-  }, []);
+  }, [listContainer]);
 
   const {
     runIds, listedRuns, addRunId, removeRunId,
@@ -189,36 +218,25 @@ export function Dashboard() {
 
   const [showModal, setShowModal] = useState(false);
 
-  // ── Dock state ────────────────────────────────────────────────────────────
-  // Any number of panels can be open at once; each closes on its own.
-  const [openPanels, setOpenPanels] = useState<Set<PanelId>>(() => new Set<PanelId>(["runs"]));
-  const [center, setCenter] = useState<CenterView>(null);
-
-  const togglePanel = useCallback((id: PanelId) => {
-    setOpenPanels((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id); else next.add(id);
-      return next;
-    });
-  }, []);
-
-  const closePanel = useCallback((id: PanelId) => {
-    setOpenPanels((prev) => {
-      const next = new Set(prev);
-      next.delete(id);
-      return next;
-    });
-  }, []);
-
-  const openPanel = useCallback((id: PanelId) => {
-    setOpenPanels((prev) => (prev.has(id) ? prev : new Set(prev).add(id)));
-  }, []);
+  // ── Dock and main area ────────────────────────────────────────────────────
+  // One unpinned panel at a time, plus the pinned ones (`shell/panelLayout`).
+  const [dock, setDock] = useDockState("runs");
+  const [main, setMain] = useState<MainView>(HOME);
+  const [history, setHistory] = useState<HistoryEntry[]>([]);
+  const center = main.view;
+  const guard = useUnsavedGuard();
 
   // ── Workflow definitions state ────────────────────────────────────────────
   const [wfList, setWfList]           = useState<WorkflowDefinition[]>([]);
   const [wfListLoading, setWfListLoading] = useState(false);
   const [editingWorkflow, setEditingWorkflow] = useState<EditableWorkflowDefinition | null>(null);
   const [editorLoading, setEditorLoading]     = useState(false);
+  // The workflow asked for last: a slower, older fetch must not replace it.
+  const [openingWorkflowId, setOpeningWorkflowId] = useState<string | null>(null);
+  const workflowRequestRef = useRef<string | null>(null);
+  // Counts the workflows shown: a save that ends after its workflow was left
+  // must not put it back.
+  const workflowSessionRef = useRef(0);
   const [saving, setSaving]           = useState(false);
   const [saveError, setSaveError]     = useState<string | null>(null);
   // Owner and visibility of the open workflow. Kept beside it rather than in
@@ -235,20 +253,20 @@ export function Dashboard() {
   const canManageTeams = isSuperAdmin(me) || isTeamAdmin(me);
   // Users and the login script: super admins only, in the centre pane.
   const [adminTab, setAdminTab] = useState<AdminTab>("users");
-  const openAdmin = useCallback((tab: AdminTab) => { setAdminTab(tab); setCenter("admin"); }, []);
+  const openAdmin = (tab: AdminTab) => show({ view: "admin", owner: null }, () => setAdminTab(tab));
   // The gbrain and Sentry icons open their Administration tab; a second click
   // on the one already showing closes it again.
   const adminOpenAt = (tab: AdminTab) => isShowing<CenterViewName, AdminTab>(center, "admin", tab, adminTab);
-  const toggleAdmin = useCallback((tab: AdminTab) => {
-    if (toggledCenter<CenterViewName, AdminTab>(center, "admin", tab, adminTab) === null) setCenter(null);
+  const toggleAdmin = (tab: AdminTab) => {
+    if (toggledCenter<CenterViewName, AdminTab>(center, "admin", tab, adminTab) === null) goHome();
     else openAdmin(tab);
-  }, [center, adminTab, openAdmin]);
+  };
   // GitHub sends the browser back to `#github-setup-<status>` after an install.
   const [githubSetup, setGitHubSetup] = useState<GitHubSetupStatus | null>(null);
-  useGitHubSetupDeepLink(useCallback((status: GitHubSetupStatus) => {
+  useGitHubSetupDeepLink((status: GitHubSetupStatus) => {
     setGitHubSetup(status);
     openAdmin("github");
-  }, [openAdmin]));
+  });
 
   // ── Script library state ──────────────────────────────────────────────────
   const [scriptDraft, setScriptDraft] = useState<ScriptDraft | null>(null);
@@ -320,27 +338,187 @@ export function Dashboard() {
   const selectedRun = selectedRunId ? runs[selectedRunId] : null;
 
   const handleRunUpdate = useCallback((run: WorkflowRun) => { refresh(run.id); }, [refresh]);
-  const handleWorkflowStarted = useCallback(
-    (runId: string) => {
-      addRunId(runId);
-      setSelectedRunId(runId);
-      setCenter("run");
-      openPanel("runs");
-    },
-    [addRunId, openPanel],
-  );
 
-  const handleSelectRun = useCallback((runId: string) => {
-    setSelectedRunId(runId);
-    setCenter("run");
-  }, []);
+  // ── Navigation ────────────────────────────────────────────────────────────
+  // Everything that replaces the main area goes through `guard`, so unsaved
+  // edits are asked about first, and starts from cleared targets, so nothing
+  // of the view being left is picked up again later.
+
+  function clearTargets() {
+    openRequestRef.current = null;
+    workflowRequestRef.current = null;
+    workflowSessionRef.current += 1;
+    setOpeningId(null);
+    setOpenError(null);
+    setSelectedRunId(null);
+    setApprovalCase(null);
+    setScriptDraft(null);
+    setEventDraft(null);
+    setAgentTarget(null);
+    setDsTarget(null);
+    setEditingWorkflow(null);
+    setOpeningWorkflowId(null);
+    setEditorLoading(false);
+    setWfOwnership(null);
+    setWfIntegration(null);
+    setEditorNotice(null);
+    setSaveError(null);
+  }
+
+  /** The current view as a place to come back to; null for something never saved. */
+  function currentEntry(): HistoryEntry | null {
+    const entry = (label: string, item: HistoryEntry["item"]) => ({ main, label, item });
+    const active = activePanel(dock);
+    switch (center) {
+      case null: return active && { main: { view: null, owner: active }, label: PANEL_META[active].label, item: null };
+      case "run": return selectedRunId ? entry(selectedRun?.workflow_name || "run", { kind: "run", id: selectedRunId }) : null;
+      case "workflow": return editingWorkflow && !editingWorkflow.isNew
+        ? entry(editingWorkflow.name, { kind: "workflow", id: editingWorkflow.id }) : null;
+      case "agent": return agentTarget?.agent ? entry(agentTarget.agent.name || agentTarget.agent.id, { kind: "agent", id: agentTarget.agent.id }) : null;
+      case "datasource": return dsTarget?.datasource
+        ? entry(dsTarget.datasource.name || dsTarget.datasource.id, { kind: "datasource", id: dsTarget.datasource.id }) : null;
+      case "event": return eventDraft?.id ? entry(eventDraft.name || eventDraft.id, { kind: "event", id: eventDraft.id }) : null;
+      case "script": return scriptDraft?.id ? entry(scriptDraft.name || scriptDraft.id, { kind: "script", id: scriptDraft.id }) : null;
+      case "approval": return approvalCase && entry("approval", { kind: "approval", item: approvalCase });
+      case "admin": return entry("Administration", { kind: "admin", tab: adminTab });
+      case "brains": return entry("gbrain", { kind: "brains" });
+    }
+  }
+
+  /** Put `next` into the main area; `load` fills it. Without `keep` the way back is forgotten. */
+  function show(next: MainView, load: () => void, { keep = false, dock: change }: {
+    keep?: boolean;
+    dock?: (dock: DockState<PanelId>) => DockState<PanelId>;
+  } = {}) {
+    guard(() => {
+      const entry = keep ? currentEntry() : null;
+      clearTargets();
+      setHistory((prev) => (keep ? [...prev, ...(entry ? [entry] : [])].slice(-MAX_HISTORY) : []));
+      setMain(next);
+      if (change) setDock(change);
+      load();
+    });
+  }
+
+  /** Close what is open and show a panel's main screen: the owner's, unless another is given. */
+  function goHome(panel: PanelId | null = main.owner) {
+    show(HOME, () => {}, { dock: (d) => (panel ? activatePanelIn(d, panel) : d) });
+  }
+
+  function goBack() {
+    const entry = history[history.length - 1];
+    if (!entry) return;
+    guard(() => {
+      clearTargets();
+      setHistory((prev) => prev.slice(0, -1));
+      const { owner } = entry.main;
+      if (owner) setDock((d) => activatePanelIn(d, owner));
+      setMain(entry.main.view ? entry.main : HOME);
+      if (entry.item?.kind === "admin") setAdminTab(entry.item.tab);
+      else if (entry.item && entry.item.kind !== "brains") loadItem(entry.item);
+    });
+  }
+
+  /** An editor's own Close button. */
+  const closeItem = () => (history.length > 0 ? goBack() : goHome());
+
+  /** Open, close or pin panels; closing the panel something was opened from closes that too. */
+  function changeDock(change: (dock: DockState<PanelId>) => DockState<PanelId>) {
+    const next = change(dock);
+    const opened = next.open.some((id) => !dock.open.includes(id));
+    const leaves = center !== null && (main.owner ? !next.open.includes(main.owner) : opened);
+    if (leaves) show(HOME, () => {}, { dock: change });
+    else setDock(change);
+  }
+  const togglePanel = (id: PanelId) =>
+    changeDock((d) => (d.open.includes(id) ? closePanelIn(d, id) : openPanelIn(d, id)));
+  const closePanel = (id: PanelId) => changeDock((d) => closePanelIn(d, id));
+  const openPanel = (id: PanelId) => changeDock((d) => openPanelIn(d, id));
+
+  function isOpenItem(item: ItemRef): boolean {
+    if (item.kind !== center) return false;
+    switch (item.kind) {
+      case "run": return selectedRunId === item.id;
+      case "workflow": return editingWorkflow?.id === item.id;
+      case "agent": return agentTarget?.agent?.id === item.id;
+      case "datasource": return dsTarget?.datasource?.id === item.id;
+      case "event": return eventDraft?.id === item.id;
+      case "script": return scriptDraft?.id === item.id;
+      case "approval": return approvalCase?.id === item.item.id;
+    }
+  }
+
+  function loadItem(item: ItemRef) {
+    switch (item.kind) {
+      case "run": setSelectedRunId(item.id); break;
+      case "approval": setApprovalCase(item.item); break;
+      case "workflow": void loadWorkflow(item.id); break;
+      case "agent": void openResource(item.id, getAgent, (agent) => setAgentTarget({ agent })); break;
+      case "datasource": void openResource(item.id, getDatasource, (datasource) => setDsTarget({ datasource })); break;
+      case "event": void openResource(item.id, getEvent, (event) => setEventDraft(eventToDraft(event))); break;
+      case "script":
+        void openResource(item.id, getScript, (script) =>
+          setScriptDraft({
+            id: script.id,
+            name: script.name,
+            description: script.description ?? "",
+            code: script.code,
+            ...ownershipOf(script),
+          }),
+        );
+        break;
+    }
+  }
+
+  /** A row picked in `panel`: replaces what is open, with nothing to go back to. */
+  function selectItem(item: ItemRef, panel: PanelId) {
+    if (isOpenItem(item)) return;
+    show({ view: item.kind, owner: panel }, () => loadItem(item), { dock: (d) => activatePanelIn(d, panel) });
+  }
+
+  /** Opened from a main screen or from another item: Back returns there. */
+  function openItem(item: ItemRef) {
+    if (isOpenItem(item)) return;
+    // A run named by something else may not be on any page this tab listed;
+    // adding the id is what makes the poller fetch it.
+    if (item.kind === "run") addRunId(item.id);
+    show({ view: item.kind, owner: center === null ? activePanel(dock) : main.owner }, () => loadItem(item), { keep: true });
+  }
+
+  /** A blank editor, next to the panel that lists what it creates. */
+  function openNew(view: CenterViewName, panel: PanelId, load: () => void) {
+    show({ view, owner: panel }, load, { dock: (d) => openPanelIn(d, panel) });
+  }
+
+  function newItem(kind: NewKind) {
+    switch (kind) {
+      case "run": setShowModal(true); break;
+      case "workflow": openNew("workflow", "workflows", () => startWorkflow({
+        id: `workflow-${Date.now()}`, name: "New Workflow", description: "", nodes: [], edges: [], isNew: true,
+      })); break;
+      // No drawn graph: the dispatcher builds the agent DAG per run.
+      case "auto-workflow": openNew("workflow", "workflows", () => startWorkflow(newDynamicWorkflow(`workflow-${Date.now()}`))); break;
+      case "agent": openNew("agent", "agents", () => setAgentTarget({ agent: null })); break;
+      case "datasource": openNew("datasource", "datasources", () => setDsTarget({ datasource: null })); break;
+      case "event": openNew("event", "events", () => setEventDraft(emptyEventDraft)); break;
+      case "script": openNew("script", "library", () => setScriptDraft({ id: null, name: "", description: "", code: "" })); break;
+    }
+  }
+
+  function startWorkflow(workflow: EditableWorkflowDefinition) {
+    newIdsRef.current.add(workflow.id);
+    setEditingWorkflow(workflow);
+  }
+
+  // The chat reports a started run while it streams, which can be long after
+  // the message was sent: with the panel closed by then, the run is only
+  // listed, not put in front of whatever the user is doing now.
+  const handleWorkflowStarted = useLatestCallback((runId: string) => {
+    addRunId(runId);
+    if (dock.open.includes("copilot")) selectItem({ kind: "run", id: runId }, "copilot");
+  });
 
   // ── Held deletions ────────────────────────────────────────────────────────
-
-  const handleOpenApproval = useCallback((item: ApprovalCaseSummary) => {
-    setApprovalCase(item);
-    setCenter("approval");
-  }, []);
 
   const handleApprovalDecided = useCallback((updated: ApprovalCaseSummary) => {
     setApprovalCase(updated);
@@ -349,18 +527,11 @@ export function Dashboard() {
     setApprovalsToken((t) => t + 1);
   }, []);
 
-  // A held deletion names its run, which this tab may never have listed — an
-  // agent's tool call belongs to no run of ours, and another user's run to no
-  // page of ours. Adding the id is what makes the poller fetch it.
-  const handleOpenApprovalRun = useCallback((runId: string) => {
-    addRunId(runId);
-    setSelectedRunId(runId);
-    setCenter("run");
-    openPanel("runs");
-  }, [addRunId, openPanel]);
-
   // `<UI>/#run=<id>` (carrier's Slack decision messages link here) opens that run.
-  useRunDeepLink(handleOpenApprovalRun);
+  useRunDeepLink((runId) => {
+    addRunId(runId);
+    show({ view: "run", owner: "runs" }, () => setSelectedRunId(runId), { dock: (d) => openPanelIn(d, "runs") });
+  });
 
   const pendingApprovals = runIds
     .map((id) => runs[id])
@@ -371,7 +542,7 @@ export function Dashboard() {
   // no run in the list, and one from another user's run belongs to no run this
   // tab has ever loaded. Both still need somebody to answer them.
   const [pendingDeletions, setPendingDeletions] = useState(0);
-  const approvalsOpen = openPanels.has("approvals");
+  const approvalsOpen = dock.open.includes("approvals");
   useEffect(() => {
     let cancelled = false;
     const poll = async () => {
@@ -395,38 +566,40 @@ export function Dashboard() {
   }, [approvalsOpen, pendingApprovals, approvalsToken]);
 
   // ── Load workflow list ────────────────────────────────────────────────────
-  const loadWorkflowList = useCallback(async () => {
+  const loadWorkflowList = useCallback(async (): Promise<WorkflowDefinition[]> => {
     setWfListLoading(true);
     try {
       const list = await fetchWorkflows();
       setWfList(list);
+      return list;
     } catch {
       // silent — backend may not be running
+      return [];
     } finally {
       setWfListLoading(false);
     }
   }, []);
 
-  const workflowsOpen = openPanels.has("workflows");
+  const workflowsOpen = dock.open.includes("workflows");
   useEffect(() => {
-    if (workflowsOpen) loadWorkflowList();
+    if (workflowsOpen) void loadWorkflowList();
   }, [workflowsOpen, loadWorkflowList]);
 
   // ── Open workflow in editor ───────────────────────────────────────────────
-  const handleEditWorkflow = useCallback(async (id: string) => {
-    setCenter("workflow");
-    // Already loaded — just make sure it's visible, no re-fetch needed
-    if (editingWorkflow?.id === id && !editingWorkflow?.isNew) return;
-
+  async function loadWorkflow(id: string) {
+    workflowRequestRef.current = id;
+    const current = () => workflowRequestRef.current === id;
+    setOpeningWorkflowId(id);
     setEditorLoading(true);
-    setSaveError(null);
-    setEditorNotice(null);
 
-    // The list endpoint (registry) has the authoritative readonly flag.
-    const listItem = wfList.find((w) => w.id === id);
+    // The list endpoint (registry) has the authoritative readonly flag. It is
+    // not loaded yet when a workflow is opened from another panel.
+    const list = wfList.length > 0 ? wfList : await loadWorkflowList();
+    const listItem = list.find((w) => w.id === id);
 
     try {
       const full = await getWorkflowDefinition(id);
+      if (!current()) return;
       setEditingWorkflow(toEditable({
         ...full,
         // Prefer the list's readonly over the GET response — the registry
@@ -438,7 +611,7 @@ export function Dashboard() {
       setWfOwnership(ownershipOf(full));
       setWfIntegration(integrationFieldsOf(full));
     } catch {
-      if (listItem) {
+      if (current() && listItem) {
         setEditingWorkflow(toEditable({
           id: listItem.id,
           name: listItem.name,
@@ -450,35 +623,12 @@ export function Dashboard() {
         setWfIntegration(integrationFieldsOf(listItem));
       }
     } finally {
-      setEditorLoading(false);
+      if (current()) {
+        setEditorLoading(false);
+        setOpeningWorkflowId(null);
+      }
     }
-  }, [wfList, editingWorkflow]);
-
-  // ── Create blank workflow ─────────────────────────────────────────────────
-  const handleNewWorkflow = useCallback(() => {
-    const id = `workflow-${Date.now()}`;
-    newIdsRef.current.add(id);
-    setEditingWorkflow({ id, name: "New Workflow", description: "", nodes: [], edges: [], isNew: true });
-    setWfOwnership(null);
-    setWfIntegration(null);
-    setEditorNotice(null);
-    setSaveError(null);
-    setCenter("workflow");
-    openPanel("workflows");
-  }, [openPanel]);
-
-  // A dynamic workflow: no drawn graph, the dispatcher builds the agent DAG per run.
-  const handleNewDynamicWorkflow = useCallback(() => {
-    const id = `workflow-${Date.now()}`;
-    newIdsRef.current.add(id);
-    setEditingWorkflow(newDynamicWorkflow(id));
-    setWfOwnership(null);
-    setWfIntegration(null);
-    setEditorNotice(null);
-    setSaveError(null);
-    setCenter("workflow");
-    openPanel("workflows");
-  }, [openPanel]);
+  }
 
   // ── Save (create or update) ───────────────────────────────────────────────
   const handleSaveWorkflow = useCallback(async (updated: EditableWorkflowDefinition) => {
@@ -491,16 +641,19 @@ export function Dashboard() {
       setSaveError("Choose the team this workflow belongs to.");
       return;
     }
+    const session = workflowSessionRef.current;
+    const stillOpen = () => workflowSessionRef.current === session;
     setSaving(true);
     setSaveError(null);
     try {
       const payload = editableToApiPayload(updated);
       if (updated.isNew) {
-        setWfOwnership(ownershipOf(await createWorkflowDefinition({ ...payload, ...wfAccess.payload })));
+        const created = ownershipOf(await createWorkflowDefinition({ ...payload, ...wfAccess.payload }));
         newIdsRef.current.delete(updated.id);
+        if (stillOpen()) setWfOwnership(created);
         // Reload list — the new workflow should now appear
         await loadWorkflowList();
-        setEditingWorkflow({ ...updated, isNew: false });
+        if (stillOpen()) setEditingWorkflow({ ...updated, isNew: false });
       } else {
         // Send all of `payload` rather than hand-picking: PUT replaces the
         // whole definition, so a field left out here is a feature silently
@@ -509,7 +662,7 @@ export function Dashboard() {
         const { id: _id, enabled: _enabled, ...definition } = payload;
         const saved = await updateWorkflowDefinition(updated.id, { ...definition, ...accessPayload });
         const stored = ownershipOf(saved);
-        setWfOwnership(stored);
+        if (stillOpen()) setWfOwnership(stored);
         // Refresh list name/description (and the private badge)
         setWfList((prev) =>
           prev.map((w) =>
@@ -518,11 +671,11 @@ export function Dashboard() {
               : w,
           ),
         );
-        setEditingWorkflow({ ...updated, isNew: false });
+        if (stillOpen()) setEditingWorkflow({ ...updated, isNew: false });
       }
     } catch (err) {
       // A read-write repository's workflow is committed first: say why git refused.
-      setSaveError(sourceSaveErrorMessage(err, updated.isNew ? null : wfOwnership?.source, "Save failed"));
+      if (stillOpen()) setSaveError(sourceSaveErrorMessage(err, updated.isNew ? null : wfOwnership?.source, "Save failed"));
     } finally {
       setSaving(false);
     }
@@ -548,54 +701,39 @@ export function Dashboard() {
   }, [wfList]);
 
   // ── Delete workflow ───────────────────────────────────────────────────────
-  const handleDeleteWorkflow = useCallback(async (id: string) => {
+  const handleDeleteWorkflow = async (id: string) => {
     try {
       // Only call API if it was ever saved
       if (!newIdsRef.current.has(id)) {
         await deleteWorkflowDefinition(id);
       }
       setWfList((prev) => prev.filter((w) => w.id !== id));
-      if (editingWorkflow?.id === id) {
-        setEditingWorkflow(null);
-        setCenter((c) => (c === "workflow" ? null : c));
+      if (center === "workflow" && editingWorkflow?.id === id) {
+        // Its edits went with it: nothing to ask about.
+        clearTargets();
+        setHistory([]);
+        setMain(HOME);
       }
     } catch (err) {
       // Show inline error — don't crash
       console.error("Delete failed:", err);
     }
-  }, [editingWorkflow]);
+  };
 
   // ── Duplicate workflow ────────────────────────────────────────────────────
   // The copy opens at once, and the strip above the editor says it is off.
-  const handleDuplicated = useCallback(async (copy: { id: string; name: string }) => {
+  const handleDuplicated = async (copy: { id: string; name: string }) => {
     setDuplicating(null);
     await loadWorkflowList();
-    await handleEditWorkflow(copy.id);
-    setEditorNotice(`Copy "${copy.name}" created. It starts disabled: enable it when it is ready.`);
-  }, [loadWorkflowList, handleEditWorkflow]);
-
-  // ── Script library ────────────────────────────────────────────────────────
-  const handleOpenScript = useCallback(async (id: string) => {
-    setCenter("script");
-    await openResource(id, getScript, (script) =>
-      setScriptDraft({
-        id: script.id,
-        name: script.name,
-        description: script.description ?? "",
-        code: script.code,
-        ...ownershipOf(script),
+    show(
+      { view: "workflow", owner: dock.open.includes("workflows") ? "workflows" : main.owner },
+      () => void loadWorkflow(copy.id).then(() => {
+        setEditorNotice(`Copy "${copy.name}" created. It starts disabled: enable it when it is ready.`);
       }),
     );
-  }, [openResource]);
+  };
 
-  const handleNewScript = useCallback(() => {
-    openRequestRef.current = null;
-    setOpenError(null);
-    setScriptDraft({ id: null, name: "", description: "", code: "" });
-    setCenter("script");
-    openPanel("library");
-  }, [openPanel]);
-
+  // ── Script library ────────────────────────────────────────────────────────
   const handleScriptSaved = useCallback((script: ScriptDefinition) => {
     // A brand-new script gains an id — keep editing the same document.
     // Ownership too: a new script comes back with its owner and visibility.
@@ -605,34 +743,7 @@ export function Dashboard() {
     setLibraryToken((t) => t + 1);
   }, []);
 
-  // ── Events ────────────────────────────────────────────────────────────────
-  const handleOpenEvent = useCallback(async (id: string) => {
-    setCenter("event");
-    await openResource(id, getEvent, (event) => setEventDraft(eventToDraft(event)));
-  }, [openResource]);
-
-  const handleNewEvent = useCallback(() => {
-    openRequestRef.current = null;
-    setOpenError(null);
-    setEventDraft(emptyEventDraft);
-    setCenter("event");
-    openPanel("events");
-  }, [openPanel]);
-
   // ── Agents ────────────────────────────────────────────────────────────────
-  const handleOpenAgent = useCallback(async (id: string) => {
-    setCenter("agent");
-    await openResource(id, getAgent, (agent) => setAgentTarget({ agent }));
-  }, [openResource]);
-
-  const handleNewAgent = useCallback(() => {
-    openRequestRef.current = null;
-    setOpenError(null);
-    setAgentTarget({ agent: null });
-    setCenter("agent");
-    openPanel("agents");
-  }, [openPanel]);
-
   const handleAgentSaved = useCallback((agent: AgentDefinition) => {
     // Adopt what came back so a second Save updates it instead of re-creating.
     setAgentTarget((prev) => (prev && prev.agent === null ? { agent } : prev));
@@ -640,27 +751,14 @@ export function Dashboard() {
   }, []);
 
   // ── Runners ───────────────────────────────────────────────────────────────
-  useApproveRunnerDeepLink(useCallback(() => {
+  useApproveRunnerDeepLink(() => {
     setRunnerDialog("approve");
     openPanel("runners");
-  }, [openPanel]));
+  });
 
   useConnectAppDeepLink(setConnectApp);
 
   // ── Datasources ───────────────────────────────────────────────────────────
-  const handleOpenDatasource = useCallback(async (id: string) => {
-    setCenter("datasource");
-    await openResource(id, getDatasource, (datasource) => setDsTarget({ datasource }));
-  }, [openResource]);
-
-  const handleNewDatasource = useCallback(() => {
-    openRequestRef.current = null;
-    setOpenError(null);
-    setDsTarget({ datasource: null });
-    setCenter("datasource");
-    openPanel("datasources");
-  }, [openPanel]);
-
   const handleDatasourceSaved = useCallback((datasource: DataSourceDefinition) => {
     setDsTarget((prev) => (prev && prev.datasource === null ? { datasource } : prev));
     setDsToken((t) => t + 1);
@@ -679,8 +777,9 @@ export function Dashboard() {
     switch (id) {
       case "copilot":
         return (
-          <PanelShell key={id} id={id} bare onClose={() => closePanel(id)}>
-            <ChatPanel onWorkflowStarted={handleWorkflowStarted} onClose={() => closePanel(id)} />
+          <PanelShell key={id} id={id} bare hidden={!dock.open.includes(id)} onClose={() => closePanel(id)}>
+            <ChatPanel onWorkflowStarted={handleWorkflowStarted} onClose={() => closePanel(id)}
+              headerActions={<PanelPinButton id={id} />} />
           </PanelShell>
         );
       case "runs":
@@ -693,11 +792,11 @@ export function Dashboard() {
                 <Plus className="w-3 h-3" />New
               </button>
             }>
-            <div ref={listContainerRef} className="flex-1 overflow-hidden p-2">
+            <div ref={setListContainer} className="flex-1 overflow-hidden p-2">
               <WorkflowList
                 runIds={runIds}
                 runs={runs} selectedRunId={selectedRunId}
-                onSelect={handleSelectRun} onRemove={removeRunId}
+                onSelect={(runId) => selectItem({ kind: "run", id: runId }, id)} onRemove={removeRunId}
                 page={page} total={total} pageSize={ps}
                 onPrev={hasPrev ? prevPage : undefined}
                 onNext={hasNext ? nextPage : undefined}
@@ -708,69 +807,30 @@ export function Dashboard() {
         );
       case "workflows":
         return (
-          <PanelShell key={id} id={id} onClose={() => closePanel(id)}
-            actions={
-              <>
-                {wfListLoading && <Loader2 className="w-3 h-3 text-slate-500 animate-spin" />}
-                <button onClick={handleNewWorkflow}
-                  title="New workflow"
-                  className="flex items-center gap-1 px-2 py-1 rounded-lg bg-violet-700 hover:bg-violet-600 text-white text-[11px] font-semibold transition-colors">
-                  <Plus className="w-3 h-3" />New
-                </button>
-                <button onClick={handleNewDynamicWorkflow}
-                  title="New dynamic workflow — agents are chosen per run by the dispatcher"
-                  className="flex items-center gap-1 px-2 py-1 rounded-lg border border-violet-700 hover:bg-violet-900/50 text-violet-200 text-[11px] font-semibold transition-colors">
-                  <Plus className="w-3 h-3" />Dynamic
-                </button>
-              </>
-            }>
-            <div className="flex-1 overflow-y-auto p-2 space-y-1">
-              {(() => {
-                const card = (wf: WorkflowDefinition) => (
-                  <WorkflowDefinitionCard
-                    key={wf.id}
-                    workflow={wf}
-                    selected={editingWorkflow?.id === wf.id}
-                    loading={editorLoading && editingWorkflow?.id === wf.id}
-                    hidden={hiddenWorkflows.has(wf.id)}
-                    disabled={wf.enabled === false}
-                    onEdit={() => handleEditWorkflow(wf.id)}
-                    onDelete={() => handleDeleteWorkflow(wf.id)}
-                    onToggleHidden={() => toggleHiddenWorkflow(wf.id)}
-                    onToggleEnabled={() => handleToggleWorkflowEnabled(wf.id)}
-                    onDuplicate={() => setDuplicating(wf)}
-                  />
-                );
-                // An integration's workflows (gbrain's pack, say) fold into one
-                // stack each, so they don't bury the user's own workflows.
-                const { own, groups } = groupWorkflowsByIntegration(visibleWorkflows(wfList, me));
-                return (
-                  <>
-                    {own.map(card)}
-                    {groups.map((g) => (
-                      <IntegrationWorkflowStack key={g.integration} group={g}
-                        selectedId={editingWorkflow?.id ?? null} renderWorkflow={card} />
-                    ))}
-                  </>
-                );
-              })()}
-              {!wfListLoading && wfList.length === 0 && (
-                <div className="flex flex-col items-center justify-center h-32 gap-2 text-center">
-                  <p className="text-2xl">🔗</p>
-                  <p className="text-xs text-slate-500">No workflows found.</p>
-                  <p className="text-[10px] text-slate-600">Make sure the backend is running.</p>
-                </div>
-              )}
-            </div>
-          </PanelShell>
+          <WorkflowsPanel
+            key={id}
+            workflows={visibleWorkflows(wfList, me)}
+            loading={wfListLoading}
+            selectedId={editingWorkflow?.id ?? null}
+            openingId={openingWorkflowId}
+            hiddenIds={hiddenWorkflows}
+            onClose={() => closePanel(id)}
+            onNew={() => newItem("workflow")}
+            onNewAuto={() => newItem("auto-workflow")}
+            onOpen={(workflowId) => selectItem({ kind: "workflow", id: workflowId }, id)}
+            onDelete={(workflowId) => void handleDeleteWorkflow(workflowId)}
+            onToggleHidden={toggleHiddenWorkflow}
+            onToggleEnabled={(workflowId) => void handleToggleWorkflowEnabled(workflowId)}
+            onDuplicate={setDuplicating}
+          />
         );
       case "approvals":
         return (
           <ApprovalsPanel
             key={id}
             onClose={() => closePanel(id)}
-            onOpen={handleOpenApproval}
-            selectedId={center === "approval" ? approvalCase?.id ?? null : null}
+            onOpen={(item) => selectItem({ kind: "approval", item }, id)}
+            selectedId={approvalCase?.id ?? null}
             reloadToken={pendingApprovals + approvalsToken}
           />
         );
@@ -779,9 +839,9 @@ export function Dashboard() {
           <AgentsPanel
             key={id}
             onClose={() => closePanel(id)}
-            onOpen={handleOpenAgent}
-            onNew={handleNewAgent}
-            selectedId={openingId ?? agentTarget?.agent?.id ?? null}
+            onOpen={(agentId) => selectItem({ kind: "agent", id: agentId }, id)}
+            onNew={() => newItem("agent")}
+            selectedId={(center === "agent" ? openingId : null) ?? agentTarget?.agent?.id ?? null}
             reloadToken={agentsToken}
           />
         );
@@ -791,7 +851,7 @@ export function Dashboard() {
             key={id}
             onClose={() => closePanel(id)}
             onConnect={() => setRunnerDialog("connect")}
-            onOpenAgent={handleOpenAgent}
+            onOpenAgent={(agentId) => selectItem({ kind: "agent", id: agentId }, id)}
             onAgentAdded={() => setAgentsToken((t) => t + 1)}
             reloadToken={runnersToken}
           />
@@ -803,12 +863,9 @@ export function Dashboard() {
           <ConcurrencyPanel
             key={id}
             onClose={() => closePanel(id)}
-            onOpenRun={handleOpenApprovalRun}
-            onOpenWorkflow={(workflowId) => {
-              openPanel("workflows");
-              handleEditWorkflow(workflowId);
-            }}
-            onOpenAgent={handleOpenAgent}
+            onOpenRun={(runId) => { addRunId(runId); selectItem({ kind: "run", id: runId }, id); }}
+            onOpenWorkflow={(workflowId) => selectItem({ kind: "workflow", id: workflowId }, id)}
+            onOpenAgent={(agentId) => selectItem({ kind: "agent", id: agentId }, id)}
           />
         );
       case "datasources":
@@ -816,9 +873,9 @@ export function Dashboard() {
           <DatasourcesPanel
             key={id}
             onClose={() => closePanel(id)}
-            onOpen={handleOpenDatasource}
-            onNew={handleNewDatasource}
-            selectedId={openingId ?? dsTarget?.datasource?.id ?? null}
+            onOpen={(sourceId) => selectItem({ kind: "datasource", id: sourceId }, id)}
+            onNew={() => newItem("datasource")}
+            selectedId={(center === "datasource" ? openingId : null) ?? dsTarget?.datasource?.id ?? null}
             reloadToken={dsToken}
           />
         );
@@ -827,9 +884,9 @@ export function Dashboard() {
           <EventsPanel
             key={id}
             onClose={() => closePanel(id)}
-            onOpen={handleOpenEvent}
-            onNew={handleNewEvent}
-            selectedId={openingId ?? eventDraft?.id ?? null}
+            onOpen={(eventId) => selectItem({ kind: "event", id: eventId }, id)}
+            onNew={() => newItem("event")}
+            selectedId={(center === "event" ? openingId : null) ?? eventDraft?.id ?? null}
             reloadToken={eventsToken}
           />
         );
@@ -840,9 +897,9 @@ export function Dashboard() {
           <LibraryPanel
             key={id}
             onClose={() => closePanel(id)}
-            onOpen={handleOpenScript}
-            onNew={handleNewScript}
-            selectedId={openingId ?? scriptDraft?.id ?? null}
+            onOpen={(scriptId) => selectItem({ kind: "script", id: scriptId }, id)}
+            onNew={() => newItem("script")}
+            selectedId={(center === "script" ? openingId : null) ?? scriptDraft?.id ?? null}
             reloadToken={libraryToken}
           />
         );
@@ -850,6 +907,9 @@ export function Dashboard() {
   }
 
   // ── Centre pane ───────────────────────────────────────────────────────────
+  // Also what an item that is not there (yet) leaves to show.
+  const homeScreen = <PanelScreen panel={activePanel(dock)} />;
+
   function renderCenter() {
     if (center === "run") {
       return selectedRun ? (
@@ -859,16 +919,14 @@ export function Dashboard() {
               onRefresh={() => refresh(selectedRun.id)} />
           </WorkflowDetailErrorBoundary>
         </div>
-      ) : (
-        <EmptyCenter onNewRun={() => setShowModal(true)} />
-      );
+      ) : homeScreen;
     }
     if (center === "admin" && isSuperAdmin(me)) {
-      return <AdminView me={me} tab={adminTab} onTabChange={setAdminTab} onClose={() => setCenter(null)} githubSetup={githubSetup}
-        onOpenWorkflow={(wid) => { openPanel("workflows"); void handleEditWorkflow(wid); }} />;
+      return <AdminView me={me} tab={adminTab} onTabChange={(tab) => guard(() => setAdminTab(tab))} onClose={closeItem} githubSetup={githubSetup}
+        onOpenWorkflow={(workflowId) => openItem({ kind: "workflow", id: workflowId })} />;
     }
     if (center === "brains") {
-      return <BrainsView onClose={() => setCenter(null)} />;
+      return <BrainsView onClose={closeItem} />;
     }
     if (center === "approval") {
       return approvalCase ? (
@@ -876,16 +934,11 @@ export function Dashboard() {
           key={approvalCase.id}
           caseItem={approvalCase}
           onDecided={handleApprovalDecided}
-          onClose={() => { setApprovalCase(null); setCenter(null); }}
-          onOpenWorkflow={(workflowId) => {
-            openPanel("workflows");
-            handleEditWorkflow(workflowId);
-          }}
-          onOpenRun={handleOpenApprovalRun}
+          onClose={closeItem}
+          onOpenWorkflow={(workflowId) => openItem({ kind: "workflow", id: workflowId })}
+          onOpenRun={(runId) => openItem({ kind: "run", id: runId })}
         />
-      ) : (
-        <EmptyCenter onNewRun={() => setShowModal(true)} />
-      );
+      ) : homeScreen;
     }
     if (center === "workflow") {
       if (editorLoading) {
@@ -931,7 +984,7 @@ export function Dashboard() {
                 key={editingWorkflow.id}
                 workflow={editingWorkflow}
                 onSave={handleSaveWorkflow}
-                onCancel={() => { setEditingWorkflow(null); setCenter(null); }}
+                onCancel={closeItem}
                 saving={saving}
                 saveError={saveError}
                 readonly={editingWorkflow.readonly}
@@ -939,9 +992,7 @@ export function Dashboard() {
             </UsageScopeProvider>
           </div>
         </div>
-      ) : (
-        <EmptyWorkflows onNew={handleNewWorkflow} />
-      );
+      ) : homeScreen;
     }
     // A resource editor waits for its full definition, and says so if the fetch
     // failed rather than opening on partial data.
@@ -969,7 +1020,7 @@ export function Dashboard() {
           key={agentTarget.agent?.id ?? "new-agent"}
           agent={agentTarget.agent}
           onSave={handleAgentSaved}
-          onClose={() => { setAgentTarget(null); setCenter(null); }}
+          onClose={closeItem}
         />
       );
     }
@@ -979,7 +1030,7 @@ export function Dashboard() {
           key={dsTarget.datasource?.id ?? "new-datasource"}
           datasource={dsTarget.datasource}
           onSave={handleDatasourceSaved}
-          onClose={() => { setDsTarget(null); setCenter(null); }}
+          onClose={closeItem}
         />
       );
     }
@@ -989,7 +1040,7 @@ export function Dashboard() {
           key={eventDraft.id ?? "new-event"}
           draft={eventDraft}
           onSaved={handleEventSaved}
-          onClose={() => { setEventDraft(null); setCenter(null); }}
+          onClose={closeItem}
         />
       );
     }
@@ -999,17 +1050,51 @@ export function Dashboard() {
           key={scriptDraft.id ?? "new-script"}
           draft={scriptDraft}
           onSaved={handleScriptSaved}
-          onClose={() => { setScriptDraft(null); setCenter(null); }}
+          onClose={closeItem}
         />
       );
     }
-    return <EmptyCenter onNewRun={() => setShowModal(true)} />;
+    return homeScreen;
   }
 
+  // ── Shell ─────────────────────────────────────────────────────────────────
+  // The visibility picker above the workflow editor saves with the workflow.
+  const storedVisibility = editingWorkflow?.isNew ? "private" : wfOwnership?.visibility ?? "public";
+  useUnsavedFlag(center === "workflow" && !!editingWorkflow && wfAccess.supported
+    && (wfAccess.visibility !== storedVisibility || wfAccess.teamId !== (wfOwnership?.team_id ?? "")));
+
+  const shownPanels = useMemo(
+    () => PANEL_ORDER.filter((id) => dock.open.includes(id) && (id !== "teams" || canManageTeams)),
+    [dock.open, canManageTeams],
+  );
+  const widths = usePanelWidths(shownPanels);
+  // Once opened, the chat stays mounted: closing it must not stop the answer.
+  const [chatOpened, setChatOpened] = useState(false);
+  if (!chatOpened && dock.open.includes("copilot")) setChatOpened(true);
+
+  const togglePin = useLatestCallback((id: PanelId) => changeDock((d) => togglePinIn(d, id)));
+  const showScreen = useLatestCallback((id: PanelId) => goHome(id));
+  const layout = useMemo<DockLayout>(
+    () => ({ ...widths, isPinned: (id) => dock.pinned.includes(id), togglePin, showScreen }),
+    [widths, dock.pinned, togglePin, showScreen],
+  );
+
+  const [screenState] = useState(() => new Map<string, unknown>());
+  const navOpenItem = useLatestCallback(openItem);
+  const navNewItem = useLatestCallback(newItem);
+  const navOpenPanel = useLatestCallback(openPanel);
+  const navBack = useLatestCallback(goBack);
+  const backLabel = center === null ? null : history[history.length - 1]?.label ?? null;
+  const nav = useMemo<ShellNav>(
+    () => ({ openItem: navOpenItem, newItem: navNewItem, openPanel: navOpenPanel, back: navBack, backLabel, screenState }),
+    [navOpenItem, navNewItem, navOpenPanel, navBack, backLabel, screenState],
+  );
+
   return (
-    <div className="flex h-screen bg-slate-950">
+    <ShellNavContext.Provider value={nav}>
+    <div className="flex h-screen overflow-hidden bg-slate-950">
       <DockRail
-        open={openPanels}
+        open={new Set(dock.open)}
         onToggle={togglePanel}
         badges={{
           runs: pendingApprovals > 0 ? pendingApprovals : undefined,
@@ -1022,21 +1107,26 @@ export function Dashboard() {
             <BackendHealthIndicator compact />
             <BrainHealthIndicator compact
               active={isSuperAdmin(me) ? adminOpenAt("gbrain") : center === "brains"}
-              onClick={isSuperAdmin(me) ? () => toggleAdmin("gbrain") : () => setCenter((c) => toggledCenter<CenterViewName, AdminTab>(c, "brains"))} />
+              onClick={isSuperAdmin(me) ? () => toggleAdmin("gbrain") : () => (center === "brains" ? goHome() : show({ view: "brains", owner: null }, () => {}))} />
             <SentryHealthIndicator active={adminOpenAt("integrations")}
               onClick={isSuperAdmin(me) ? () => toggleAdmin("integrations") : undefined} />
           </div>
         }
         end={
           <AdminDockButton me={me} active={center === "admin"}
-            onOpen={() => (toggledCenter<CenterViewName, AdminTab>(center, "admin") === null ? setCenter(null) : openAdmin(adminTab))} />
+            onOpen={() => (toggledCenter<CenterViewName, AdminTab>(center, "admin") === null ? goHome() : openAdmin(adminTab))} />
         }
       />
 
-      {PANEL_ORDER.filter((id) => openPanels.has(id) && (id !== "teams" || canManageTeams)).map(renderPanel)}
+      <DockContext.Provider value={layout}>
+        <div className="flex min-w-0 overflow-x-auto" data-testid="dock-panels">
+          {PANEL_ORDER.filter((id) => shownPanels.includes(id) || (id === "copilot" && chatOpened)).map(renderPanel)}
+        </div>
+      </DockContext.Provider>
 
       {/* ── Centre ─────────────────────────────────────────────────────── */}
-      <main className="flex-1 overflow-hidden flex flex-col min-w-0">
+      <main className="flex-1 overflow-hidden flex flex-col min-w-140">
+        {center !== null && <BackBar />}
         {renderCenter()}
       </main>
 
@@ -1049,7 +1139,12 @@ export function Dashboard() {
       )}
       {showModal && (
         <SubmitWorkflowModal
-          onSubmit={(run) => { addRunId(run.id); setSelectedRunId(run.id); setCenter("run"); setShowModal(false); }}
+          onSubmit={(run) => {
+            addRunId(run.id);
+            setShowModal(false);
+            const panel = dock.open.includes("runs") ? "runs" : activePanel(dock);
+            show({ view: "run", owner: panel }, () => setSelectedRunId(run.id), { dock: (d) => (panel ? activatePanelIn(d, panel) : d) });
+          }}
           onClose={() => setShowModal(false)}
         />
       )}
@@ -1071,163 +1166,7 @@ export function Dashboard() {
         />
       )}
     </div>
-  );
-}
-
-// ─── Workflow definition card ─────────────────────────────────────────────────
-
-// Exported for tests — rendered only from the workflows panel above.
-export function WorkflowDefinitionCard({ workflow, selected, loading, hidden, disabled, onEdit, onDelete, onToggleHidden, onToggleEnabled, onDuplicate }: {
-  workflow: WorkflowDefinition; selected: boolean; loading: boolean; hidden: boolean; disabled: boolean;
-  onEdit: () => void; onDelete: () => void; onToggleHidden: () => void; onToggleEnabled: () => void;
-  /** Absent: no Duplicate action (e.g. older callers). */
-  onDuplicate?: () => void;
-}) {
-  const [confirming, setConfirming] = useState(false);
-  // Someone else's workflow behaves like a read-only one: no edit, no delete.
-  const locked = !!workflow.readonly || !canEdit(workflow);
-  const system = systemWorkflowLabel(workflow);
-
-  return (
-    <>
-      {/* Three states have to be readable at a glance:
-            enabled + visible  — solid frame (violet when selected)
-            enabled + hidden   — solid frame, dimmed to 50%
-            disabled           — dotted frame, dimmed to 70%
-          Disabled owns the border style and hidden owns the opacity, so a
-          workflow that is both still reads as dotted rather than picking one. */}
-      <div
-        className={clsx(
-          "group relative rounded-xl border px-3 py-2.5 cursor-pointer transition-all",
-          disabled
-            ? "border-dotted border-slate-600 bg-slate-900/20"
-            : hidden
-              ? "border-slate-800 bg-slate-900/20"
-              : selected
-                ? "border-violet-600 bg-violet-950/40"
-                : system
-                  ? SYSTEM_ROW
-                  : "border-slate-800 bg-slate-900/40 hover:border-slate-700 hover:bg-slate-800/40",
-          disabled && system && "bg-indigo-950/20",
-          hidden ? "opacity-50" : disabled && "opacity-70",
-        )}
-        onClick={onEdit}
-      >
-        {/* Name, badges and description get the full width; the actions sit
-            in the footer next to the id, never on top of the name. */}
-        <div className="flex items-start gap-2">
-          {loading
-            ? <Loader2 className="w-4 h-4 mt-0.5 shrink-0 text-violet-400 animate-spin" />
-            : <span className="text-base leading-none mt-0.5 shrink-0">🔗</span>
-          }
-          <div className="min-w-0 flex-1">
-            <p className="text-xs font-semibold text-slate-200 truncate" title={workflow.name}>{workflow.name}</p>
-            <div className="flex flex-wrap items-center gap-1 mt-0.5 empty:hidden">
-              {disabled && (
-                <span className="shrink-0 px-1.5 py-px rounded-sm border border-dotted border-amber-700 text-[9px] font-semibold text-amber-400">
-                  Disabled
-                </span>
-              )}
-              {/* Seen by the integration's admins only, whatever visibility it
-                  stores, so no visibility badge: the integration badge says it. */}
-              {!system && <VisibilityBadge resource={workflow} />}
-              <IntegrationWorkflowBadge workflow={workflow} />
-              <SourceBadge source={workflow.source} />
-            </div>
-            {workflow.description && (
-              <p className="text-[10px] text-slate-500 line-clamp-2 mt-0.5 leading-relaxed">
-                {workflow.description}
-              </p>
-            )}
-          </div>
-        </div>
-        <div className="flex items-center gap-2 mt-1 pl-6">
-          <p className="flex-1 min-w-0 text-[10px] text-slate-600 font-mono truncate" title={workflow.id}>{workflow.id}</p>
-          <div className="shrink-0 -mr-1 flex items-center gap-0.5">
-            {/* Enable/disable toggle — always visible while disabled, like the eye */}
-            {!locked && (
-              <button
-                onClick={(e) => { e.stopPropagation(); onToggleEnabled(); }}
-                className={clsx(
-                  "p-1 rounded-sm transition-colors",
-                  disabled
-                    ? "text-amber-500 hover:text-amber-400"
-                    : "opacity-0 group-hover:opacity-100 focus-visible:opacity-100 text-slate-500 hover:text-emerald-400",
-                )}
-                title={disabled ? "Enable workflow" : "Disable workflow (blocks all triggers)"}
-                aria-label={`${disabled ? "Enable" : "Disable"} ${workflow.name}`}
-              >
-                {disabled ? <PowerOff className="w-3 h-3" /> : <Power className="w-3 h-3" />}
-              </button>
-            )}
-            {/* Duplicate — a copy is the safe way to change an integration default */}
-            {onDuplicate && (
-              <button
-                onClick={(e) => { e.stopPropagation(); onDuplicate(); }}
-                className="p-1 rounded-sm hover:bg-slate-700 text-slate-500 hover:text-violet-400 transition-colors opacity-0 group-hover:opacity-100 focus:opacity-100"
-                title="Duplicate" aria-label={`Duplicate ${workflow.name}`}
-              >
-                <Copy className="w-3 h-3" />
-              </button>
-            )}
-            {/* Eye toggle — always visible */}
-            <button
-              onClick={(e) => { e.stopPropagation(); onToggleHidden(); }}
-              className={clsx(
-                "p-1 rounded-sm transition-colors",
-                hidden
-                  ? "text-slate-500 hover:text-slate-300"
-                  : "opacity-0 group-hover:opacity-100 text-slate-500 hover:text-slate-300",
-              )}
-              title={hidden ? "Show runs" : "Hide runs"}
-              aria-label={`${hidden ? "Show" : "Hide"} runs of ${workflow.name}`}
-            >
-              {hidden ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
-            </button>
-            {!locked && (
-              <>
-                <button onClick={(e) => { e.stopPropagation(); onEdit(); }}
-                  className="p-1 rounded-sm hover:bg-slate-700 text-slate-500 hover:text-violet-400 transition-colors opacity-0 group-hover:opacity-100" title="Edit">
-                  <Pencil className="w-3 h-3" />
-                </button>
-                <button onClick={(e) => { e.stopPropagation(); setConfirming(true); }}
-                  className="p-1 rounded-sm hover:bg-slate-700 text-slate-500 hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100" title="Delete">
-                  <Trash2 className="w-3 h-3" />
-                </button>
-              </>
-            )}
-            {locked && (
-              <span title="Read-only"><Lock className="w-3 h-3 text-slate-600" /></span>
-            )}
-          </div>
-        </div>
-      </div>
-
-      {confirming && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60" onClick={() => setConfirming(false)}>
-          <div className="bg-slate-900 border border-slate-700 rounded-xl p-5 max-w-xs w-full mx-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            <p className="text-sm font-semibold text-slate-100 mb-1">Delete workflow?</p>
-            <p className="text-xs text-slate-400 mb-4">
-              <span className="font-mono text-slate-300">{workflow.name}</span> will be permanently removed.
-            </p>
-            <div className="flex gap-2 justify-end">
-              <button
-                onClick={() => setConfirming(false)}
-                className="px-3 py-1.5 text-xs rounded-lg bg-slate-800 text-slate-300 hover:bg-slate-700 transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={() => { setConfirming(false); onDelete(); }}
-                className="px-3 py-1.5 text-xs rounded-lg bg-red-700 text-white hover:bg-red-600 transition-colors"
-              >
-                Delete
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-    </>
+    </ShellNavContext.Provider>
   );
 }
 
@@ -1257,73 +1196,6 @@ function BackendHealthIndicator({ compact = false }: { compact?: boolean }) {
       <span className={`text-[10px] ${healthy ? "text-emerald-400" : "text-red-400"}`}>
         Backend {healthy ? "online" : "offline"}
       </span>
-    </div>
-  );
-}
-
-// ─── Empty states ─────────────────────────────────────────────────────────────
-
-function EmptyCenter({ onNewRun }: { onNewRun: () => void }) {
-  return (
-    <div className="flex-1 flex flex-col items-center justify-center gap-6 text-center px-8">
-      <div className="space-y-2">
-        <p className="text-5xl">🚀</p>
-        <h2 className="text-xl font-bold text-white">LangGraph Control Plane</h2>
-        <p className="text-sm text-slate-500 max-w-sm">
-          Select a run from the left, or start a new workflow. You can also use
-          the chat to manage everything hands-free.
-        </p>
-      </div>
-      <button onClick={onNewRun}
-        className="flex items-center gap-2 px-5 py-3 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-semibold transition-colors">
-        <Plus className="w-5 h-5" />New Workflow Run
-      </button>
-      <div className="grid grid-cols-2 gap-3 w-full max-w-sm text-left">
-        {[
-          { emoji: "💬", title: "Chat to run",   desc: 'Say "Run feature flow to add dark mode"' },
-          { emoji: "✋", title: "Approve inline", desc: "Approve or reject right in the chat" },
-          { emoji: "📊", title: "Graph view",     desc: "See which LangGraph node is active" },
-          { emoji: "🔁", title: "Live polling",   desc: "Status updates every 3 seconds" },
-        ].map((item) => (
-          <div key={item.title} className="bg-slate-900/60 border border-slate-800 rounded-xl p-3">
-            <p className="text-lg mb-1">{item.emoji}</p>
-            <p className="text-xs font-semibold text-slate-300">{item.title}</p>
-            <p className="text-[11px] text-slate-500 mt-0.5">{item.desc}</p>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function EmptyWorkflows({ onNew }: { onNew: () => void }) {
-  return (
-    <div className="flex-1 flex flex-col items-center justify-center gap-5 text-center px-8">
-      <div className="space-y-2">
-        <p className="text-5xl">🔗</p>
-        <h2 className="text-xl font-bold text-white">Workflow Editor</h2>
-        <p className="text-sm text-slate-500 max-w-sm">
-          Select a workflow from the left panel to open the visual editor, or
-          create a new one from scratch.
-        </p>
-      </div>
-      <button onClick={onNew}
-        className="flex items-center gap-2 px-5 py-3 rounded-xl bg-violet-700 hover:bg-violet-600 text-white font-semibold transition-colors">
-        <Plus className="w-5 h-5" />New Workflow
-      </button>
-      <div className="grid grid-cols-3 gap-3 w-full max-w-md text-left">
-        {[
-          { emoji: "➕", title: "Add nodes",   desc: "Click any type in the left palette" },
-          { emoji: "🔗", title: "Connect",      desc: "Drag from handle to handle" },
-          { emoji: "✏️",  title: "Edit prompts", desc: "Click a node to configure it" },
-        ].map((item) => (
-          <div key={item.title} className="bg-slate-900/60 border border-slate-800 rounded-xl p-3">
-            <p className="text-lg mb-1">{item.emoji}</p>
-            <p className="text-xs font-semibold text-slate-300">{item.title}</p>
-            <p className="text-[11px] text-slate-500 mt-0.5">{item.desc}</p>
-          </div>
-        ))}
-      </div>
     </div>
   );
 }

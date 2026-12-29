@@ -149,13 +149,21 @@ describe("WorkflowDefinitionCard layout", () => {
     const name = screen.getByText("A rather long workflow name that would run under the buttons");
     const nameRow = name.parentElement as HTMLElement;
     expect(within(nameRow).queryByRole("button")).toBeNull();
-    // The toggle sits in the footer, next to the id.
-    const footer = screen.getByText("nightly-report").parentElement as HTMLElement;
+    // The footer holds the icon buttons only; the id is not on the card.
+    const footer = screen.getByTestId("workflow-actions");
+    expect(screen.queryByText("nightly-report")).toBeNull();
     expect(within(footer).getByRole("button", { name: /^Disable A rather long/ })).toBeInTheDocument();
   });
 
-  it("says a disabled workflow is disabled in words, not only by its frame", () => {
+  it("says a disabled workflow is disabled by its icon, without a badge", () => {
     renderCard({ disabled: true });
-    expect(screen.getByText("Disabled")).toBeInTheDocument();
+    expect(screen.queryByText("Disabled")).toBeNull();
+    expect(screen.getByRole("button", { name: "Enable Nightly report" })).toBeInTheDocument();
+  });
+
+  it("shows the icon to somebody who may not enable it, too", () => {
+    renderCard({ disabled: true, workflow: { can_edit: false } });
+    expect(screen.queryByRole("button", { name: "Enable Nightly report" })).toBeNull();
+    expect(screen.getByRole("img", { name: "Disabled" })).toBeInTheDocument();
   });
 });
