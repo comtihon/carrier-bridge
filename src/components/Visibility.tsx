@@ -366,13 +366,14 @@ export function useUsageScope(): UsageScope | null {
 }
 
 /** Small line naming the caller's team and role, for the dock. */
-export function TeamTag({ me }: { me: CurrentUser | null }) {
+export function TeamTag({ me, onOpen }: { me: CurrentUser | null; onOpen?: () => void }) {
   if (!me?.team) return null;
   const role = me.team.role === "admin" ? "admin" : "member";
   return (
-    <span title={`Team ${me.team.name} — ${role}`} className="flex flex-col items-center gap-0.5 text-[9px] text-slate-500 max-w-10">
+    <button type="button" onClick={onOpen} title={`Team ${me.team.name} — ${role}`} aria-label={`Open team ${me.team.name}`}
+      className="flex flex-col items-center gap-0.5 rounded-md py-1 text-[9px] text-slate-500 max-w-10 hover:bg-slate-800/60 hover:text-slate-200 transition-colors">
       <Users className="w-3.5 h-3.5 text-emerald-500/80" />
       <span className="truncate w-full text-center">{me.team.name}</span>
-    </span>
+    </button>
   );
 }

@@ -37,6 +37,8 @@ vi.mock("@/lib/api", async () => {
     listRunners: vi.fn(async () => []),
     getRunner: vi.fn(),
     listRuntimePools: vi.fn(async () => []),
+    listTeams: vi.fn(async () => []),
+    listRunGroups: vi.fn(async () => ({ groups: [], total: 0 })),
     getAgent: vi.fn(),
     listMcpIntegrations: vi.fn(async () => []),
     listAgentTools: vi.fn(async () => []),
@@ -47,6 +49,12 @@ vi.mock("@/lib/chatApi", async () => ({
   ...await vi.importActual<typeof import("@/lib/chatApi")>("@/lib/chatApi"),
   listChatThreads: vi.fn(),
   listWorkflowDrafts: vi.fn(),
+}));
+
+// The screens as an older backend leaves them: their short empty states.
+vi.mock("@/lib/statisticsApi", async () => ({
+  ...await vi.importActual<typeof import("@/lib/statisticsApi")>("@/lib/statisticsApi"),
+  getStatistics: vi.fn(async () => { throw new api.ApiError(404, "Not Found"); }),
 }));
 
 import * as api from "@/lib/api";
@@ -88,7 +96,7 @@ describe("panels", () => {
     rail("Open Agents");
     expect(panel("Runs")).toBeNull();
     expect(panel("Agents")).toBeInTheDocument();
-    expect(within(screen.getByTestId("screen-agents")).getByRole("button", { name: "New agent" })).toBeInTheDocument();
+    expect(await within(screen.getByTestId("screen-agents")).findByRole("button", { name: "New agent" })).toBeInTheDocument();
     await act(async () => {});
   });
 
@@ -273,6 +281,24 @@ describe("a panel's main screen", () => {
     fireEvent.click(screen.getByRole("button", { name: "Back to Events" }));
     expect(screen.getByText("period 24h")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Back to/ })).toBeNull();
+  });
+});
+
+describe("the team tag", () => {
+  it("opens the team's page for a member who manages nothing", async () => {
+    vi.mocked(api.getCurrentUser).mockResolvedValue({
+      sub: "u1", name: "Alex", is_admin: false, auth_enabled: true, team: { id: "t1", name: "Engineering", role: "member" },
+    });
+    vi.mocked(api.listTeams).mockResolvedValue([{ id: "t1", name: "Engineering", members: [{ sub: "u1", name: "Alex", email: null, role: "member" }] }]);
+    // The signed-in user is read once per page load, so this needs a fresh copy of the app.
+    vi.resetModules();
+    const { Dashboard: Fresh } = await import("../Dashboard");
+    render(<Fresh />);
+    fireEvent.click(await screen.findByRole("button", { name: "Open team Engineering" }));
+    expect(await within(screen.getByTestId("screen-teams")).findByRole("region", { name: "Teammates" })).toHaveTextContent("Alex (you)");
+    // Their panel lists the team, and offers nothing to change.
+    expect(within(panel("Teams")!).queryByRole("combobox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Open Teams" })).toBeNull();
   });
 });
 

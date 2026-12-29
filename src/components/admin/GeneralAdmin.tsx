@@ -1,5 +1,7 @@
 "use client";
 
+import { AgentRolesSection } from "./AgentRolesSection";
+import { AutocleanSection } from "./AutocleanSection";
 import { ChatSettingsSection } from "./chat/ChatSettingsSection";
 
 /**
@@ -9,6 +11,8 @@ import { ChatSettingsSection } from "./chat/ChatSettingsSection";
  */
 const SECTIONS: Array<{ id: string; Section: React.ComponentType }> = [
   { id: "chat", Section: ChatSettingsSection },
+  { id: "agent-roles", Section: AgentRolesSection },
+  { id: "autoclean", Section: AutocleanSection },
 ];
 
 export function GeneralSection({ title, description, children }: {

@@ -10,6 +10,7 @@ import {
   type ScriptDefinition,
 } from "@/lib/api";
 import { CodeEditor } from "./CodeEditor";
+import { NeverCleanToggle } from "./NeverCleanToggle";
 import { AccessSection, canEdit, useVisibilityDraft } from "./Visibility";
 import { useUnsavedFlag } from "./shell/unsavedChanges";
 
@@ -142,6 +143,7 @@ export function ScriptEditor({
       {/* Body */}
       <div className="flex-1 overflow-y-auto px-6 py-4 space-y-4">
         <AccessSection resource={draft} isNew={!draft.id} draft={access} kind="script" />
+        {draft.id && <NeverCleanToggle kind="script" item={{ id: draft.id, source: draft.source }} />}
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1">
             <label className="block text-[10px] font-semibold uppercase tracking-wide text-slate-500">Name</label>

@@ -181,9 +181,13 @@ export function GoogleSheetsPanel({
   }, [baseUrl, hasMetadataOp, operations, sourceId]);
 
   /** Resolve a URL or file id through the backend, then fill the tab list. */
+  const verifiedOnce = useRef(false);
   const verify = useCallback(async (candidate: string) => {
     const trimmed = candidate.trim();
     if (!trimmed) return;
+    // The id this finds must not be verified a second time by the effect below:
+    // the result would vanish and come back.
+    verifiedOnce.current = true;
     setVerifying(true);
     setResolution(null);
     setTabs([]);
@@ -208,10 +212,8 @@ export function GoogleSheetsPanel({
 
   // An already-attached spreadsheet (edit mode) is verified once on open, so
   // the panel opens showing whether access still works rather than nothing.
-  const verifiedOnce = useRef(false);
   useEffect(() => {
     if (verifiedOnce.current || !spreadsheetId) return;
-    verifiedOnce.current = true;
     verify(spreadsheetId);
   }, [spreadsheetId, verify]);
 

@@ -21,6 +21,7 @@ import { AgentStatusLine, StatusText } from "./AgentStatusLine";
 import { ModalShell } from "./IntegrationWorkflows";
 import { SourceNotice } from "./SourceBadge";
 import { UsageBars } from "./UsageBars";
+import { RuntimeUsage } from "./screens/RuntimesScreen";
 import { useUnsavedFlag } from "./shell/unsavedChanges";
 import { VisibilityControl, canEdit, useCurrentUser, useTeams } from "./Visibility";
 import { dsFieldCls } from "./fieldStyles";
@@ -243,6 +244,8 @@ function RuntimeForm({ runner, summaries, onClose, onOpenAgent, onChanged, reloa
           </label>
           <p className="text-[10px] text-slate-500">Carrier moves this machine to each new release while its agents are idle.</p>
         </section>
+
+        <RuntimeUsage runnerId={runner.id} />
 
         {error && <p role="alert" className="text-xs text-red-400 bg-red-950/30 border border-red-800 rounded-lg px-3 py-2">{error}</p>}
         {editable && (
