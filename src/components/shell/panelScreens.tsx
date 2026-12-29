@@ -7,6 +7,7 @@ import { AgentsScreen } from "../screens/AgentsScreen";
 import { ApprovalsScreen } from "../screens/ApprovalsScreen";
 import { DatasourcesScreen } from "../screens/DatasourcesScreen";
 import { EventsScreen } from "../screens/EventsScreen";
+import { HomeScreen } from "../screens/HomeScreen";
 import { RunsScreen } from "../screens/RunsScreen";
 import { RuntimesScreen } from "../screens/RuntimesScreen";
 import { TeamScreen } from "../screens/TeamScreen";
@@ -36,13 +37,7 @@ export const PANEL_SCREENS: Partial<Record<PanelId, React.ComponentType<PanelScr
 
 /** The main area while nothing is open in it. */
 export function PanelScreen({ panel }: { panel: PanelId | null }) {
-  if (!panel) {
-    return (
-      <div className="flex-1 flex items-center justify-center px-8 text-center">
-        <p className="text-xs text-slate-500">Open a panel on the left to start.</p>
-      </div>
-    );
-  }
+  if (!panel) return <HomeScreen />;
   const Screen = PANEL_SCREENS[panel] ?? EmptyPanelScreen;
   return (
     <div className="flex-1 min-h-0 flex flex-col" data-testid={`screen-${panel}`}>
