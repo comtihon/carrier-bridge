@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
-  CheckCircle2, ChevronDown, ChevronRight, Copy, KeyRound, Loader2, Pencil, Plus, RefreshCw, ShieldAlert, Trash2,
+  ArchiveRestore, CheckCircle2, ChevronDown, ChevronRight, Copy, KeyRound, Loader2, Pencil, Plus, RefreshCw, ShieldAlert, Trash2,
 } from "lucide-react";
 import { clsx } from "clsx";
 import {
@@ -16,6 +16,7 @@ import { formatLastSeen } from "./UsersAdmin";
 import { DefinitionRepoForm } from "./DefinitionRepoForm";
 import { useUnsavedGuard } from "../shell/unsavedChanges";
 import { RepoSyncBadges, RepoSyncDetails } from "./RepoSyncDetails";
+import { RestoreDialog } from "./RestoreDialog";
 
 type Editing = { kind: "new" } | { kind: "edit"; repo: DefinitionRepo } | null;
 
@@ -193,6 +194,9 @@ function RepoRow({ repo, withTruth, busy, visibilityText, onSync, onEdit, onDele
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [keepItems, setKeepItems] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  // Carrier writes to it: its items are carrier's own and stay without it.
+  const exports = repo.mode === "backup" || repo.mode === "both";
   const status = repo.status ?? { state: "never" as const };
   const problems = status.problems ?? [];
   const counts = countsText(status.counts);
@@ -253,6 +257,12 @@ function RepoRow({ repo, withTruth, busy, visibilityText, onSync, onEdit, onDele
             className="p-1 rounded-sm hover:bg-slate-800 text-slate-500 hover:text-emerald-300 disabled:opacity-40">
             {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RefreshCw className="w-3.5 h-3.5" />}
           </button>
+          {repo.mode === "backup" && (
+            <button onClick={() => setRestoring(true)} disabled={busy} title="Restore from this backup" aria-label={`Restore from ${repo.name}`}
+              className="p-1 rounded-sm hover:bg-slate-800 text-slate-500 hover:text-emerald-300 disabled:opacity-40">
+              <ArchiveRestore className="w-3.5 h-3.5" />
+            </button>
+          )}
           <button onClick={onEdit} disabled={busy} title="Edit" aria-label={`Edit ${repo.name}`}
             className="p-1 rounded-sm hover:bg-slate-800 text-slate-500 hover:text-slate-200 disabled:opacity-40">
             <Pencil className="w-3.5 h-3.5" />
@@ -262,6 +272,12 @@ function RepoRow({ repo, withTruth, busy, visibilityText, onSync, onEdit, onDele
             className="p-1 rounded-sm hover:bg-slate-800 text-slate-500 hover:text-red-400 disabled:opacity-40">
             <Trash2 className="w-3.5 h-3.5" />
           </button>
+          {restoring && (
+            // The table cell must not lay out the dialog's text.
+            <div className="text-left whitespace-normal">
+              <RestoreDialog repo={repo} onRestored={onChanged} onClose={() => setRestoring(false)} />
+            </div>
+          )}
         </td>
       </tr>
       {confirming && (
@@ -270,13 +286,16 @@ function RepoRow({ repo, withTruth, busy, visibilityText, onSync, onEdit, onDele
             <div role="alertdialog" aria-label={`Delete ${repo.name}`}
               className="text-[11px] text-slate-400 bg-red-950/20 border border-red-900/60 rounded-sm px-2 py-1.5 space-y-1.5">
               <p>
-                Delete <span className="text-slate-200">{repo.name}</span>? Its agents, workflows and pools are deleted
-                and its runners revoked, unless you keep them.
+                Delete <span className="text-slate-200">{repo.name}</span>?{" "}
+                {exports ? "All items stay in carrier; changes are no longer saved to this repository. What is in git stays there."
+                  : `Its agents, workflows${withTruth ? ", scripts" : ""} and pools are deleted and its runners revoked, unless you keep them.`}
               </p>
-              <label className="flex items-center gap-1.5 text-slate-300">
-                <input type="checkbox" checked={keepItems} onChange={(e) => setKeepItems(e.target.checked)} />
-                Keep items (detach): they stay in carrier as ordinary items
-              </label>
+              {!exports && (
+                <label className="flex items-center gap-1.5 text-slate-300">
+                  <input type="checkbox" checked={keepItems} onChange={(e) => setKeepItems(e.target.checked)} />
+                  Keep items (detach): they stay in carrier as ordinary items
+                </label>
+              )}
               <div className="flex gap-2 justify-end">
                 <button onClick={() => setConfirming(false)} className="px-2 py-0.5 rounded-sm bg-slate-800 text-slate-300 hover:bg-slate-700">Cancel</button>
                 <button onClick={() => { setConfirming(false); onDelete(keepItems); }}
