@@ -21,6 +21,8 @@ export interface PolicyDraft {
   groups: string;
   /** `research_in_public_repos`. */
   research: string;
+  /** `research_repositories`. */
+  lookup: string;
 }
 
 function ruleDraft(rule: GitHubRule, key: string): RuleDraft {
@@ -53,6 +55,7 @@ export function toDraft(policy: GitHubPolicy): PolicyDraft {
     },
     groups: groupsText(policy.dependabot_groups),
     research: listText(policy.research_in_public_repos),
+    lookup: listText(policy.research_repositories),
   };
 }
 
@@ -69,8 +72,9 @@ export function ruleOf({ key: _key, lists, restart_ignores_labels, ...rest }: Ru
 
 /** What to store: the draft on top of the policy it was made from, whose `revision` goes along. */
 export function fromDraft(draft: PolicyDraft, base: GitHubPolicyView): GitHubPolicy {
-  const { editable: _editable, known_events: _events, updated_by: _by, updated_at: _at, research_in_public_repos: _research, ...stored } = base;
+  const { editable: _editable, known_events: _events, updated_by: _by, updated_at: _at, research_in_public_repos: _research, research_repositories: _lookup, ...stored } = base;
   const research = parseList(draft.research);
+  const lookup = parseList(draft.lookup);
   return {
     ...stored,
     rules: draft.rules.map(ruleOf),
@@ -83,6 +87,7 @@ export function fromDraft(draft: PolicyDraft, base: GitHubPolicyView): GitHubPol
     },
     dependabot_groups: parseGroups(draft.groups),
     ...(research.length ? { research_in_public_repos: research } : {}),
+    ...(lookup.length ? { research_repositories: lookup } : {}),
   };
 }
 
@@ -164,8 +169,10 @@ export function rebaseDraft(base: PolicyDraft, mine: PolicyDraft, theirs: Policy
   if (groups.clash) clashes.push("Dependabot groups");
   const research = mergeFields({ research: base.research }, { research: mine.research }, { research: theirs.research });
   if (research.clash) clashes.push("public repositories");
+  const lookup = mergeFields({ lookup: base.lookup }, { lookup: mine.lookup }, { lookup: theirs.lookup });
+  if (lookup.clash) clashes.push("lookup repositories");
   return {
-    draft: { ...groups.value, ...research.value, autoMerge: autoMerge.value, rules: order.flatMap((key) => rules.get(key) ?? []) },
+    draft: { ...groups.value, ...research.value, ...lookup.value, autoMerge: autoMerge.value, rules: order.flatMap((key) => rules.get(key) ?? []) },
     clashes,
   };
 }
