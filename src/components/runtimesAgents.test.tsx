@@ -153,10 +153,10 @@ describe("agents vs runtimes", () => {
     expect(screen.queryByText("claude on ann-mbp")).toBeNull();
   });
 
-  it("shows a pool's online/total, platforms and agents", async () => {
+  it("shows a pool's status, platforms and agents", async () => {
     render(<PoolsPanel onClose={vi.fn()} />);
     const card = await screen.findByTestId("pool-eng");
-    expect(within(card).getByTestId("pool-online")).toHaveTextContent("3/4 online");
+    expect(within(card).getByTestId("pool-badge")).toHaveTextContent("3/4");
     expect(within(card).getByTestId("pool-summary")).toHaveTextContent("3 Linux, 1 Windows");
     expect(within(card).getByTestId("pool-summary")).toHaveTextContent("3 claude, 1 codex");
   });

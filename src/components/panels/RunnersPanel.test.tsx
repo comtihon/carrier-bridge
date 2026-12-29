@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
 
 vi.mock("@/lib/api", async () => {
   const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
@@ -7,15 +7,11 @@ vi.mock("@/lib/api", async () => {
     ...actual,
     getCurrentUser: vi.fn(async () => null),
     listRunners: vi.fn(async () => []),
-    updateRunner: vi.fn(async () => ({})),
-    deleteRunner: vi.fn(async () => undefined),
-    addRunnerAgent: vi.fn(async () => ({})),
-    retryRunnerUpdate: vi.fn(async () => ({ runner_id: "r1", outcome: "accepted" })),
   };
 });
 
 import { RunnersPanel } from "./RunnersPanel";
-import { addRunnerAgent, deleteRunner, listRunners, retryRunnerUpdate, updateRunner, type Runner } from "@/lib/api";
+import { listRunners, type Runner } from "@/lib/api";
 import { resetCurrentUserCache } from "../Visibility";
 
 const base: Runner = {
@@ -46,9 +42,9 @@ const base: Runner = {
 
 function renderPanel(props: Partial<React.ComponentProps<typeof RunnersPanel>> = {}) {
   const onConnect = vi.fn();
-  const onOpenAgent = vi.fn();
-  render(<RunnersPanel onClose={vi.fn()} onConnect={onConnect} onOpenAgent={onOpenAgent} {...props} />);
-  return { onConnect, onOpenAgent };
+  const onOpen = vi.fn();
+  render(<RunnersPanel onClose={vi.fn()} onConnect={onConnect} onOpen={onOpen} {...props} />);
+  return { onConnect, onOpen };
 }
 
 beforeEach(() => {
@@ -75,19 +71,6 @@ describe("RunnersPanel", () => {
     const offline = screen.getByTestId("runner-r2");
     expect(within(offline).getByTestId("runner-status")).toHaveAttribute("aria-label", "offline, last seen 5m ago");
     expect(offline).toHaveTextContent("last seen 5m ago");
-  });
-
-  it("links an agent that is already a carrier agent and offers to add the rest", async () => {
-    const { onOpenAgent } = renderPanel();
-    const card = await screen.findByTestId("runner-r1");
-
-    fireEvent.click(within(card).getByText("Claude on mbp"));
-    expect(onOpenAgent).toHaveBeenCalledWith("claude-mbp");
-
-    // Codex has no definition yet: one button, for it only.
-    fireEvent.click(within(card).getByRole("button", { name: "Add as agent" }));
-    await waitFor(() => expect(addRunnerAgent).toHaveBeenCalledWith("r1", { acp_agent: "codex" }));
-    await waitFor(() => expect(listRunners).toHaveBeenCalledTimes(2));
   });
 
   it("shows per agent whether it can start now, and sums it up", async () => {
@@ -128,89 +111,6 @@ describe("RunnersPanel", () => {
     expect(await screen.findByText("out of quota until 15:42")).toBeInTheDocument();
   });
 
-  it("asks before revoking a machine", async () => {
-    renderPanel();
-    await screen.findByTestId("runner-r1");
-
-    fireEvent.click(screen.getByTitle("Disconnect / revoke"));
-    expect(deleteRunner).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: "Disconnect" }));
-
-    await waitFor(() => expect(deleteRunner).toHaveBeenCalledWith("r1"));
-  });
-
-  it("renames a machine", async () => {
-    renderPanel();
-    await screen.findByTestId("runner-r1");
-
-    fireEvent.click(screen.getByTitle("Rename / visibility"));
-    fireEvent.change(screen.getByLabelText("Runner name"), { target: { value: "laptop" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-
-    await waitFor(() => expect(updateRunner).toHaveBeenCalledWith("r1", { name: "laptop", visibility: "private" }));
-  });
-
-  it("offers no edits on someone else's machine", async () => {
-    vi.mocked(listRunners).mockResolvedValue([{ ...base, can_edit: false, agent_definitions: [] }]);
-    renderPanel();
-    await screen.findByTestId("runner-r1");
-
-    expect(screen.queryByTitle("Disconnect / revoke")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Add as agent" })).toBeNull();
-  });
-
-  it("shows each agent's concurrency cap and sets one", async () => {
-    vi.mocked(listRunners).mockResolvedValue([{ ...base, agent_concurrency: { claude: 1 } }]);
-    renderPanel();
-    const card = await screen.findByTestId("runner-r1");
-
-    expect(within(card).getByRole("button", { name: "Concurrency cap for claude" })).toHaveTextContent("max 1");
-    fireEvent.click(within(card).getByRole("button", { name: "Concurrency cap for codex" }));
-    fireEvent.change(screen.getByLabelText("Max concurrent runs of codex"), { target: { value: "2" } });
-    fireEvent.click(screen.getByRole("button", { name: "Save" }));
-
-    await waitFor(() => expect(updateRunner).toHaveBeenCalledWith("r1", { agent_concurrency: { codex: 2 } }));
-  });
-
-  it("clears a cap with an explicit null", async () => {
-    vi.mocked(listRunners).mockResolvedValue([{ ...base, agent_concurrency: { claude: 1 } }]);
-    renderPanel();
-    await screen.findByTestId("runner-r1");
-
-    fireEvent.click(screen.getByRole("button", { name: "Concurrency cap for claude" }));
-    expect(screen.getByLabelText("Max concurrent runs of claude")).toHaveValue(1);
-    fireEvent.click(screen.getByRole("button", { name: "No cap" }));
-
-    await waitFor(() => expect(updateRunner).toHaveBeenCalledWith("r1", { agent_concurrency: { claude: null } }));
-  });
-
-  it("refuses a cap below one", async () => {
-    renderPanel();
-    await screen.findByTestId("runner-r1");
-
-    fireEvent.click(screen.getByRole("button", { name: "Concurrency cap for claude" }));
-    fireEvent.change(screen.getByLabelText("Max concurrent runs of claude"), { target: { value: "0" } });
-    expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
-  });
-
-  it("shows a cap on someone else's machine without letting them change it", async () => {
-    vi.mocked(listRunners).mockResolvedValue([{ ...base, can_edit: false, agent_concurrency: { claude: 3 } }]);
-    renderPanel();
-    const card = await screen.findByTestId("runner-r1");
-
-    expect(card).toHaveTextContent("max 3");
-    expect(screen.queryByRole("button", { name: /Concurrency cap for/ })).toBeNull();
-  });
-
-  it("lists a cap for an agent the machine no longer reports", async () => {
-    vi.mocked(listRunners).mockResolvedValue([{ ...base, agent_concurrency: { pi: 2 } }]);
-    renderPanel();
-    const card = await screen.findByTestId("runner-r1");
-
-    expect(card).toHaveTextContent("Pi (not on this machine)");
-    expect(within(card).getByRole("button", { name: "Concurrency cap for pi" })).toHaveTextContent("max 2");
-  });
-
   it("opens the connect dialog from the header", async () => {
     const { onConnect } = renderPanel();
     await screen.findByTestId("runner-r1");
@@ -219,25 +119,44 @@ describe("RunnersPanel", () => {
     expect(onConnect).toHaveBeenCalled();
   });
 
-  it("shows the proxy update state, retries a failed one and toggles auto-update", async () => {
+  it("opens a machine's configuration on a click, without an edit icon or settings of its own", async () => {
+    const { onOpen } = renderPanel();
+    const card = await screen.findByTestId("runner-r1");
+    expect(within(card).queryByTitle("Rename / visibility")).toBeNull();
+    expect(within(card).queryByRole("checkbox")).toBeNull();
+    fireEvent.click(within(card).getByRole("button", { name: "Configure valerii-mbp" }));
+    fireEvent.click(within(card).getByRole("button", { name: /^Usage of Claude on valerii-mbp/ }));
+    expect(onOpen.mock.calls).toEqual([["r1"], ["r1"]]);
+  });
+
+  it("shows what is left of the five hours and the week as two bars, grey when unknown", async () => {
+    const resets = new Date(Date.now() + 2 * 3_600_000).toISOString();
+    const meter = { label: "5-hour limit", resets_at: resets, status: "ok" as const, seen_at: new Date().toISOString() };
+    vi.mocked(listRunners).mockResolvedValue([{ ...base, quota: {
+      claude: [{ ...meter, id: "plan/five_hour", window: "PT5H", used_percent: 88 }], codex: [],
+    } }]);
+    renderPanel();
+    const claude = await screen.findByTestId("agent-claude");
+    const five = within(claude).getByTestId("usage-5h");
+    expect(five).toHaveTextContent("12% left");
+    expect(five).toHaveAttribute("data-tone", "orange");
+    expect(five.title).toMatch(/12% left, resets /);
+    expect(within(claude).getByTestId("usage-Weekly")).toHaveTextContent("unknown");
+    expect(within(screen.getByTestId("agent-codex")).getByTestId("usage-5h")).toHaveAttribute("data-tone", "unknown");
+  });
+
+  it("shows an agent's limit and a failed proxy update", async () => {
     vi.mocked(listRunners).mockResolvedValue([{
-      ...base,
-      proxy_auto_update: true,
+      ...base, agent_concurrency: { claude: 3 },
       proxy: {
-        version: "0.5.0", commit: "a".repeat(40), auto_update: true,
-        target: { ref: "v0.6.0", sha: "b".repeat(40), source: "default" }, up_to_date: false, updates: null,
+        version: "0.5.0", commit: "a".repeat(40), target: { ref: "v0.6.0", sha: "b".repeat(40), source: "default" },
+        up_to_date: false, updates: null,
         update_status: { state: "failed", ref: "v0.6.0", sha: "b".repeat(40), error: "rolled back", updated_at: null },
       },
     }]);
-    render(<RunnersPanel onClose={vi.fn()} onConnect={vi.fn()} />);
-    const line = await screen.findByTestId("runner-proxy");
-    expect(within(line).getByText("update to v0.6.0 failed: rolled back")).toBeInTheDocument();
-    fireEvent.click(within(line).getByRole("button", { name: "Retry" }));
-    await waitFor(() => expect(retryRunnerUpdate).toHaveBeenCalledWith("r1"));
-
-    const toggle = within(line).getByLabelText("Auto-update acp-web-proxy");
-    expect(toggle).toBeChecked();
-    fireEvent.click(toggle);
-    await waitFor(() => expect(updateRunner).toHaveBeenCalledWith("r1", { proxy_auto_update: false }));
+    renderPanel();
+    const card = await screen.findByTestId("runner-r1");
+    expect(card).toHaveTextContent("max 3");
+    expect(card).toHaveTextContent("update to v0.6.0 failed: rolled back");
   });
 });

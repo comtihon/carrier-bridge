@@ -1031,6 +1031,10 @@ export async function listRunners(): Promise<Runner[]> {
   return request<Runner[]>(RUNNERS);
 }
 
+export async function getRunner(id: string): Promise<Runner> {
+  return request<Runner>(`${RUNNERS}/${encodeURIComponent(id)}`);
+}
+
 export interface RunnerUpdateRequest {
   name?: string;
   visibility?: Visibility;
