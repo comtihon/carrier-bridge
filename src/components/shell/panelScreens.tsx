@@ -1,6 +1,7 @@
 "use client";
 
 import { CopilotScreen } from "../chat/CopilotScreen";
+import { ConcurrencyScreen } from "../concurrency/ConcurrencyScreen";
 import type { PanelId } from "../panels/dock";
 import { AgentsScreen } from "../screens/AgentsScreen";
 import { DatasourcesScreen } from "../screens/DatasourcesScreen";
@@ -28,6 +29,7 @@ export const PANEL_SCREENS: Partial<Record<PanelId, React.ComponentType<PanelScr
   events: EventsScreen,
   runners: RuntimesScreen,
   teams: TeamScreen,
+  concurrency: ConcurrencyScreen,
 };
 
 /** The main area while nothing is open in it. */
