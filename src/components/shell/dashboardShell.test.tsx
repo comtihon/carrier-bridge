@@ -43,7 +43,14 @@ vi.mock("@/lib/api", async () => {
   };
 });
 
+vi.mock("@/lib/chatApi", async () => ({
+  ...await vi.importActual<typeof import("@/lib/chatApi")>("@/lib/chatApi"),
+  listChatThreads: vi.fn(),
+  listWorkflowDrafts: vi.fn(),
+}));
+
 import * as api from "@/lib/api";
+import * as chatApi from "@/lib/chatApi";
 import type { Runner } from "@/lib/api";
 import { Dashboard } from "../Dashboard";
 import { PANEL_SCREENS } from "./panelScreens";
@@ -55,6 +62,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
   delete PANEL_SCREENS.events;
+  // A backend without chat threads; `chat.test.tsx` has one with them.
+  vi.mocked(chatApi.listChatThreads).mockRejectedValue(new api.ApiError(404, "Not Found"));
+  vi.mocked(chatApi.listWorkflowDrafts).mockRejectedValue(new api.ApiError(404, "Not Found"));
   vi.mocked(api.listScriptSummaries).mockResolvedValue(SCRIPTS);
   vi.mocked(api.getScript).mockImplementation(async (id) => SCRIPTS.find((s) => s.id === id)!);
 });
@@ -133,7 +143,7 @@ describe("panels", () => {
   it("keeps the chat alive when another panel replaces it", async () => {
     render(<Dashboard />);
     rail("Open Copilot");
-    fireEvent.change(screen.getByPlaceholderText("Ask me anything…"), { target: { value: "hello" } });
+    fireEvent.change(await screen.findByPlaceholderText("Ask me anything…"), { target: { value: "hello" } });
     rail("Open Agents");
     rail("Open Copilot");
     expect(screen.getByPlaceholderText("Ask me anything…")).toHaveValue("hello");
