@@ -7,6 +7,7 @@ import {
   createAgent, listRunners, listRuntimePools, updateAgent, updateRunner,
   type AgentAddonEntry, type AgentDefinition, type AgentRuntime, type Runner, type RuntimePool,
 } from "@/lib/api";
+import { effectiveModel, helmValuesText, modelReader, parseHelmValues, withKey, withModel } from "@/lib/agentInput";
 import { poolStatus, runnerAgentStatus, runnerStatus } from "@/lib/availability";
 import { sourceSaveErrorMessage } from "@/lib/definitionRepos";
 import { integrationLabel, integrationOf } from "@/lib/integrationWorkflows";
@@ -15,9 +16,11 @@ import { useLlmProviders } from "@/hooks/useLlmProviders";
 import { AddonsEditor } from "./AddonsEditor";
 import { BrainAccessSelect, brainAccessOf } from "./BrainAccess";
 import { CodeEditor } from "./CodeEditor";
+import { DescriptionField } from "./DescriptionField";
 import { dsFieldCls } from "./fieldStyles";
 import { ResourceEditorFrame, type EditorSurface } from "./ResourceEditorFrame";
 import { ResourceGrants } from "./ResourceGrants";
+import { RolesField } from "./RolesField";
 import { SourceNotice } from "./SourceBadge";
 import { AccessSection, IntegrationAccessNote, canEdit, useVisibilityDraft } from "./Visibility";
 
@@ -43,20 +46,17 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
     const v = agent?.agent_input?.system_prompt;
     return typeof v === "string" ? v : "";
   });
-  const [agentModel, setAgentModel]         = useState<string>(() => {
-    const v = agent?.agent_input?.model;
-    return typeof v === "string" ? v : "";
-  });
+  // null = as stored; what that is depends on the agent that reads it.
+  const [chosenModel, setChosenModel]       = useState<string | null>(null);
   const [agentProvider, setAgentProvider]   = useState<string>(() => {
     const v = agent?.agent_input?.llm_provider;
     return typeof v === "string" ? v : "";
   });
-  const [agentExtra, setAgentExtra]         = useState<string>(() => {
+  const [storedExtra] = useState(() => {
     const v = agent?.agent_input?.extra;
-    return v && typeof v === "object" && Object.keys(v).length > 0
-      ? JSON.stringify(v, null, 2)
-      : "";
+    return v && typeof v === "object" && Object.keys(v).length > 0 ? JSON.stringify(v, null, 2) : "";
   });
+  const [agentExtra, setAgentExtra]         = useState(storedExtra);
   const { providers, defaultProvider } = useLlmProviders();
   const [defaultRuntime, setDefaultRuntime] = useState<AgentRuntime>(agent?.default_runtime ?? "local");
   const [image, setImage]                   = useState(agent?.image ?? "");
@@ -70,7 +70,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
   const [addons, setAddons]                 = useState<AgentAddonEntry[]>(agent?.addons ?? []);
   // Empty = unlimited.
   const [maxConcurrency, setMaxConcurrency] = useState<number | "">(agent?.max_concurrency ?? "");
-  const [rolesText, setRolesText] = useState((agent?.roles ?? []).join(", "));
+  const [roles, setRoles]                   = useState<string[]>(agent?.roles ?? []);
   const [runners, setRunners]               = useState<Runner[] | null>(null);
   const [runnersError, setRunnersError]     = useState<string | null>(null);
   const onRunner = defaultRuntime === "runner";
@@ -103,14 +103,22 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
   }, [onPool, pools]);
   const pool = pools?.find((p) => p.id === poolId) ?? null;
   const [helmChart, setHelmChart]           = useState(agent?.helm_chart ?? "");
-  const [helmValuesText, setHelmValuesText] = useState(
-    agent?.helm_values
-      ? Object.entries(agent.helm_values)
-          .filter(([, v]) => v !== null && typeof v !== "object")
-          .map(([k, v]) => `${k}=${v}`)
-          .join("\n")
-      : ""
-  );
+  const [helmLines, setHelmLines]           = useState(() => helmValuesText(agent?.helm_values));
+  // A runner agent always speaks ACP: the machine's proxy is an ACP proxy.
+  // Pool members are runner agents, so a pool agent speaks ACP too.
+  const target = {
+    default_runtime: defaultRuntime,
+    protocol: onRunner || onPool ? "acp" as const : protocol,
+    acp_agent: onPool ? null : onRunner || protocol === "acp" ? (acpAgent.trim() || null) : null,
+    runner_id: onRunner ? runnerId : null,
+    pool_id: onPool ? poolId : null,
+  };
+  const reader = modelReader(target, runner, pool);
+  const storedReader = agent
+    ? modelReader(agent, runners?.find((r) => r.id === agent.runner_id) ?? null, pools?.find((p) => p.id === agent.pool_id) ?? null)
+    : reader;
+  const storedModel = effectiveModel(agent?.agent_input, storedReader);
+  const agentModel = chosenModel ?? storedModel;
   const [saving, setSaving] = useState(false);
   const [error, setError]   = useState<string | null>(null);
 
@@ -132,44 +140,34 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
       setError("Max concurrent runs must be a whole number of at least 1, or empty for unlimited.");
       return;
     }
+    let extra: unknown;
+    try {
+      extra = agentExtra.trim() ? JSON.parse(agentExtra) : undefined;
+    } catch {
+      setError("Extra config is not valid JSON.");
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
-      const helmValuesParsed: Record<string, string> = {};
-      for (const line of helmValuesText.split("\n")) {
-        const trimmed = line.trim();
-        if (!trimmed) continue;
-        const eq = trimmed.indexOf("=");
-        if (eq === -1) continue;
-        helmValuesParsed[trimmed.slice(0, eq).trim()] = trimmed.slice(eq + 1);
-      }
-
-      const agentInputDict: Record<string, unknown> = {};
-      if (agentInput.trim()) agentInputDict.system_prompt = agentInput.trim();
-      if (agentProvider.trim()) agentInputDict.llm_provider = agentProvider.trim();
-      if (agentModel.trim()) agentInputDict.model = agentModel.trim();
-      if (agentExtra.trim()) {
-        try { agentInputDict.extra = JSON.parse(agentExtra.trim()); } catch { /* ignore invalid JSON */ }
-      }
+      // On top of what is stored: the form shows only some of its keys.
+      let input = withKey(agent?.agent_input ?? {}, "system_prompt", agentInput.trim());
+      input = withKey(input, "llm_provider", agentProvider.trim());
+      if (agentExtra !== storedExtra) input = withKey(input, "extra", extra);
+      input = withModel(input, agentModel.trim(), reader, agentModel.trim() !== storedModel || reader !== storedReader);
 
       const payload = {
         name: name.trim(),
         description: description.trim() || null,
-        default_runtime: defaultRuntime,
-        agent_input: agentInputDict,
+        ...target,
+        agent_input: input,
         image: image.trim() || null,
         health_timeout: defaultRuntime === "docker" && healthTimeout !== "" ? Number(healthTimeout) : undefined,
         helm_chart: defaultRuntime === "k8s" ? (helmChart.trim() || null) : null,
-        helm_values: defaultRuntime === "k8s" ? helmValuesParsed : {},
-        // A runner agent always speaks ACP: the machine's proxy is an ACP proxy.
-        // Pool members are runner agents, so a pool agent speaks ACP too.
-        protocol: onRunner || onPool ? "acp" as const : protocol,
-        acp_agent: onPool ? null : onRunner || protocol === "acp" ? (acpAgent.trim() || null) : null,
-        runner_id: onRunner ? runnerId : null,
-        pool_id: onPool ? poolId : null,
+        helm_values: defaultRuntime === "k8s" ? parseHelmValues(helmLines, agent?.helm_values) : {},
         brain_access: brainAccess,
         max_concurrency: maxConcurrency === "" ? null : maxConcurrency,
-        roles: rolesText.split(",").map((role) => role.trim()).filter(Boolean),
+        roles,
         addons,
         // A repository's agent gets the repository's visibility: none is sent.
         ...(agent?.source ? {} : access.payload),
@@ -197,7 +195,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
       icon={<Bot className="w-5 h-5 text-fuchsia-400 shrink-0" />}
       onSubmit={handleSubmit}
       onClose={onClose}
-      initialWidth={512}
+      initialWidth={1100}
       minWidth={380}
       readOnly={readOnly}
       access={
@@ -211,6 +209,34 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
               {isEdit && <ResourceGrants kind="agent" resource={agent} />}
             </>
           )}
+        </>
+      }
+      aside={
+        <>
+          <label htmlFor="agent-prompt" className="mb-1.5 text-xs font-medium text-slate-400">System prompt</label>
+          <textarea
+            id="agent-prompt"
+            value={agentInput} onChange={(e) => setAgentInput(e.target.value)}
+            placeholder="Write the agent's system prompt here…"
+            className="flex-1 min-h-0 w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 font-mono resize-none focus:outline-hidden focus:border-sky-500"
+          />
+        </>
+      }
+      footer={
+        <>
+          {error && (
+            <p className="text-xs text-red-400 bg-red-950/30 border border-red-800 rounded-lg px-3 py-2">{error}</p>
+          )}
+          {!readOnly && <div className="flex justify-end gap-2">
+            <button type="button" onClick={onClose}
+              className="px-6 py-2 rounded-lg border border-slate-700 text-slate-400 hover:text-white hover:border-slate-600 text-sm font-medium transition-colors">
+              Cancel
+            </button>
+            <button type="submit" disabled={saving || (!isEdit && !id.trim())}
+              className="flex items-center justify-center gap-2 px-6 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-sm font-semibold transition-colors disabled:opacity-50">
+              {saving ? "Saving…" : isEdit ? "Save Changes" : "Create Agent"}
+            </button>
+          </div>}
         </>
       }
     >
@@ -233,101 +259,19 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
           className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-hidden focus:border-sky-500"
         />
       </div>
+      <DescriptionField
+        kind="agent"
+        value={description}
+        onChange={setDescription}
+        hint="(human-readable only)"
+        placeholder="What does this agent do?"
+      />
       <div className="space-y-1.5">
-        <label className="text-xs font-medium text-slate-400">
-          Description <span className="text-slate-500 font-normal">(human-readable only)</span>
-        </label>
-        <textarea
-          value={description} onChange={(e) => setDescription(e.target.value)}
-          placeholder="What does this agent do?"
-          rows={2}
-          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 resize-none focus:outline-hidden focus:border-sky-500"
-        />
-      </div>
-      <div className="space-y-1.5">
-        <label className="text-xs font-medium text-slate-400">System prompt</label>
-        <textarea
-          value={agentInput} onChange={(e) => setAgentInput(e.target.value)}
-          placeholder="Write the agent's system prompt here…"
-          rows={5}
-          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 font-mono resize-y focus:outline-hidden focus:border-sky-500"
-        />
-      </div>
-      <div className="space-y-1.5">
-        <label className="text-xs font-medium text-slate-400">Provider</label>
-        <select
-          value={agentProvider}
-          onChange={(e) => setAgentProvider(e.target.value)}
-          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-hidden focus:border-sky-500"
-        >
-          <option value="">— use default ({defaultProvider ?? "none configured"})</option>
-          {providers.map((p) => (
-            <option key={p.name} value={p.name}>{p.name}</option>
-          ))}
-          {agentProvider && !providers.some((p) => p.name === agentProvider) && (
-            <option value={agentProvider}>{agentProvider} (unknown)</option>
-          )}
-        </select>
-      </div>
-      <div className="space-y-1.5">
-        <label className="text-xs font-medium text-slate-400">
-          Model <span className="text-slate-500 font-normal">— overrides provider default</span>
-        </label>
-        <input
-          value={agentModel} onChange={(e) => setAgentModel(e.target.value)}
-          placeholder="claude-sonnet-4-6"
-          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 font-mono focus:outline-hidden focus:border-sky-500"
-        />
-      </div>
-      <div className="space-y-1.5">
-        <label className="text-xs font-medium text-slate-400">
-          Extra config <span className="text-slate-500 font-normal">— JSON, e.g. {"{"}"max_steps": 100{"}"}</span>
-        </label>
-        <CodeEditor
-          value={agentExtra} onChange={setAgentExtra}
-          language="json"
-          placeholder={'{"max_steps": 100}'}
-          minHeight={72}
-        />
-      </div>
-      <div className="space-y-1.5">
-        <label className="text-xs font-medium text-slate-400">Brain access</label>
-        <BrainAccessSelect
-          value={brainAccess}
-          onChange={setBrainAccess}
-          hint="Shared Airteam memory (gbrain). Capped by the workflow's setting."
-          className={dsFieldCls}
-        />
-      </div>
-      {!onRunner && !onPool && <div className="space-y-1.5">
-        <label className="text-xs font-medium text-slate-400">
-          Protocol <span className="text-slate-500 font-normal">— how carrier talks to the agent process</span>
+        <label htmlFor="agent-runtime" className="text-xs font-medium text-slate-400">
+          Default Runtime <span className="text-slate-500 font-normal">— where it runs; decides the settings below</span>
         </label>
         <select
-          aria-label="Protocol"
-          value={protocol} onChange={(e) => setProtocol(e.target.value as "http-poll" | "acp")}
-          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-hidden focus:border-sky-500"
-        >
-          <option value="http-poll">HTTP poll (pi-cloud-agent)</option>
-          <option value="acp">ACP over WebSocket (acp-web-proxy)</option>
-        </select>
-      </div>}
-      {!onRunner && !onPool && protocol === "acp" && (
-        <div className="space-y-1.5">
-          <label className="text-xs font-medium text-slate-400">
-            ACP agent <span className="text-slate-500 font-normal">— name in the proxy config, e.g. pi, claude, codex; empty = proxy default</span>
-          </label>
-          <input
-            aria-label="ACP agent"
-            value={acpAgent} onChange={(e) => setAcpAgent(e.target.value)}
-            placeholder="pi"
-            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 font-mono focus:outline-hidden focus:border-sky-500"
-          />
-        </div>
-      )}
-      <div className="space-y-1.5">
-        <label className="text-xs font-medium text-slate-400">Default Runtime</label>
-        <select
+          id="agent-runtime"
           aria-label="Default Runtime"
           value={defaultRuntime} onChange={(e) => setDefaultRuntime(e.target.value as AgentRuntime)}
           className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-hidden focus:border-sky-500"
@@ -431,44 +375,51 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
           </p>
         </div>
       )}
-      <div className="space-y-1.5">
+      {!onRunner && !onPool && (
+        <div className="space-y-1.5">
+          <label htmlFor="agent-provider" className="text-xs font-medium text-slate-400">Provider</label>
+          <select
+            id="agent-provider"
+            value={agentProvider}
+            onChange={(e) => setAgentProvider(e.target.value)}
+            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-hidden focus:border-sky-500"
+          >
+            <option value="">— use default ({defaultProvider ?? "none configured"})</option>
+            {providers.map((p) => (
+              <option key={p.name} value={p.name}>{p.name}</option>
+            ))}
+            {agentProvider && !providers.some((p) => p.name === agentProvider) && (
+              <option value={agentProvider}>{agentProvider} (unknown)</option>
+            )}
+          </select>
+        </div>
+      )}
+      {!onRunner && !onPool && <div className="space-y-1.5">
         <label className="text-xs font-medium text-slate-400">
-          Addons <span className="text-slate-500 font-normal">— MCP servers, tools, workspace storage and data sources this agent gets everywhere; a workflow can override them per use</span>
+          Protocol <span className="text-slate-500 font-normal">— how carrier talks to the agent process</span>
         </label>
-        <AddonsEditor value={addons} onChange={setAddons} disabled={readOnly} />
-      </div>
-      <div className="space-y-1.5">
-        <label htmlFor="agent-roles" className="text-xs font-medium text-slate-400">
-          Roles <span className="text-slate-500 font-normal">— what workflows that ask for a role may choose this agent for: coder, reviewer, researcher… Yours are chosen before the shipped ones</span>
-        </label>
-        <input
-          id="agent-roles"
-          type="text"
-          value={rolesText}
-          onChange={(e) => setRolesText(e.target.value)}
-          placeholder="reviewer, tester"
-          disabled={readOnly}
-          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-hidden focus:border-sky-500"
-        />
-      </div>
-      <div className="space-y-1.5">
-        <label htmlFor="agent-max-concurrency" className="text-xs font-medium text-slate-400">
-          Max concurrent runs <span className="text-slate-500 font-normal">— across all workflows and users; empty = unlimited, more runs queue</span>
-        </label>
-        <input
-          id="agent-max-concurrency"
-          type="number" min={1} step={1}
-          value={maxConcurrency}
-          onChange={(e) => setMaxConcurrency(e.target.value === "" ? "" : Number(e.target.value))}
-          placeholder="unlimited"
-          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-hidden focus:border-sky-500"
-        />
-        {(onRunner || onPool) && (
-          <p className="text-[11px] text-slate-500">
-            The machine&apos;s own cap for this agent (Runners panel) also applies; the lower one wins.
-          </p>
-        )}
-      </div>
+        <select
+          aria-label="Protocol"
+          value={protocol} onChange={(e) => setProtocol(e.target.value as "http-poll" | "acp")}
+          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 focus:outline-hidden focus:border-sky-500"
+        >
+          <option value="http-poll">HTTP poll (pi-cloud-agent)</option>
+          <option value="acp">ACP over WebSocket (acp-web-proxy)</option>
+        </select>
+      </div>}
+      {!onRunner && !onPool && protocol === "acp" && (
+        <div className="space-y-1.5">
+          <label className="text-xs font-medium text-slate-400">
+            ACP agent <span className="text-slate-500 font-normal">— name in the proxy config, e.g. pi, claude, codex; empty = proxy default</span>
+          </label>
+          <input
+            aria-label="ACP agent"
+            value={acpAgent} onChange={(e) => setAcpAgent(e.target.value)}
+            placeholder="pi"
+            className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 font-mono focus:outline-hidden focus:border-sky-500"
+          />
+        </div>
+      )}
       {defaultRuntime === "docker" && (
         <div className="space-y-1.5">
           <label className="text-xs font-medium text-slate-400">Image</label>
@@ -509,26 +460,69 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
             Helm Values <span className="text-slate-500 font-normal">(key=value, one per line)</span>
           </label>
           <textarea
-            value={helmValuesText} onChange={(e) => setHelmValuesText(e.target.value)}
+            value={helmLines} onChange={(e) => setHelmLines(e.target.value)}
             placeholder={"replicaCount=1\nimage.tag=latest"}
             rows={3}
             className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 font-mono resize-none focus:outline-hidden focus:border-sky-500"
           />
         </div>
       )}
-      {error && (
-        <p className="text-xs text-red-400 bg-red-950/30 border border-red-800 rounded-lg px-3 py-2">{error}</p>
-      )}
-      {!readOnly && <div className="flex gap-2 pt-1">
-        <button type="button" onClick={onClose}
-          className="flex-1 py-2.5 rounded-lg border border-slate-700 text-slate-400 hover:text-white hover:border-slate-600 text-sm font-medium transition-colors">
-          Cancel
-        </button>
-        <button type="submit" disabled={saving || (!isEdit && !id.trim())}
-          className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-sm font-semibold transition-colors disabled:opacity-50">
-          {saving ? "Saving…" : isEdit ? "Save Changes" : "Create Agent"}
-        </button>
-      </div>}
+      <div className="space-y-1.5">
+        <label htmlFor="agent-model" className="text-xs font-medium text-slate-400">
+          Model <span className="text-slate-500 font-normal">{target.protocol === "acp" ? "— empty = the agent's own default" : "— overrides provider default"}</span>
+        </label>
+        <input
+          id="agent-model"
+          value={agentModel} onChange={(e) => setChosenModel(e.target.value)}
+          placeholder={reader === "other" ? "gpt-5" : "claude-sonnet-4-6"}
+          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 font-mono focus:outline-hidden focus:border-sky-500"
+        />
+      </div>
+      <RolesField value={roles} onChange={setRoles} disabled={readOnly} />
+      <div className="space-y-1.5">
+        <label className="text-xs font-medium text-slate-400">Brain access</label>
+        <BrainAccessSelect
+          value={brainAccess}
+          onChange={setBrainAccess}
+          hint="Shared Airteam memory (gbrain). Capped by the workflow's setting."
+          className={dsFieldCls}
+        />
+      </div>
+      <div className="space-y-1.5">
+        <label htmlFor="agent-max-concurrency" className="text-xs font-medium text-slate-400">
+          Max concurrent runs <span className="text-slate-500 font-normal">— across all workflows and users; empty = unlimited, more runs queue</span>
+        </label>
+        <input
+          id="agent-max-concurrency"
+          type="number" min={1} step={1}
+          value={maxConcurrency}
+          onChange={(e) => setMaxConcurrency(e.target.value === "" ? "" : Number(e.target.value))}
+          placeholder="unlimited"
+          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-hidden focus:border-sky-500"
+        />
+        {(onRunner || onPool) && (
+          <p className="text-[11px] text-slate-500">
+            The machine&apos;s own cap for this agent (Runners panel) also applies; the lower one wins.
+          </p>
+        )}
+      </div>
+      <div className="space-y-1.5">
+        <label className="text-xs font-medium text-slate-400">
+          Addons <span className="text-slate-500 font-normal">— MCP servers, tools, workspace storage and data sources this agent gets everywhere; a workflow can override them per use</span>
+        </label>
+        <AddonsEditor value={addons} onChange={setAddons} disabled={readOnly} />
+      </div>
+      <div className="space-y-1.5">
+        <label className="text-xs font-medium text-slate-400">
+          Extra config <span className="text-slate-500 font-normal">— JSON, e.g. {'{"max_steps": 100}'}</span>
+        </label>
+        <CodeEditor
+          value={agentExtra} onChange={setAgentExtra}
+          language="json"
+          placeholder={'{"max_steps": 100}'}
+          minHeight={72}
+        />
+      </div>
     </ResourceEditorFrame>
   );
 }

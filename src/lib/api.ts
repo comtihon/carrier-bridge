@@ -799,6 +799,19 @@ export async function listAgentSummaries(): Promise<AgentSummary[]> {
   return request<AgentSummary[]>("/agents?view=summary");
 }
 
+/** A role an agent can have; `listed` = on the admins' list, so any agent may be given it. */
+export interface AgentRole {
+  name: string;
+  listed: boolean;
+  /** Agents the caller can see that have it. */
+  agents: number;
+}
+
+/** 404 on a carrier from before the list of roles. */
+export async function listAgentRoles(): Promise<AgentRole[]> {
+  return (await request<{ roles: AgentRole[] }>("/agents/roles")).roles;
+}
+
 /** One agent; `workflowId` also finds one granted to that workflow. */
 export async function getAgent(id: string, workflowId?: string | null): Promise<AgentDefinition> {
   return request<AgentDefinition>(`/agents/${id}${workflowQuery(workflowId)}`);
