@@ -25,7 +25,7 @@ const EMPTY_STATES: Record<PanelId, { text: string; actions?: { kind: NewKind; l
   approvals: { text: "Pick a request to see what it wants to do, then approve or reject it." },
   workflows: {
     text: "Pick a workflow to edit it. In a manual workflow you draw the steps; in an auto-workflow agents are chosen for every run.",
-    actions: [{ kind: "workflow", label: "New manual workflow" }, { kind: "auto-workflow", label: "New auto-workflow" }],
+    actions: [{ kind: "workflow", label: "New workflow" }],
   },
   agents: {
     text: "Pick an agent to change its prompt, model, tools and where it runs.",

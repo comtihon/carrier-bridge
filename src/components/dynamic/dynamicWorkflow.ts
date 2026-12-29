@@ -96,12 +96,21 @@ export function dynamicNode(wf: Pick<EditableWorkflowDefinition, "nodes">): Edit
 export function newDynamicWorkflow(id: string): EditableWorkflowDefinition {
   return {
     id,
-    name: "New auto-workflow",
+    name: "New Workflow",
     description: "",
     nodes: [{ id: DYNAMIC_STEP_ID, type: "dynamic", name: "Orchestrator", dynamic: defaultDynamicConfig() }],
     edges: [],
     isNew: true,
   };
+}
+
+/** How the UI calls the two types: "auto" is what the API calls dynamic. */
+export type WorkflowKind = "manual" | "auto";
+
+/** What the New button opens: the settings page, where the type can still be chosen. */
+export function newWorkflowDraft(id: string, kind: WorkflowKind = "manual"): EditableWorkflowDefinition {
+  const blank = { id, name: "New Workflow", description: "", nodes: [], edges: [], isNew: true };
+  return { ...(kind === "auto" ? newDynamicWorkflow(id) : blank), setup: true };
 }
 
 /** Fields of a raw API step that belong to the dynamic config. */

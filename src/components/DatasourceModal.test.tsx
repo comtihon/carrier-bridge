@@ -425,3 +425,31 @@ describe("DatasourceModal query-parameter auth", () => {
     });
   });
 });
+
+describe("DatasourceModal layout and unshown fields", () => {
+  const operation = {
+    name: "append", method: "POST", path: "/values", params: [], destructive: null, query: null, variables: null,
+    response_schema: null, mapping: null,
+    paginate: { type: "cursor" }, query_params: { valueInputOption: "RAW" }, retries: { attempts: 1 }, description: "Adds a row",
+  };
+  const stored: DataSourceDefinition = {
+    id: "sheet", name: "Sheet", description: "", kind: "http", base_url: "https://api.test", auth: { type: "none" },
+    operations: [operation],
+  } as unknown as DataSourceDefinition;
+
+  it("saves what the form does not show of an operation as it was", async () => {
+    render(<DatasourceEditor datasource={stored} onSave={vi.fn()} onClose={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+    await waitFor(() => expect(updateDatasource).toHaveBeenCalled());
+    expect(vi.mocked(updateDatasource).mock.calls[0][1].operations).toEqual([operation]);
+  });
+
+  it("has the operations after every other field, and a description that can be resized", () => {
+    render(<DatasourceEditor datasource={stored} onSave={vi.fn()} onClose={vi.fn()} />);
+    const add = screen.getByRole("button", { name: "Add operation" });
+    const spec = schemaUrlField();
+    expect(spec.compareDocumentPosition(add) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByLabelText("Description")).toBeInTheDocument();
+    expect(screen.getByRole("separator", { name: "Resize description" })).toBeInTheDocument();
+  });
+});

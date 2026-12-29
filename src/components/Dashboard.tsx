@@ -34,7 +34,7 @@ import { Plus, Wifi, WifiOff, Loader2 } from "lucide-react";
 import { useWorkflowRuns, useRunList } from "@/hooks/useWorkflowRuns";
 import { WorkflowList } from "./WorkflowList";
 import { WorkflowDetail } from "./WorkflowDetail";
-import { newDynamicWorkflow } from "./dynamic/dynamicWorkflow";
+import { newWorkflowDraft } from "./dynamic/dynamicWorkflow";
 import { SubmitWorkflowModal } from "./SubmitWorkflowModal";
 import { ChatPanel } from "./ChatPanel";
 import { ScriptEditor, type ScriptDraft } from "./ScriptEditor";
@@ -500,11 +500,8 @@ function DashboardShell() {
   function newItem(kind: NewKind) {
     switch (kind) {
       case "run": setShowModal(true); break;
-      case "workflow": openNew("workflow", "workflows", () => startWorkflow({
-        id: `workflow-${Date.now()}`, name: "New Workflow", description: "", nodes: [], edges: [], isNew: true,
-      })); break;
-      // No drawn graph: the dispatcher builds the agent DAG per run.
-      case "auto-workflow": openNew("workflow", "workflows", () => startWorkflow(newDynamicWorkflow(`workflow-${Date.now()}`))); break;
+      case "workflow": openNew("workflow", "workflows", () => startWorkflow(newWorkflowDraft(`workflow-${Date.now()}`))); break;
+      case "auto-workflow": openNew("workflow", "workflows", () => startWorkflow(newWorkflowDraft(`workflow-${Date.now()}`, "auto"))); break;
       case "agent": openNew("agent", "agents", () => setAgentTarget({ agent: null })); break;
       case "datasource": openNew("datasource", "datasources", () => setDsTarget({ datasource: null })); break;
       case "event": openNew("event", "events", () => setEventDraft(emptyEventDraft)); break;
@@ -823,7 +820,6 @@ function DashboardShell() {
             hiddenIds={hiddenWorkflows}
             onClose={() => closePanel(id)}
             onNew={() => newItem("workflow")}
-            onNewAuto={() => newItem("auto-workflow")}
             onOpen={(workflowId) => selectItem({ kind: "workflow", id: workflowId }, id)}
             onDelete={(workflowId) => void handleDeleteWorkflow(workflowId)}
             onToggleHidden={toggleHiddenWorkflow}

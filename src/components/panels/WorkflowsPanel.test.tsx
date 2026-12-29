@@ -16,7 +16,7 @@ const LIST = [
 function renderPanel(props: Partial<WorkflowsPanelProps> = {}) {
   const all: WorkflowsPanelProps = {
     workflows: LIST, loading: false, selectedId: null, openingId: null, hiddenIds: new Set(),
-    onClose: vi.fn(), onNew: vi.fn(), onNewAuto: vi.fn(), onOpen: vi.fn(), onDelete: vi.fn(),
+    onClose: vi.fn(), onNew: vi.fn(), onOpen: vi.fn(), onDelete: vi.fn(),
     onToggleHidden: vi.fn(), onToggleEnabled: vi.fn(), onDuplicate: vi.fn(), ...props,
   };
   render(<WorkflowsPanel {...all} />);
@@ -55,12 +55,10 @@ describe("WorkflowsPanel", () => {
     expect(screen.getByRole("img", { name: "Private" })).toBeInTheDocument();
   });
 
-  it("offers both kinds of new workflow, without the word dynamic", () => {
-    const { onNew, onNewAuto } = renderPanel();
-    fireEvent.click(screen.getByRole("button", { name: "New manual workflow" }));
-    fireEvent.click(screen.getByRole("button", { name: "New auto-workflow" }));
+  it("has one New button, and does not say dynamic", () => {
+    const { onNew } = renderPanel();
+    fireEvent.click(screen.getByRole("button", { name: "New" }));
     expect(onNew).toHaveBeenCalledTimes(1);
-    expect(onNewAuto).toHaveBeenCalledTimes(1);
     expect(document.body.innerHTML).not.toMatch(/dynamic/i);
   });
 });

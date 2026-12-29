@@ -25,7 +25,6 @@ export interface WorkflowsPanelProps {
   hiddenIds: ReadonlySet<string>;
   onClose: () => void;
   onNew: () => void;
-  onNewAuto: () => void;
   onOpen: (id: string) => void;
   onDelete: (id: string) => void;
   onToggleHidden: (id: string) => void;
@@ -33,10 +32,8 @@ export interface WorkflowsPanelProps {
   onDuplicate: (workflow: WorkflowDefinition) => void;
 }
 
-const newCls = "flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold transition-colors";
-
 export function WorkflowsPanel({
-  workflows, loading, selectedId, openingId, hiddenIds, onClose, onNew, onNewAuto,
+  workflows, loading, selectedId, openingId, hiddenIds, onClose, onNew,
   onOpen, onDelete, onToggleHidden, onToggleEnabled, onDuplicate,
 }: WorkflowsPanelProps) {
   const [grouped, setGrouped] = usePersistentBoolean(GROUP_WORKFLOWS_KEY, false);
@@ -64,13 +61,9 @@ export function WorkflowsPanel({
     <PanelShell id="workflows" onClose={onClose}
       actions={loading && <Loader2 className="w-3 h-3 text-slate-500 animate-spin" />}>
       <div className="flex items-center gap-1 px-2 pt-2 shrink-0">
-        <button onClick={onNew} aria-label="New manual workflow" title="New manual workflow: you draw its steps"
-          className={clsx(newCls, "bg-violet-700 hover:bg-violet-600 text-white")}>
-          <Plus className="w-3 h-3" />Manual
-        </button>
-        <button onClick={onNewAuto} aria-label="New auto-workflow" title="New auto-workflow: agents are chosen for every run"
-          className={clsx(newCls, "border border-violet-700 hover:bg-violet-900/50 text-violet-200")}>
-          <Plus className="w-3 h-3" />Auto
+        <button onClick={onNew} title="New workflow"
+          className="flex items-center gap-1 px-2 py-1 rounded-lg bg-violet-700 hover:bg-violet-600 text-white text-[11px] font-semibold transition-colors">
+          <Plus className="w-3 h-3" />New
         </button>
         <span className="flex-1" />
         <button type="button" onClick={() => setGrouped(!grouped)} aria-pressed={grouped}

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { SWRConfig } from "swr";
 
 vi.mock("@/lib/api", async () => {
   const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
@@ -7,6 +8,8 @@ vi.mock("@/lib/api", async () => {
     ...actual,
     updateAgent: vi.fn(async (id: string, p: Record<string, unknown>) => ({ id, ...p })),
     createAgent: vi.fn(async (p: Record<string, unknown>) => p),
+    listAgentSummaries: vi.fn(async () => []),
+    listAgentRoles: vi.fn(),
     listLlmProviders: vi.fn(async () => []),
     getCurrentUser: vi.fn(async () => ({ sub: "u-me", name: "Me", is_admin: false, auth_enabled: true })),
   };
@@ -26,6 +29,8 @@ const agent: AgentDefinition = {
 beforeEach(() => {
   vi.clearAllMocks();
   resetCurrentUserCache();
+  // An older carrier has no list of roles.
+  vi.mocked(api.listAgentRoles).mockRejectedValue(new api.ApiError(404, "Agent 'roles' not found"));
 });
 
 describe("agent max concurrency", () => {
@@ -73,13 +78,38 @@ describe("agent max concurrency", () => {
     ));
   });
 
-  it("sends the roles as a list", async () => {
+  it("picks roles from the list, which has the ones other agents use", async () => {
+    vi.mocked(api.listAgentSummaries).mockResolvedValue([{ id: "x", name: "X", roles: ["tester", "coder"] }] as api.AgentSummary[]);
     const onSave = vi.fn();
-    render(<AgentModal agent={{ ...agent, roles: ["coder"] }} onSave={onSave} onClose={vi.fn()} />);
-    fireEvent.change(screen.getByLabelText(/^Roles/), { target: { value: "coder, developer," } });
+    // A cache of its own: the tests above already loaded the roles.
+    render(
+      <SWRConfig value={{ provider: () => new Map() }}>
+        <AgentModal agent={{ ...agent, roles: ["coder", "legacy"] }} onSave={onSave} onClose={vi.fn()} />
+      </SWRConfig>,
+    );
+    fireEvent.click(await screen.findByRole("checkbox", { name: "tester" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "coder" }));
+    // One the list does not have is kept until somebody clears it.
+    expect(screen.getByRole("checkbox", { name: "legacy" })).toBeChecked();
+    expect(screen.getByRole("group", { name: /^Roles/ }).querySelector("input[type=text]")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
 
     await waitFor(() => expect(onSave).toHaveBeenCalled());
-    expect(api.updateAgent).toHaveBeenCalledWith("pi", expect.objectContaining({ roles: ["coder", "developer"] }));
+    expect(api.updateAgent).toHaveBeenCalledWith("pi", expect.objectContaining({ roles: ["legacy", "tester"] }));
+  });
+
+  it("offers only what the list of roles has, when the carrier has one", async () => {
+    vi.mocked(api.listAgentRoles).mockResolvedValue([
+      { name: "writer", listed: true, agents: 0 }, { name: "gone", listed: false, agents: 1 },
+    ]);
+    render(
+      <SWRConfig value={{ provider: () => new Map() }}>
+        <AgentModal agent={agent} onSave={vi.fn()} onClose={vi.fn()} />
+      </SWRConfig>,
+    );
+    expect(await screen.findByRole("checkbox", { name: "writer" })).not.toBeChecked();
+    expect(screen.queryByRole("checkbox", { name: "gone" })).toBeNull();
+    expect(screen.queryByRole("checkbox", { name: "coder" })).toBeNull();
+    expect(api.listAgentSummaries).not.toHaveBeenCalled();
   });
 });

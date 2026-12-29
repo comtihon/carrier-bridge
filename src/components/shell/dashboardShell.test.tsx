@@ -37,6 +37,7 @@ vi.mock("@/lib/api", async () => {
     listRunners: vi.fn(async () => []),
     getRunner: vi.fn(),
     listRuntimePools: vi.fn(async () => []),
+    getAgent: vi.fn(),
     listMcpIntegrations: vi.fn(async () => []),
     listAgentTools: vi.fn(async () => []),
   };
@@ -277,7 +278,8 @@ describe("the workflow editor", () => {
     rail("Open Workflows");
     fireEvent.click(await screen.findByText("Dependabot"));
     await screen.findByText("Ask");
-    expect(screen.getByRole("button", { name: "Copy id deps" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    fireEvent.click(screen.getByRole("button", { name: "Visual" }));
     fireEvent.click(screen.getByRole("button", { name: /YAML/ }));
     fireEvent.click(screen.getByRole("button", { name: /Visual/ }));
     fireEvent.click(screen.getByTitle("Show the Workflows main screen"));
@@ -288,5 +290,50 @@ describe("the workflow editor", () => {
     fireEvent.change(screen.getByPlaceholderText("Workflow name…"), { target: { value: "Renamed" } });
     rail("Close Workflows");
     await waitFor(() => expect(dialog()).toBeInTheDocument());
+  });
+
+  it("asks about a new workflow once something was chosen, until it is stored", async () => {
+    render(<Dashboard />);
+    rail("Open Workflows");
+    const start = async () => {
+      fireEvent.click(within(panel("Workflows")!).getByRole("button", { name: "New" }));
+      return await screen.findByRole("form", { name: "New workflow" });
+    };
+    const close = () => fireEvent.click(screen.getByTitle("Show the Workflows main screen"));
+    await start();
+    close();
+    expect(dialog()).toBeNull();
+
+    await start();
+    fireEvent.click(screen.getByRole("radio", { name: "Auto" }));
+    close();
+    expect(dialog()).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
+    fireEvent.click(screen.getByRole("button", { name: "Continue to agents" }));
+    close();
+    expect(dialog()).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
+    expect(screen.getByTestId("screen-workflows")).toBeInTheDocument();
+    await act(async () => {});
+  });
+});
+
+describe("the agent editor", () => {
+  it("is not unsaved by being opened, only by an edit", async () => {
+    const agent = { id: "coder", name: "Coder", description: "", default_runtime: "local", agent_input: { model: "m" }, can_edit: true };
+    vi.mocked(api.listAgentSummaries).mockResolvedValue([{ ...agent, runner_id: null, has_prompt: true }] as never);
+    vi.mocked(api.getAgent).mockResolvedValue(agent as never);
+    render(<Dashboard />);
+    rail("Open Agents");
+    fireEvent.click(await screen.findByText("Coder"));
+    const prompt = await screen.findByLabelText("System prompt");
+    fireEvent.click(screen.getByTitle("Show the Agents main screen"));
+    expect(dialog()).toBeNull();
+    expect(prompt).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText("Coder"));
+    fireEvent.change(await screen.findByLabelText("System prompt"), { target: { value: "Be brief" } });
+    rail("Close Agents");
+    expect(dialog()).toBeInTheDocument();
   });
 });
