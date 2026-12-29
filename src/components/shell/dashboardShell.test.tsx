@@ -64,10 +64,24 @@ const rail = (name: string) =>
   fireEvent.click(within(screen.getByRole("navigation", { name: "Panels" })).getByRole("button", { name }));
 const dialog = () => screen.queryByRole("dialog", { name: "Discard unsaved changes?" });
 
+/** The Library is its own main screen: with nothing open its grid has the main area's space. */
+function expectLibraryFills() {
+  expect(screen.queryByRole("main")).toBeNull();
+  expect(panel("Library")!.style.width).toBe("");
+  expect(screen.queryByRole("separator", { name: "Resize Library" })).toBeNull();
+}
+
 async function openScript(name = "Script one") {
   rail("Open Library");
+  return await openScriptRow(name);
+}
+
+async function openScriptRow(name: string) {
   fireEvent.click(await screen.findByText(name));
-  return await screen.findByDisplayValue(name) as HTMLInputElement;
+  const input = await screen.findByDisplayValue(name) as HTMLInputElement;
+  // The editor fills its form in an effect: typing before that would be undone by it.
+  await act(async () => {});
+  return input;
 }
 
 describe("panels", () => {
@@ -111,7 +125,21 @@ describe("panels", () => {
     render(<Dashboard />);
     await openScript();
     fireEvent.click(screen.getByRole("button", { name: "Library" }));
-    expect(screen.getByTestId("screen-library")).toBeInTheDocument();
+    expectLibraryFills();
+  });
+
+  it("gives the Library all free space, and a column's width beside an open script", async () => {
+    render(<Dashboard />);
+    rail("Open Library");
+    await screen.findByText("Script one");
+    expectLibraryFills();
+    await openScriptRow("Script one");
+    expect(screen.getByRole("main")).toBeInTheDocument();
+    expect(panel("Library")!.style.width).not.toBe("");
+    rail("Open Agents");
+    expect(screen.getByRole("main")).toBeInTheDocument();
+    expect(panel("Agents")!.style.width).not.toBe("");
+    await act(async () => {});
   });
 
   it("resizes with the keyboard and the pointer, stores the width and resets it on double-click", async () => {
@@ -170,7 +198,7 @@ describe("unsaved edits", () => {
     fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
     fireEvent.click(screen.getByTitle("Close editor"));
     fireEvent.click(screen.getByRole("button", { name: "Discard changes" }));
-    expect(screen.getByTestId("screen-library")).toBeInTheDocument();
+    expectLibraryFills();
   });
 
   it("of a machine ask before another machine, and before its panel closes it", async () => {
