@@ -1,7 +1,5 @@
-import { Gauge } from "lucide-react";
 import { clsx } from "clsx";
-import type { QuotaMeter } from "@/lib/api";
-import { quotaText, type AgentState, type AgentStatus } from "@/lib/availability";
+import type { AgentState, AgentStatus } from "@/lib/availability";
 
 const DOT: Record<AgentState, string> = {
   available: "bg-emerald-400",
@@ -34,22 +32,16 @@ export function StatusText({ status, title }: { status: AgentStatus; title?: str
   return <span title={title ?? status.hint} className={TEXT[status.state]}>{status.text}</span>;
 }
 
-/** Whether an agent can start now, how to sign it in, and what is known of its quota. */
-export function AgentStatusLine({ status, quota, title }: {
+/** Whether an agent can start now, and how to sign it in. */
+export function AgentStatusLine({ status, title }: {
   status: AgentStatus;
-  quota?: QuotaMeter[];
   /** What the provider said about the limit. */
   title?: string;
 }) {
   return (
-    <div className="pl-4 text-[10px] text-slate-500">
+    <div className="text-[10px] text-slate-500">
       <p><StatusText status={status} title={title} /></p>
       {status.state === "signed_out" && status.hint && <p>{status.hint}</p>}
-      {quota?.map((meter) => (
-        <p key={meter.id} className={clsx("flex items-center gap-1", (meter.status === "warning" || meter.status === "exceeded") && "text-amber-300")}>
-          <Gauge className="w-3 h-3 shrink-0" />{quotaText(meter)}
-        </p>
-      ))}
     </div>
   );
 }

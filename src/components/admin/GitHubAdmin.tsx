@@ -281,7 +281,8 @@ function GitHubSettingsView({ settings, setupStatus, onSaved, reload }: {
           canSave={canSave}
           notice={notice}
           onSave={() => void save()}
-          onRevert={() => void revert()}
+          onRevert={revert}
+          integration="github"
           removeConsequence="GitHub events are refused and nothing is merged or started from GitHub."
         />
       )}

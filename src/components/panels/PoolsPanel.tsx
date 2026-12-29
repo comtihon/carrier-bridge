@@ -1,34 +1,40 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Boxes, Laptop, Loader2, LogOut, Plus, Trash2 } from "lucide-react";
+import { Boxes, Loader2, Plus, Trash2 } from "lucide-react";
 import { clsx } from "clsx";
 import {
   createRuntimePool, deleteRuntimePool, isSuperAdmin, joinRuntimePool, leaveRuntimePool, listAgents,
   listRuntimePools,
   type AgentDefinition, type CurrentUser, type RuntimePool, type Visibility,
 } from "@/lib/api";
-import { poolMemberStatus, poolStatus } from "@/lib/availability";
+import { poolBadge, type PoolBadge } from "@/lib/availability";
 import { agentDisplayName } from "@/lib/runners";
 import { countsText, platformLabel } from "@/lib/agentUsage";
 import { PanelOrSection } from "./dock";
 import { VisibilityBadge, VisibilityControl, canEdit, useCurrentUser, useTeams } from "../Visibility";
 import { SourceBadge, SourceNotice } from "../SourceBadge";
-import { AgentStatusLine, StatusDot } from "../AgentStatusLine";
 
 /**
  * Runtime pools: sets of runner agents that pool agents (`default_runtime:
  * "pool"`) run on — typically a team's pool of its members' machines.
  *
- * A card shows how many members can start work now, each member's machine,
- * owner, state and quota, and the unfinished runs holding it (a run keeps its member for
- * all its steps). Only an agent's owner can add it ("Add my agent": their
+ * A card's badge counts the members that can start work now; its colour is the
+ * pool's status, and hovering it says why the others cannot. A member's row is
+ * its agent, machine and owner. Only an agent's owner can add it ("Add my agent": their
  * runner agents not in the pool yet), private agents included; the owner, the
  * pool's editors and its team's admins can remove one. Online state changes on
  * its own, so the list reloads on a slow interval.
  */
 
 const RELOAD_MS = 15_000;
+
+const BADGE: Record<PoolBadge["tone"], string> = {
+  all: "border-emerald-700 bg-emerald-950/50 text-emerald-300",
+  some: "border-yellow-700 bg-yellow-950/40 text-yellow-300",
+  none: "border-orange-700 bg-orange-950/40 text-orange-300",
+  offline: "border-slate-700 text-slate-500",
+};
 
 export function PoolsPanel({ onClose, reloadToken, embedded }: {
   onClose: () => void;
@@ -135,7 +141,7 @@ function PoolCard({ pool, me, now, ownAgents, act }: {
   const editable = canEdit(pool) && !managed;
   const [joinId, setJoinId] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const status = poolStatus(pool, now);
+  const badge = poolBadge(pool, now);
   const memberIds = new Set(pool.members.map((m) => m.agent_id));
   const joinable = managed ? [] : ownAgents.filter((a) => !memberIds.has(a.id));
   const ownIds = new Set(ownAgents.map((a) => a.id));
@@ -146,11 +152,9 @@ function PoolCard({ pool, me, now, ownAgents, act }: {
       <div className="flex items-center gap-1.5 min-w-0">
         <Boxes className="w-3.5 h-3.5 shrink-0 text-teal-400" />
         <p className="flex-1 text-xs font-semibold text-slate-200 truncate" title={pool.description ?? pool.id}>{pool.name || pool.id}</p>
-        <span data-testid="pool-online"
-          title={status.title}
-          className={clsx("shrink-0 px-1 rounded-sm border text-[10px]",
-            status.usable ? "border-emerald-800 text-emerald-300" : "border-slate-700 text-slate-500")}>
-          {status.text}
+        <span data-testid="pool-badge" data-tone={badge.tone} role="img" aria-label={badge.title} title={badge.title}
+          className={clsx("shrink-0 px-1 rounded-sm border text-[10px]", BADGE[badge.tone])}>
+          {badge.text}
         </span>
         <VisibilityBadge resource={pool} />
         <SourceBadge source={pool.source} />
@@ -186,36 +190,21 @@ function PoolCard({ pool, me, now, ownAgents, act }: {
       <ul className="space-y-1">
         {pool.members.length === 0 && <li className="text-[10px] text-slate-600 italic">No members yet</li>}
         {pool.members.map((m) => {
-          const memberStatus = poolMemberStatus(m, now);
-          const removable = !managed && (ownIds.has(m.agent_id) || editable || teamAdmin);
+          const own = ownIds.has(m.agent_id);
+          const removable = !managed && (own || editable || teamAdmin);
+          const agent = m.acp_agent ? agentDisplayName(m.acp_agent) : (m.name ?? m.agent_id);
           return (
-            <li key={m.agent_id} className="space-y-0.5" data-testid={`member-${m.agent_id}`}>
-              <div className="flex items-center gap-1.5 text-[11px] text-slate-300 min-w-0">
-                <StatusDot status={memberStatus} />
-                <Laptop className="w-3 h-3 shrink-0 text-slate-500" />
-                <span className="truncate flex-1" title={m.name ?? m.agent_id}>
-                  {m.acp_agent ? agentDisplayName(m.acp_agent) : (m.name ?? m.agent_id)}
-                  {m.runner_name && <span className="text-slate-500"> on {m.runner_name}</span>}
-                  {m.platform && <span className="text-slate-600"> · {platformLabel(m.platform)}</span>}
-                </span>
-                {m.runs.length > 0 && (
-                  <span title={m.runs.map((r) => r.run_id).join("\n")}
-                    className="shrink-0 px-1 rounded-sm border border-violet-800 text-[10px] text-violet-300">
-                    {m.runs.length} run{m.runs.length === 1 ? "" : "s"}
-                  </span>
-                )}
-                {removable && (
-                  <button onClick={() => act(() => leaveRuntimePool(pool.id, m.agent_id))}
-                    aria-label={`Remove ${m.agent_id} from ${pool.id}`}
-                    title={ownIds.has(m.agent_id) ? "Take my agent out of this pool" : "Remove from pool"}
-                    className="p-0.5 rounded-sm hover:bg-slate-700 text-slate-500 hover:text-red-400"><LogOut className="w-3 h-3" /></button>
-                )}
-              </div>
-              <p className="pl-4 text-[10px] text-slate-500">
-                {m.owner_name ? <>owner <span className="text-slate-400">{m.owner_name}</span></> : null}
-                {m.visibility === "private" && <span className="text-slate-600"> · private</span>}
-              </p>
-              <AgentStatusLine status={memberStatus} quota={m.quota} />
+            <li key={m.agent_id} className="flex items-center gap-1.5 text-[11px] min-w-0" data-testid={`member-${m.agent_id}`}>
+              <span className="shrink-0 max-w-20 truncate text-slate-200" title={m.name ?? m.agent_id}>{agent}</span>
+              <span className="flex-1 min-w-0 truncate text-slate-400" title={m.runner_name ?? undefined}>{m.runner_name ?? "machine gone"}</span>
+              <span className="min-w-0 max-w-20 truncate text-slate-500" title={m.owner_name ?? undefined}>{m.owner_name}</span>
+              {removable && (
+                <button onClick={() => act(() => leaveRuntimePool(pool.id, m.agent_id))}
+                  aria-label={own ? `Leave ${pool.id} with ${m.agent_id}` : `Remove ${m.agent_id} from ${pool.id}`}
+                  className="shrink-0 px-1 rounded-sm border border-slate-700 text-[10px] text-slate-400 hover:bg-slate-800 hover:text-red-300">
+                  {own ? "Leave" : "Remove"}
+                </button>
+              )}
             </li>
           );
         })}

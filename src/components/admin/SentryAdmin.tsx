@@ -203,7 +203,8 @@ export function SentryAdmin({ onOpenWorkflow }: {
           canSave={canSave}
           notice={notice}
           onSave={() => void save()}
-          onRevert={() => void revert()}
+          onRevert={revert}
+          integration="sentry"
           removeConsequence="Sentry triggers stop firing and Sentry Action steps fail."
         />
       )}

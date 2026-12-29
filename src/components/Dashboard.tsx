@@ -59,6 +59,7 @@ import { SYSTEM_ROW, systemWorkflowLabel } from "@/lib/systemWorkflow";
 import { AgentsPanel } from "./panels/AgentsPanel";
 import { PoolsPanel } from "./panels/PoolsPanel";
 import { RuntimesPanel } from "./panels/RuntimesPanel";
+import { RuntimeConfig } from "./RuntimeConfig";
 import { useRunDeepLink } from "@/lib/runDeepLink";
 import { ConcurrencyPanel } from "./panels/ConcurrencyPanel";
 import { ApproveRunnerDialog, ConnectRunnerDialog, useApproveRunnerDeepLink } from "./RunnerDialogs";
@@ -158,7 +159,7 @@ function useHiddenWorkflows() {
 
 /** Which editor the centre pane shows. */
 type CenterViewName =
-  | "run" | "workflow" | "script" | "event" | "agent" | "datasource" | "approval" | "admin" | "brains";
+  | "run" | "workflow" | "script" | "event" | "agent" | "datasource" | "approval" | "admin" | "brains" | "runtime";
 type CenterView = CenterViewName | null;
 
 export function Dashboard() {
@@ -277,6 +278,8 @@ export function Dashboard() {
   // rather than in the Runners panel so `#approve-runner` works with it closed.
   const [runnerDialog, setRunnerDialog] = useState<"connect" | "approve" | null>(null);
   const [runnersToken, setRunnersToken] = useState(0);
+  // The machine whose configuration the centre pane shows.
+  const [runtimeId, setRuntimeId] = useState<string | null>(null);
   // An app (Immich) that sent its admin here to be connected.
   const [connectApp, setConnectApp] = useState<ConnectAppLink | null>(null);
   const [dsTarget, setDsTarget] = useState<{ datasource: DataSourceDefinition | null } | null>(null);
@@ -771,8 +774,8 @@ export function Dashboard() {
             key={id}
             onClose={() => closePanel(id)}
             onConnect={() => setRunnerDialog("connect")}
-            onOpenAgent={handleOpenAgent}
-            onAgentAdded={() => setAgentsToken((t) => t + 1)}
+            onOpen={(runnerId) => { setRuntimeId(runnerId); setCenter("runtime"); }}
+            selectedId={center === "runtime" ? runtimeId : null}
             reloadToken={runnersToken}
           />
         );
@@ -846,6 +849,13 @@ export function Dashboard() {
     if (center === "admin" && isSuperAdmin(me)) {
       return <AdminView me={me} tab={adminTab} onTabChange={setAdminTab} onClose={() => setCenter(null)} githubSetup={githubSetup}
         onOpenWorkflow={(wid) => { openPanel("workflows"); void handleEditWorkflow(wid); }} />;
+    }
+    if (center === "runtime" && runtimeId) {
+      return (
+        <RuntimeConfig key={runtimeId} runnerId={runtimeId} onOpenAgent={handleOpenAgent}
+          onClose={() => { setRuntimeId(null); setCenter(null); }}
+          onChanged={() => { setRunnersToken((t) => t + 1); setAgentsToken((t) => t + 1); }} />
+      );
     }
     if (center === "brains") {
       return <BrainsView onClose={() => setCenter(null)} />;
@@ -1003,8 +1013,8 @@ export function Dashboard() {
             <BrainHealthIndicator compact
               active={isSuperAdmin(me) ? adminOpenAt("gbrain") : center === "brains"}
               onClick={isSuperAdmin(me) ? () => toggleAdmin("gbrain") : () => setCenter((c) => toggledCenter<CenterViewName, AdminTab>(c, "brains"))} />
-            <SentryHealthIndicator active={adminOpenAt("integrations")}
-              onClick={isSuperAdmin(me) ? () => toggleAdmin("integrations") : undefined} />
+            <SentryHealthIndicator active={adminOpenAt("sentry")}
+              onClick={isSuperAdmin(me) ? () => toggleAdmin("sentry") : undefined} />
           </div>
         }
         end={
