@@ -4,15 +4,26 @@ import React, { useId, useMemo, useState } from "react";
 import { AlertTriangle, Loader2, Save } from "lucide-react";
 import { clsx } from "clsx";
 import type {
-  DefinitionRepo, DefinitionRepoAuthKind, DefinitionRepoMode, DefinitionRepoWrite, Team, UserInfo, Visibility,
+  DefinitionRepo, DefinitionRepoAuthKind, DefinitionRepoWrite, Team, UserInfo, Visibility,
 } from "@/lib/api";
+import type { SourceOfTruth } from "@/lib/types";
 import {
-  POLL_MAX_S, POLL_MIN_S, newRepoDraft, repoDraftOf, repoPayload, storedSecretSet, validateRepoDraft,
+  POLL_MAX_S, POLL_MIN_S, TRUTH_LABEL, newRepoDraft, repoDraftOf, repoPayload, storedSecretSet, validateRepoDraft,
   type RepoDraft, type RepoSecretDraft, type RepoSecretMode,
 } from "@/lib/definitionRepos";
 import { dsFieldCls, dsFieldMonoCls } from "../fieldStyles";
 
-const MODE_HELP: Record<DefinitionRepoMode, string> = {
+const TRUTH_HELP: Record<SourceOfTruth, string> = {
+  git: "Changes made in git come to carrier. Its items cannot be changed in carrier; duplicate one to customise it.",
+  carrier:
+    "Carrier saves every public and team agent, workflow and script to git after each change. " +
+    "A change made in git is replaced, with a warning.",
+  both:
+    "Changes go both ways, items created in carrier included. An item changed on both sides is marked as a conflict; " +
+    "nothing is overwritten until you choose.",
+};
+
+const MODE_HELP: Record<"read_only" | "read_write", string> = {
   read_only: "Items cannot be changed in carrier; duplicate one to customise it.",
   read_write: "Saving or deleting an agent or workflow in carrier commits and pushes the file to the branch first.",
 };
@@ -26,12 +37,14 @@ const TRUST_WARNING =
  * empty secret field keeps the stored one (it is left out of the PUT), and
  * the field says whether one is set.
  */
-export function DefinitionRepoForm({ repo, meSub, teams, users, onSave, onCancel }: {
+export function DefinitionRepoForm({ repo, meSub, teams, users, withTruth = false, onSave, onCancel }: {
   /** Null: a new repository. */
   repo: DefinitionRepo | null;
   meSub: string | null;
   teams: Team[];
   users: UserInfo[];
+  /** The backend knows "Source of truth"; otherwise the form asks for the mode as before. */
+  withTruth?: boolean;
   onSave: (payload: DefinitionRepoWrite) => Promise<void>;
   onCancel: () => void;
 }) {
@@ -40,7 +53,7 @@ export function DefinitionRepoForm({ repo, meSub, teams, users, onSave, onCancel
   const [touched, setTouched] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const errors = useMemo(() => validateRepoDraft(draft, repo), [draft, repo]);
+  const errors = useMemo(() => validateRepoDraft(draft, repo, withTruth), [draft, repo, withTruth]);
   const shown = touched ? errors : {};
   const set = <K extends keyof RepoDraft>(key: K, value: RepoDraft[K]) => setDraft((d) => ({ ...d, [key]: value }));
 
@@ -51,7 +64,7 @@ export function DefinitionRepoForm({ repo, meSub, teams, users, onSave, onCancel
     setSaving(true);
     setError(null);
     try {
-      await onSave(repoPayload(draft, isNew));
+      await onSave(repoPayload(draft, isNew, withTruth ? { existing: repo } : undefined));
     } catch (err) {
       // Keep the form as typed; the backend's message says what to fix.
       setError(err instanceof Error ? err.message : "Save failed");
@@ -97,14 +110,31 @@ export function DefinitionRepoForm({ repo, meSub, teams, users, onSave, onCancel
         </Row>
       </div>
 
-      <fieldset className="space-y-1">
-        <legend className="text-[11px] font-semibold text-slate-300">Mode</legend>
-        <div className="flex gap-4">
-          <Radio name="mode" checked={draft.mode === "read_only"} onChange={() => set("mode", "read_only")} label="Read-only" />
-          <Radio name="mode" checked={draft.mode === "read_write"} onChange={() => set("mode", "read_write")} label="Read-write" />
-        </div>
-        <p className="text-[10px] text-slate-500">{MODE_HELP[draft.mode]}</p>
-      </fieldset>
+      {withTruth ? (
+        <fieldset className="space-y-1">
+          <legend className="text-[11px] font-semibold text-slate-300">Source of truth</legend>
+          <div className="flex gap-4">
+            {(["git", "carrier", "both"] as const).map((t) => (
+              <Radio key={t} name="source-of-truth" checked={draft.sourceOfTruth === t} onChange={() => set("sourceOfTruth", t)}
+                label={TRUTH_LABEL[t]} />
+            ))}
+          </div>
+          <p className="text-[10px] text-slate-500">{TRUTH_HELP[draft.sourceOfTruth]}</p>
+          {repo?.mode === "read_write" && draft.sourceOfTruth === "both" && (
+            <Check label="Send items created in carrier too" checked={draft.sendNewItems} onChange={(v) => set("sendNewItems", v)}
+              hint="Until now this repository only gets edits of the items it brought. This cannot be set back to edits only." />
+          )}
+        </fieldset>
+      ) : (
+        <fieldset className="space-y-1">
+          <legend className="text-[11px] font-semibold text-slate-300">Mode</legend>
+          <div className="flex gap-4">
+            <Radio name="mode" checked={draft.mode === "read_only"} onChange={() => set("mode", "read_only")} label="Read-only" />
+            <Radio name="mode" checked={draft.mode === "read_write"} onChange={() => set("mode", "read_write")} label="Read-write" />
+          </div>
+          <p className="text-[10px] text-slate-500">{MODE_HELP[draft.mode === "read_write" ? "read_write" : "read_only"]}</p>
+        </fieldset>
+      )}
 
       <fieldset className="space-y-1">
         <legend className="text-[11px] font-semibold text-slate-300">Visibility of its items</legend>
@@ -137,7 +167,12 @@ export function DefinitionRepoForm({ repo, meSub, teams, users, onSave, onCancel
             )}
           </Row>
         )}
-        <p className="text-[10px] text-slate-500">Every item from the repository gets this visibility, whatever its file says.</p>
+        {shown.visibility && <p className="text-[10px] text-red-400">{shown.visibility}</p>}
+        <p className="text-[10px] text-slate-500">
+          {!withTruth || draft.sourceOfTruth === "git" ? "Every item from the repository gets this visibility, whatever its file says."
+            : draft.visibility === "team" ? "Only this team's items are saved to the repository."
+              : "Public items and those of every team are saved to the repository; private ones never are."}
+        </p>
       </fieldset>
 
       <div className="space-y-1.5">
