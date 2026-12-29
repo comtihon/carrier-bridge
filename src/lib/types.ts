@@ -868,12 +868,18 @@ export interface DefaultWorkflowEntry {
   installed_version?: string | null;
   /** "global" or a team id: whose brain these defaults belong to. */
   scope?: string | null;
+  /** One for all brains on the same server; `scope` may then be another brain than was asked for. */
+  per_server?: boolean;
+  /** Workflow ids of left-over copies of a per-server workflow in other scopes. */
+  duplicates?: string[];
 }
 
 /** `POST /integrations/{integration}/default-workflows/recreate`. */
 export interface RecreateDefaultWorkflowsResult {
   recreated: string[];
   created: string[];
+  /** Switched on because they took over work of a workflow that was on. */
+  switched_on?: string[];
 }
 
 /** One entry of the step-type catalogue (`GET /step-types`). */

@@ -14,6 +14,7 @@ import {
   OverrideActions, SecretFieldEditor, secretDraftDirty, secretInputOf, SourceNote, StatusPill,
   type SecretDraft,
 } from "./IntegrationSettingsParts";
+import { GbrainServerJobs } from "./GbrainServerJobs";
 import { IntegrationDefaultWorkflows } from "./IntegrationDefaultWorkflows";
 import { authDraftDirty, authDraftOf, authProblem, authUpdateOf, GbrainAuthEditor, type GbrainAuthDraft } from "./GbrainAuthEditor";
 
@@ -93,7 +94,10 @@ export function GbrainAdmin({ canConfigure = true, onOpenWorkflow }: {
           {!overview?.legacy && <TeamBrains />}
           {/* Seeded once a brain is connected; only integration admins get here. */}
           {overview && overview.brains.length > 0 && (
-            <GbrainDefaultWorkflows overview={overview} onOpenWorkflow={onOpenWorkflow} />
+            <>
+              <GbrainServerJobs overview={overview} />
+              <GbrainDefaultWorkflows overview={overview} onOpenWorkflow={onOpenWorkflow} />
+            </>
           )}
         </>
       )}
