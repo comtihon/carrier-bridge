@@ -158,6 +158,14 @@ export function GitHubRulesEditor() {
               onChange={(e) => change({ ...draft, research: e.target.value })} />
           </Field>
         )}
+        {(newer || draft.lookup !== "") && (
+          <Field label="Repositories where agents may look up how things run"
+            hint="owner/name, no patterns, e.g. the one with your infrastructure. An agent with the role repository-researcher reads them when coder or reviewer ask, only for branches of private repositories of the same owner. Do not name one that holds secrets.">
+            <input aria-label="Repositories where agents may look up how things run" className={dsFieldMonoCls}
+              placeholder="acme/infrastructure (empty: none)" value={draft.lookup}
+              onChange={(e) => change({ ...draft, lookup: e.target.value })} />
+          </Field>
+        )}
       </fieldset>
 
       {stale && (
