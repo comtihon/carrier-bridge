@@ -113,6 +113,9 @@ async function openScriptRow(name: string) {
 describe("panels", () => {
   it("opens one at a time and shows its main screen", async () => {
     render(<Dashboard />);
+    expect(screen.getByTestId("screen-home")).toBeInTheDocument();
+    expect(panel("Runs")).toBeNull();
+    rail("Open Runs");
     expect(screen.getByTestId("screen-runs")).toBeInTheDocument();
     expect(screen.queryByText(/LangGraph/)).toBeNull();
     rail("Open Agents");
@@ -124,6 +127,7 @@ describe("panels", () => {
 
   it("keeps pinned panels, also after a reload", async () => {
     const { unmount } = render(<Dashboard />);
+    rail("Open Runs");
     fireEvent.click(screen.getByRole("button", { name: "Pin Runs" }));
     rail("Open Agents");
     rail("Open Events");
@@ -138,6 +142,7 @@ describe("panels", () => {
 
   it("closes the editor with the panel it was opened from, but not with another one", async () => {
     render(<Dashboard />);
+    rail("Open Runs");
     fireEvent.click(screen.getByRole("button", { name: "Pin Runs" }));
     await openScript();
     rail("Close Runs");
@@ -170,6 +175,7 @@ describe("panels", () => {
 
   it("resizes with the keyboard and the pointer, stores the width and resets it on double-click", async () => {
     render(<Dashboard />);
+    rail("Open Runs");
     const handle = screen.getByRole("separator", { name: "Resize Runs" });
     fireEvent.keyDown(handle, { key: "ArrowRight" });
     expect(panel("Runs")).toHaveStyle({ width: "272px" });
@@ -441,13 +447,12 @@ describe("without an open panel", () => {
   it("leads back to the overview from what was opened there", async () => {
     vi.mocked(getStatistics).mockImplementation(async (path) => ({
       period: "24h", from: "2026-01-01T00:00:00Z", to: "2026-01-02T00:00:00Z", include_system: false, recorded_since: "2025-01-01T00:00:00Z",
-      tokens: { input: 0, cached_input: 0, output: 0, total: 0 }, tokens_by_workflow: [], series: [], bucket: "hour", active_now: 0, runs_since: null,
+      tokens: { input: 0, cached_input: 0, output: 0, total: 0 }, tokens_by_workflow: [],
       totals: { runs: 0, succeeded: 0, failed: 0, cancelled: 0, rejected: 0, average_seconds: null },
       agents: path === "agents" ? [{ id: "a", name: "Coder", steps: 2, tokens: { input: 0, cached_input: 0, output: 0, total: 5 } }] : [],
     }) as never);
     vi.mocked(api.getAgent).mockResolvedValue({ id: "a", name: "Coder" } as never);
     render(<SWRConfig value={{ provider: () => new Map() }}><Dashboard /></SWRConfig>);
-    rail("Close Runs");
     fireEvent.click(await screen.findByRole("button", { name: "Coder" }));
     fireEvent.click(await screen.findByRole("button", { name: "Back to Overview" }));
     expect(await screen.findByText("Last 24 hours")).toBeInTheDocument();
