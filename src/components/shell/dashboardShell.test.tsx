@@ -86,10 +86,15 @@ const rail = (name: string) =>
   fireEvent.click(within(screen.getByRole("navigation", { name: "Panels" })).getByRole("button", { name }));
 const dialog = () => screen.queryByRole("dialog", { name: "Discard unsaved changes?" });
 
+/** `findBy` answers when the page has changed, which can be before the effects of that render ran. */
+const settled = () => act(async () => {});
+
 async function openScript(name = "Script one") {
   rail("Open Library");
   fireEvent.click(await screen.findByText(name));
-  return await screen.findByDisplayValue(name) as HTMLInputElement;
+  const field = await screen.findByDisplayValue(name) as HTMLInputElement;
+  await settled();
+  return field;
 }
 
 describe("panels", () => {
@@ -207,7 +212,9 @@ describe("unsaved edits", () => {
     render(<Dashboard />);
     rail("Open Runtimes");
     fireEvent.click(await screen.findByText("Machine one"));
-    fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "Edited" } });
+    const name = await screen.findByLabelText("Name");
+    await settled();
+    fireEvent.change(name, { target: { value: "Edited" } });
     fireEvent.click(screen.getByText("Machine two"));
     expect(dialog()).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Keep editing" }));
@@ -237,6 +244,7 @@ describe("unsaved edits", () => {
     fireEvent.change(screen.getByDisplayValue('output = "one"'), { target: { value: "output = 42" } });
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     await screen.findByText(/^Saved/);
+    await settled();
     expect(screen.getByDisplayValue("output = 42")).toBeInTheDocument();
     rail("Open Agents");
     expect(dialog()).toBeNull();
@@ -254,6 +262,7 @@ describe("unsaved edits", () => {
     fireEvent.change(await screen.findByDisplayValue("Orders"), { target: { value: "Orders 2" } });
     fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
     await screen.findByText(/^Saved/);
+    await settled();
     fireEvent.click(screen.getByTitle("Close editor"));
     expect(dialog()).toBeNull();
     expect(screen.getByTestId("screen-events")).toBeInTheDocument();
