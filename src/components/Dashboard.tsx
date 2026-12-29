@@ -58,6 +58,7 @@ import { WorkflowsPanel } from "./panels/WorkflowsPanel";
 import { BackBar, ShellNavContext, type ItemRef, type NewKind, type ShellNav } from "./shell/nav";
 import { PanelScreen } from "./shell/panelScreens";
 import { activatePanelIn, activePanel, closePanelIn, fillingPanel, openPanelIn, togglePinIn, type DockState } from "./shell/panelLayout";
+import { TEAM_KEY } from "./screens/TeamScreen";
 import { UnsavedChangesProvider, useUnsavedFlag, useUnsavedGuard } from "./shell/unsavedChanges";
 import { useDockState, usePanelWidths } from "./shell/usePanelDock";
 import { useLatestCallback } from "@/hooks/useLatestCallback";
@@ -233,6 +234,8 @@ function DashboardShell() {
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const center = main.view;
   const guard = useUnsavedGuard();
+  const [screenState] = useState(() => new Map<string, unknown>());
+  const [teamPageToken, setTeamPageToken] = useState(0);
 
   // ── Workflow definitions state ────────────────────────────────────────────
   const [wfList, setWfList]           = useState<WorkflowDefinition[]>([]);
@@ -259,15 +262,22 @@ function DashboardShell() {
   // The workflow being duplicated (dialog open), and what the editor strip says afterwards.
   const [duplicating, setDuplicating] = useState<({ id: string; name: string } & IntegrationWorkflowFields) | null>(null);
   const [editorNotice, setEditorNotice] = useState<string | null>(null);
-  // Teams are managed by super admins (all of them) and team admins (their own).
+  // Teams are managed by super admins (all of them) and team admins (their own); members see theirs.
   const me = useCurrentUser();
   const canManageTeams = isSuperAdmin(me) || isTeamAdmin(me);
+  const canSeeTeams = canManageTeams || !!me?.team;
   const approvalsHidden = me?.approvals === "none";
-  const hiddenPanels = useMemo(() => new Set<PanelId>([
-    ...(canManageTeams ? [] : ["teams" as const]), ...(approvalsHidden ? ["approvals" as const] : []),
-  ]), [canManageTeams, approvalsHidden]);
+  /** Panels the user does not have. */
+  const missingPanels = useMemo(() => new Set<PanelId>([
+    ...(canSeeTeams ? [] : ["teams" as const]), ...(approvalsHidden ? ["approvals" as const] : []),
+  ]), [canSeeTeams, approvalsHidden]);
+  /** Those without an icon: members open their team from the team tag. */
+  const hiddenIcons = useMemo(
+    () => new Set<PanelId>([...missingPanels, ...(canManageTeams ? [] : ["teams" as const])]),
+    [missingPanels, canManageTeams],
+  );
   /** The panel used last, of those the user has: a pinned one can be taken away. */
-  const active = activePanel({ ...dock, open: dock.open.filter((id) => !hiddenPanels.has(id)) });
+  const active = activePanel({ ...dock, open: dock.open.filter((id) => !missingPanels.has(id)) });
   // Users and the login script: super admins only, in the centre pane.
   const [adminTab, setAdminTab] = useState<AdminTab>("users");
   const openAdmin = (tab: AdminTab) => show({ view: "admin", owner: null }, () => setAdminTab(tab));
@@ -418,6 +428,14 @@ function DashboardShell() {
       if (change) setDock(change);
       load();
     });
+  }
+
+  /** The rail's team tag: the page of the user's own team, whichever one the page showed last. */
+  function openMyTeam() {
+    show(HOME, () => {
+      screenState.delete(TEAM_KEY);
+      setTeamPageToken((t) => t + 1);
+    }, { dock: (d) => openPanelIn(d, "teams") });
   }
 
   /** Close what is open and show a panel's main screen: the owner's, unless another is given. */
@@ -958,7 +976,7 @@ function DashboardShell() {
 
   // ── Centre pane ───────────────────────────────────────────────────────────
   // Also what an item that is not there (yet) leaves to show.
-  const homeScreen = <PanelScreen panel={active} />;
+  const homeScreen = <PanelScreen key={teamPageToken} panel={active} />;
 
   function renderCenter() {
     if (center === "run") {
@@ -1121,8 +1139,8 @@ function DashboardShell() {
     && (wfAccess.visibility !== storedVisibility || wfAccess.teamId !== (wfOwnership?.team_id ?? "")));
 
   const shownPanels = useMemo(
-    () => PANEL_ORDER.filter((id) => dock.open.includes(id) && !hiddenPanels.has(id)),
-    [dock.open, hiddenPanels],
+    () => PANEL_ORDER.filter((id) => dock.open.includes(id) && !missingPanels.has(id)),
+    [dock.open, missingPanels],
   );
   // The Library's grid is its main screen: with nothing open it has the main area too.
   const filling = fillingPanel(active, center === null, WIDE_PANELS);
@@ -1139,7 +1157,6 @@ function DashboardShell() {
     [widths, filling, dock.pinned, togglePin, showScreen],
   );
 
-  const [screenState] = useState(() => new Map<string, unknown>());
   const navOpenItem = useLatestCallback(openItem);
   const navNewItem = useLatestCallback(newItem);
   const navOpenPanel = useLatestCallback(openPanel);
@@ -1161,10 +1178,10 @@ function DashboardShell() {
           approvals: waitingForMe > 0 ? waitingForMe : undefined,
         }}
         alerts={{ approvals: waitingForMe > 0 ? `${waitingForMe} waiting for you` : undefined }}
-        hidden={hiddenPanels}
+        hidden={hiddenIcons}
         footer={
           <div className="flex flex-col items-center gap-2">
-            <TeamTag me={me} />
+            <TeamTag me={me} onOpen={openMyTeam} />
             <BackendHealthIndicator compact />
             <BrainHealthIndicator compact
               active={isSuperAdmin(me) ? adminOpenAt("gbrain") : center === "brains"}

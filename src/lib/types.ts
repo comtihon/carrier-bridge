@@ -725,6 +725,7 @@ export interface DefinitionRepoProblem {
 export interface DefinitionRepoCounts {
   agents?: number;
   workflows?: number;
+  scripts?: number;
   pools?: number;
   runners?: number;
 }

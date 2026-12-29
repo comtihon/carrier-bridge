@@ -1,5 +1,7 @@
 "use client";
 
+import { AgentRolesSection } from "./AgentRolesSection";
+import { AutocleanSection } from "./AutocleanSection";
 import { LibrarySearchSettings } from "./LibrarySearchSettings";
 
 /**
@@ -8,6 +10,8 @@ import { LibrarySearchSettings } from "./LibrarySearchSettings";
  * nothing, when the backend does not have the setting) and add it to `SECTIONS`.
  */
 const SECTIONS: Array<{ id: string; Section: React.ComponentType }> = [
+  { id: "agent-roles", Section: AgentRolesSection },
+  { id: "autoclean", Section: AutocleanSection },
   { id: "library", Section: LibrarySearchSettings },
 ];
 
