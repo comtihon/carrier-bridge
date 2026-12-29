@@ -540,7 +540,8 @@ function DashboardShell() {
   // ── Held deletions ────────────────────────────────────────────────────────
 
   const handleApprovalDecided = useCallback((updated: ApprovalCaseSummary) => {
-    setApprovalCase(updated);
+    // Another case may have been opened before the answer came.
+    setApprovalCase((prev) => (prev?.id === updated.id ? updated : prev));
     // The queue and the rail badge both counted this case as open a moment
     // ago; neither watches the centre pane, so tell them.
     setApprovalsToken((t) => t + 1);
@@ -772,22 +773,26 @@ function DashboardShell() {
     );
   };
 
-  // ── Script library ────────────────────────────────────────────────────────
-  const handleScriptSaved = useCallback((script: ScriptDefinition) => {
+  // ── Saved items ───────────────────────────────────────────────────────────
+  // A save can end after its item was left for another one, or for another new
+  // one, which has no id to tell it by. So each handler gets what the editor was
+  // showing when the save began, and only updates the main area if that is still
+  // there. The list is refreshed either way.
+  const handleScriptSaved = (saved: ScriptDraft, script: ScriptDefinition) => {
     // A brand-new script gains an id — keep editing the same document.
     // Ownership too: a new script comes back with its owner and visibility.
-    setScriptDraft((prev) => (prev ? {
+    setScriptDraft((prev) => (prev === saved ? {
       id: script.id, name: script.name, description: script.description ?? "", code: script.code, ...ownershipOf(script),
     } : prev));
     setLibraryToken((t) => t + 1);
-  }, []);
+  };
 
   // ── Agents ────────────────────────────────────────────────────────────────
-  const handleAgentSaved = useCallback((agent: AgentDefinition) => {
+  const handleAgentSaved = (saved: { agent: AgentDefinition | null }, agent: AgentDefinition) => {
     // Adopt what came back so a second Save updates it instead of re-creating.
-    setAgentTarget((prev) => (prev && prev.agent === null ? { agent } : prev));
+    setAgentTarget((prev) => (prev === saved && prev.agent === null ? { agent } : prev));
     setAgentsToken((t) => t + 1);
-  }, []);
+  };
 
   // ── Runners ───────────────────────────────────────────────────────────────
   useApproveRunnerDeepLink(() => {
@@ -798,18 +803,18 @@ function DashboardShell() {
   useConnectAppDeepLink(setConnectApp);
 
   // ── Datasources ───────────────────────────────────────────────────────────
-  const handleDatasourceSaved = useCallback((datasource: DataSourceDefinition) => {
-    setDsTarget((prev) => (prev && prev.datasource === null ? { datasource } : prev));
+  const handleDatasourceSaved = (saved: { datasource: DataSourceDefinition | null }, datasource: DataSourceDefinition) => {
+    setDsTarget((prev) => (prev === saved && prev.datasource === null ? { datasource } : prev));
     setDsToken((t) => t + 1);
-  }, []);
+  };
 
-  const handleEventSaved = useCallback((event: EventDefinition) => {
+  const handleEventSaved = (saved: EventDraft, event: EventDefinition) => {
     // A create hands back the stored event: adopt it so the next Save updates
     // that event instead of trying to create it a second time. One that already
     // had an id keeps its draft, so an edit in progress is not rewound.
-    setEventDraft((prev) => (prev && prev.id === null ? eventToDraft(event) : prev));
+    setEventDraft((prev) => (prev === saved && prev.id === null ? eventToDraft(event) : prev));
     setEventsToken((t) => t + 1);
-  }, []);
+  };
 
   // ── Panels ────────────────────────────────────────────────────────────────
   function renderPanel(id: PanelId) {
@@ -1071,7 +1076,7 @@ function DashboardShell() {
         <AgentEditor
           key={agentTarget.agent?.id ?? "new-agent"}
           agent={agentTarget.agent}
-          onSave={handleAgentSaved}
+          onSave={(agent) => handleAgentSaved(agentTarget, agent)}
           onClose={closeItem}
         />
       );
@@ -1081,7 +1086,7 @@ function DashboardShell() {
         <DatasourceEditor
           key={dsTarget.datasource?.id ?? "new-datasource"}
           datasource={dsTarget.datasource}
-          onSave={handleDatasourceSaved}
+          onSave={(datasource) => handleDatasourceSaved(dsTarget, datasource)}
           onClose={closeItem}
         />
       );
@@ -1091,7 +1096,7 @@ function DashboardShell() {
         <EventEditor
           key={eventDraft.id ?? "new-event"}
           draft={eventDraft}
-          onSaved={handleEventSaved}
+          onSaved={(event) => handleEventSaved(eventDraft, event)}
           onClose={closeItem}
         />
       );
@@ -1101,7 +1106,7 @@ function DashboardShell() {
         <ScriptEditor
           key={scriptDraft.id ?? "new-script"}
           draft={scriptDraft}
-          onSaved={handleScriptSaved}
+          onSaved={(script) => handleScriptSaved(scriptDraft, script)}
           onClose={closeItem}
         />
       );
