@@ -6,6 +6,7 @@ import {
   previewAutoclean, saveAutocleanSettings,
   type AutocleanPreview, type AutocleanSettings, type CleanMode, type CleanPreviewPart, type CleanRule, type RunCleanRule,
 } from "@/lib/autocleanApi";
+import { isApiStatus } from "@/lib/api";
 import { autocleanProblems, deletesAnything, needsDays, runRuleText } from "@/lib/autoclean";
 import { useAutocleanOverview, useAutocleanSettings } from "@/hooks/useAutoclean";
 import { ModalShell } from "../IntegrationWorkflows";
@@ -21,20 +22,35 @@ const errorBox = "text-[11px] text-red-400 bg-red-950/30 border border-red-800 r
 /** Administration > General: what carrier deletes by itself. Nothing on a carrier that does not. */
 export function AutocleanSection() {
   const { data: stored, error, mutate } = useAutocleanSettings();
+  const [outdated, setOutdated] = useState(false);
+
+  /** Of two people who change the rules at once, the second starts again from what the first saved. */
+  async function save(value: AutocleanSettings, version: number) {
+    setOutdated(false);
+    try {
+      await mutate(await saveAutocleanSettings(value, version), { revalidate: false });
+    } catch (err) {
+      if (!isApiStatus(err, 409)) throw err;
+      await mutate();
+      setOutdated(true);
+    }
+  }
+
   if (stored === null || (stored === undefined && !error)) return null;
   return (
     <GeneralSection title="Automatic cleanup"
       description="Deletes scripts, agents and runs nobody needs any more, by the rules you set here. Checked every few hours. Everything is off at first.">
       {error && <p role="alert" className={errorBox}>{(error as Error).message}</p>}
-      {stored && (
-        <AutocleanForm key={JSON.stringify(stored)} stored={stored} onSaved={(saved) => mutate(saved, { revalidate: false })} />
+      {outdated && (
+        <p role="alert" className={errorBox}>Somebody changed the rules meanwhile, so yours were not saved. These are the current ones.</p>
       )}
+      {stored && <AutocleanForm key={stored.version} stored={stored.value} onSave={(value) => save(value, stored.version)} />}
       {stored && <AutocleanHistory />}
     </GeneralSection>
   );
 }
 
-function AutocleanForm({ stored, onSaved }: { stored: AutocleanSettings; onSaved: (saved: AutocleanSettings) => unknown }) {
+function AutocleanForm({ stored, onSave }: { stored: AutocleanSettings; onSave: (value: AutocleanSettings) => Promise<void> }) {
   const [draft, setDraft] = useState(stored);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -53,7 +69,7 @@ function AutocleanForm({ stored, onSaved }: { stored: AutocleanSettings; onSaved
     setError(null);
     try {
       if (deletes) setAsked({ settings: draft, preview: await previewAutoclean(draft) });
-      else await onSaved(await saveAutocleanSettings(draft));
+      else await onSave(draft);
     } catch (err) {
       setError(messageOf(err));
     } finally {
@@ -93,7 +109,7 @@ function AutocleanForm({ stored, onSaved }: { stored: AutocleanSettings; onSaved
       </div>
       {asked && (
         <PreviewDialog {...asked} trashDays={overview?.trash_days ?? 30} onClose={() => setAsked(null)}
-          onConfirm={async () => { await onSaved(await saveAutocleanSettings(asked.settings)); setAsked(null); }} />
+          onConfirm={async () => { await onSave(asked.settings); setAsked(null); }} />
       )}
     </form>
   );

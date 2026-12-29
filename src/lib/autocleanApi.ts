@@ -1,4 +1,4 @@
-/** Automatic cleanup of scripts, agents and runs: `/autoclean` (super admins). */
+/** Automatic cleanup of scripts, agents and runs: `/autoclean`, its rules in `/settings/autoclean` (super admins). */
 import { isApiStatus, request } from "./api";
 
 export type CleanMode = "disabled" | "unused" | "unreferenced" | "both";
@@ -23,6 +23,12 @@ export interface AutocleanSettings {
   scripts: CleanRule;
   agents: CleanRule;
   runs: RunCleanRule;
+}
+
+/** The rules as stored; `version` goes back with a change, so that nobody overwrites another's. */
+export interface AutocleanRules {
+  value: AutocleanSettings;
+  version: number;
 }
 
 export type CleanKind = "script" | "agent" | "run";
@@ -77,20 +83,21 @@ export interface CleanPin {
 }
 
 const AUTOCLEAN = "/autoclean";
+const RULES = "/settings/autoclean";
 const pinPath = (kind: CleanKind, id: string) => `${AUTOCLEAN}/pins/${kind}/${encodeURIComponent(id)}`;
 
 /** Null on a carrier without automatic cleanup. */
-export async function getAutocleanSettings(): Promise<AutocleanSettings | null> {
+export async function getAutocleanSettings(): Promise<AutocleanRules | null> {
   try {
-    return await request<AutocleanSettings>(`${AUTOCLEAN}/settings`);
+    return await request<AutocleanRules>(RULES);
   } catch (err) {
     if (isApiStatus(err, 404)) return null;
     throw err;
   }
 }
 
-export async function saveAutocleanSettings(settings: AutocleanSettings): Promise<AutocleanSettings> {
-  return request<AutocleanSettings>(`${AUTOCLEAN}/settings`, { method: "PUT", body: JSON.stringify(settings) });
+export async function saveAutocleanSettings(value: AutocleanSettings, version: number): Promise<AutocleanRules> {
+  return request<AutocleanRules>(RULES, { method: "PUT", body: JSON.stringify({ value, version }) });
 }
 
 /** What these settings would delete now. Deletes nothing. */

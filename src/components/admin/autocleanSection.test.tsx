@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { SWRConfig } from "swr";
 
 vi.mock("@/lib/autocleanApi", () => ({
-  getAutocleanSettings: vi.fn(), saveAutocleanSettings: vi.fn(async (s: unknown) => s), previewAutoclean: vi.fn(),
+  getAutocleanSettings: vi.fn(), saveAutocleanSettings: vi.fn(async (value: unknown, version: number) => ({ value, version: version + 1 })), previewAutoclean: vi.fn(),
   getAutocleanOverview: vi.fn(), listAutocleanLog: vi.fn(), listAutocleanTrash: vi.fn(),
   restoreFromTrash: vi.fn(), listCleanPins: vi.fn(), setCleanPin: vi.fn(async () => {}),
 }));
@@ -11,7 +11,7 @@ vi.mock("@/components/Visibility", () => ({ useCurrentUser: vi.fn() }));
 
 import * as api from "@/lib/autocleanApi";
 import type { AutocleanSettings } from "@/lib/autocleanApi";
-import type { CurrentUser } from "@/lib/api";
+import { ApiError, type CurrentUser } from "@/lib/api";
 import { useCurrentUser } from "../Visibility";
 import { NeverCleanToggle } from "../NeverCleanToggle";
 import { AutocleanSection } from "./AutocleanSection";
@@ -29,7 +29,7 @@ const click = (name: string | RegExp) => fireEvent.click(screen.getByRole("butto
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(api.getAutocleanSettings).mockResolvedValue(OFF);
+  vi.mocked(api.getAutocleanSettings).mockResolvedValue({ value: OFF, version: 3 });
   vi.mocked(api.getAutocleanOverview).mockResolvedValue({ last_run: null, usage_known: true, trash: 1, trash_days: 30 });
   vi.mocked(api.listCleanPins).mockResolvedValue([{ kind: "script", id: "norm", by: "Admin", at: NOW }]);
   vi.mocked(api.listAutocleanTrash).mockResolvedValue([
@@ -67,7 +67,7 @@ describe("automatic cleanup", () => {
     click("Preview and save");
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: /^Save and let carrier/ }));
     const wanted = { ...OFF, scripts: { mode: "unreferenced", days: 90 } };
-    await waitFor(() => expect(api.saveAutocleanSettings).toHaveBeenCalledWith(wanted));
+    await waitFor(() => expect(api.saveAutocleanSettings).toHaveBeenCalledWith(wanted, 3));
     expect(api.previewAutoclean).toHaveBeenLastCalledWith(wanted);
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   });
@@ -82,12 +82,24 @@ describe("automatic cleanup", () => {
   });
 
   it("saves without a preview when every rule is off", async () => {
-    vi.mocked(api.getAutocleanSettings).mockResolvedValue({ ...OFF, agents: { mode: "unused", days: 60 } });
+    vi.mocked(api.getAutocleanSettings).mockResolvedValue({ value: { ...OFF, agents: { mode: "unused", days: 60 } }, version: 3 });
     show();
     fireEvent.change(await screen.findByLabelText("Agents"), { target: { value: "disabled" } });
     click("Save");
     await waitFor(() => expect(api.saveAutocleanSettings).toHaveBeenCalledTimes(1));
     expect(api.previewAutoclean).not.toHaveBeenCalled();
+  });
+
+  it("shows the current rules when somebody else changed them meanwhile", async () => {
+    const theirs = { ...OFF, scripts: { mode: "both" as const, days: 30 } };
+    vi.mocked(api.getAutocleanSettings).mockResolvedValueOnce({ value: { ...OFF, agents: { mode: "unused", days: 60 } }, version: 3 })
+      .mockResolvedValue({ value: theirs, version: 4 });
+    vi.mocked(api.saveAutocleanSettings).mockRejectedValueOnce(new ApiError(409, "version"));
+    show();
+    fireEvent.change(await screen.findByLabelText("Agents"), { target: { value: "disabled" } });
+    click("Save");
+    expect(await screen.findByText(/Somebody changed the rules meanwhile/)).toBeInTheDocument();
+    expect(screen.getByLabelText("Scripts")).toHaveValue("both");
   });
 
   it("does not take a rule for runs that says nothing or cannot match", async () => {
