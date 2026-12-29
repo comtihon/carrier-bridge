@@ -133,6 +133,25 @@ describe("IntegrationDefaultWorkflows", () => {
     expect(within(row).getByTestId("default-workflow-embed-backfill-update")).toHaveTextContent("Update available — recreate");
   });
 
+  it("marks a workflow shared by a server, its left-over copies and what a recreate switched on", async () => {
+    vi.mocked(api.listDefaultWorkflows).mockResolvedValue([
+      { default_key: "embed", workflow_id: "gbrain-embed--t1", state: "default", enabled: true, scope: "t1", per_server: true, duplicates: ["gbrain-embed--t2"] },
+      { default_key: "sync", workflow_id: "gbrain-sync", state: "default", enabled: true, scope: "global", per_server: true },
+      { default_key: "dream", workflow_id: "gbrain-dream", state: "default", enabled: true, scope: "global" },
+    ]);
+    vi.mocked(api.recreateDefaultWorkflows).mockResolvedValue({ recreated: ["gbrain-sync"], created: [], switched_on: ["gbrain-sync"] });
+    fresh(<IntegrationDefaultWorkflows integration="gbrain" />);
+    const embed = await screen.findByTestId("default-workflow-embed");
+    expect(within(embed).getByText("One per server, in another brain")).toBeInTheDocument();
+    expect(embed).toHaveTextContent("Left-over copies, can be deleted: gbrain-embed--t2");
+    expect(within(screen.getByTestId("default-workflow-sync")).getByText("One per server")).toBeInTheDocument();
+    expect(screen.getByTestId("default-workflow-dream")).not.toHaveTextContent(/per server|copies/);
+
+    fireEvent.click(screen.getByRole("button", { name: /Recreate default workflows/ }));
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Recreate" }));
+    expect(await screen.findByText(/Reset 1 and created 0 .* Switched on, .*: gbrain-sync\./)).toBeInTheDocument();
+  });
+
   it("says to connect the integration first on a 409", async () => {
     vi.mocked(api.listDefaultWorkflows).mockRejectedValue(new ApiError(409, "gbrain is not configured for global"));
     fresh(<IntegrationDefaultWorkflows integration="gbrain" />);
