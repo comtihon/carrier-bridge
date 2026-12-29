@@ -1,11 +1,17 @@
 "use client";
 
+import { AgentRolesSection } from "./AgentRolesSection";
+import { AutocleanSection } from "./AutocleanSection";
+
 /**
  * Administration > General: settings that apply to everyone, one section per
  * topic. To add one, write a component that renders a `GeneralSection` (or
  * nothing, when the backend does not have the setting) and add it to `SECTIONS`.
  */
-const SECTIONS: Array<{ id: string; Section: React.ComponentType }> = [];
+const SECTIONS: Array<{ id: string; Section: React.ComponentType }> = [
+  { id: "agent-roles", Section: AgentRolesSection },
+  { id: "autoclean", Section: AutocleanSection },
+];
 
 export function GeneralSection({ title, description, children }: {
   title: string;
