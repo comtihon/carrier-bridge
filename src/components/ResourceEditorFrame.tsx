@@ -28,6 +28,8 @@ export function ResourceEditorFrame({
   minWidth = 380,
   readOnly = false,
   access,
+  aside,
+  footer,
   children,
 }: {
   surface: EditorSurface;
@@ -52,9 +54,19 @@ export function ResourceEditorFrame({
    * admin), so these controls decide their own enablement.
    */
   access?: React.ReactNode;
+  /**
+   * The right column, for what needs the room: a prompt, a list of operations.
+   * Beside the fields when the editor is wide enough, below them otherwise.
+   */
+  aside?: React.ReactNode;
+  /** With `aside`: errors and buttons, below both columns and always in view. */
+  footer?: React.ReactNode;
   children: React.ReactNode;
 }) {
-  const [size, setSize] = useState({ w: initialWidth, h: 0 }); // h=0 means auto
+  const [size, setSize] = useState<{ w: number; h: number | string }>(
+    // 0 = as high as its content; columns that scroll on their own need a height.
+    { w: initialWidth, h: aside ? "85vh" : 0 },
+  );
   const dragRef = useRef<{ startX: number; startY: number; startW: number; startH: number } | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
 
@@ -84,6 +96,18 @@ export function ResourceEditorFrame({
     ? <fieldset disabled className="space-y-4 min-w-0">{children}</fieldset>
     : children;
   const body = access ? <>{access}{fields}</> : fields;
+  // Measured on the editor itself: open panels can leave it narrow on a wide screen.
+  const columns = aside && (
+    <form onSubmit={submit} className="@container flex-1 min-h-0 flex flex-col">
+      <div className="flex-1 min-h-0 overflow-y-auto @3xl:overflow-hidden flex flex-col @3xl:grid @3xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] @3xl:grid-rows-[minmax(0,1fr)]">
+        <div className="shrink-0 px-6 py-4 space-y-4 @3xl:overflow-y-auto @3xl:border-r border-slate-800">{body}</div>
+        <fieldset disabled={readOnly} className="min-w-0 shrink-0 min-h-96 @3xl:min-h-0 px-6 py-4 flex flex-col @3xl:overflow-y-auto">
+          {aside}
+        </fieldset>
+      </div>
+      {footer && <div className="shrink-0 border-t border-slate-800 px-6 py-3 space-y-2">{footer}</div>}
+    </form>
+  );
 
   if (surface === "center") {
     return (
@@ -94,15 +118,17 @@ export function ResourceEditorFrame({
             <p className="text-sm font-bold text-white truncate">{title}</p>
             {subtitle && <p className="text-[10px] text-slate-500 font-mono truncate">{subtitle}</p>}
           </div>
-          <button onClick={onClose} title="Close editor"
+          <button type="button" onClick={onClose} title="Close editor" aria-label="Close editor"
             className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-500 hover:text-slate-200 transition-colors">
             <X className="w-4 h-4" />
           </button>
         </div>
         {/* The form scrolls, so the fields keep their modal layout unchanged. */}
-        <form onSubmit={submit} className="flex-1 overflow-y-auto px-6 py-4 space-y-4 max-w-3xl">
-          {body}
-        </form>
+        {columns || (
+          <form onSubmit={submit} className="flex-1 overflow-y-auto px-6 py-4 space-y-4 max-w-3xl">
+            {body}
+          </form>
+        )}
       </div>
     );
   }
@@ -111,20 +137,22 @@ export function ResourceEditorFrame({
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
       <div
         ref={containerRef}
-        style={{ width: size.w, ...(size.h > 0 ? { height: size.h } : {}) }}
-        className="relative bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl max-h-[90vh] flex flex-col"
+        style={{ width: size.w, ...(size.h ? { height: size.h } : {}) }}
+        className="relative max-w-full bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl max-h-[90vh] flex flex-col"
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800 shrink-0">
           <h2 className="text-sm font-semibold text-white">{title}</h2>
-          <button onClick={onClose}
+          <button type="button" onClick={onClose} aria-label="Close editor"
             className="p-1 rounded-sm hover:bg-slate-800 text-slate-400 hover:text-white transition-colors">
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <form onSubmit={submit} className="p-5 space-y-4 overflow-y-auto flex-1">
-          {body}
-        </form>
+        {columns || (
+          <form onSubmit={submit} className="p-5 space-y-4 overflow-y-auto flex-1">
+            {body}
+          </form>
+        )}
 
         {/* resize handle — bottom-right corner */}
         <div

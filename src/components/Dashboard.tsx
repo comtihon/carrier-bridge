@@ -38,7 +38,7 @@ import {
 import { useWorkflowRuns, useRunList } from "@/hooks/useWorkflowRuns";
 import { WorkflowList } from "./WorkflowList";
 import { WorkflowDetail } from "./WorkflowDetail";
-import { newDynamicWorkflow } from "./dynamic/dynamicWorkflow";
+import { newWorkflowDraft } from "./dynamic/dynamicWorkflow";
 import { SubmitWorkflowModal } from "./SubmitWorkflowModal";
 import { ChatPanel } from "./ChatPanel";
 import { ScriptEditor, type ScriptDraft } from "./ScriptEditor";
@@ -457,24 +457,11 @@ export function Dashboard() {
     }
   }, [wfList, editingWorkflow]);
 
-  // ── Create blank workflow ─────────────────────────────────────────────────
+  // ── Create a workflow: its type is chosen on the settings page ──
   const handleNewWorkflow = useCallback(() => {
     const id = `workflow-${Date.now()}`;
     newIdsRef.current.add(id);
-    setEditingWorkflow({ id, name: "New Workflow", description: "", nodes: [], edges: [], isNew: true });
-    setWfOwnership(null);
-    setWfIntegration(null);
-    setEditorNotice(null);
-    setSaveError(null);
-    setCenter("workflow");
-    openPanel("workflows");
-  }, [openPanel]);
-
-  // A dynamic workflow: no drawn graph, the dispatcher builds the agent DAG per run.
-  const handleNewDynamicWorkflow = useCallback(() => {
-    const id = `workflow-${Date.now()}`;
-    newIdsRef.current.add(id);
-    setEditingWorkflow(newDynamicWorkflow(id));
+    setEditingWorkflow(newWorkflowDraft(id));
     setWfOwnership(null);
     setWfIntegration(null);
     setEditorNotice(null);
@@ -717,11 +704,6 @@ export function Dashboard() {
                   title="New workflow"
                   className="flex items-center gap-1 px-2 py-1 rounded-lg bg-violet-700 hover:bg-violet-600 text-white text-[11px] font-semibold transition-colors">
                   <Plus className="w-3 h-3" />New
-                </button>
-                <button onClick={handleNewDynamicWorkflow}
-                  title="New dynamic workflow — agents are chosen per run by the dispatcher"
-                  className="flex items-center gap-1 px-2 py-1 rounded-lg border border-violet-700 hover:bg-violet-900/50 text-violet-200 text-[11px] font-semibold transition-colors">
-                  <Plus className="w-3 h-3" />Dynamic
                 </button>
               </>
             }>
