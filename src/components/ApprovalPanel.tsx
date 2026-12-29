@@ -298,6 +298,13 @@ export function ApprovalPanel({ run, onUpdate }: Props) {
   if (run.interrupt_payload?.type === "ask_context") {
     return <AskContextPanel run={run} onUpdate={onUpdate} />;
   }
+  if (run.can_approve === false) {
+    return (
+      <p role="note" className="rounded-lg border border-slate-700 bg-slate-900/60 px-4 py-3 text-xs text-slate-400">
+        This run waits for an approval that is not yours to give. Its approvers see it in their Approvals panel.
+      </p>
+    );
+  }
   // A destructive data_source step pauses with its own payload: the generic
   // correction-fields card would render the row count as one more editable
   // string, which is exactly the wrong shape for the one number that decides

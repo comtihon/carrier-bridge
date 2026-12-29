@@ -4,6 +4,7 @@ import { useState } from "react";
 import { clsx } from "clsx";
 import { ArrowLeft, ArrowRight, Check, Copy, Sparkles, Workflow } from "lucide-react";
 import type { BrainAccess, EditableWorkflowDefinition } from "@/lib/types";
+import { WorkflowApproversField } from "./ApproversField";
 import { BrainAccessSelect, brainAccessOf } from "./BrainAccess";
 import { DescriptionField } from "./DescriptionField";
 import { newWorkflowDraft, type WorkflowKind } from "./dynamic/dynamicWorkflow";
@@ -23,6 +24,8 @@ export interface WorkflowSettings {
   use_meta_llm: boolean;
   use_storage: boolean;
   brain_access: BrainAccess;
+  /** Who may answer its approvals; undefined where the backend has none. */
+  approvers?: string[];
 }
 
 const slug = (text: string) => text.toLowerCase().replace(/\s+/g, "-").replace(/[^a-z0-9-_]/g, "");
@@ -116,6 +119,8 @@ export function WorkflowSettingsFields({ value, onChange, kind, onKindChange, id
           className={clsx(dsFieldCls, "max-w-60")}
         />
       </div>
+
+      <WorkflowApproversField value={value.approvers} disabled={readonly} onChange={(approvers) => onChange({ approvers })} />
     </div>
   );
 }

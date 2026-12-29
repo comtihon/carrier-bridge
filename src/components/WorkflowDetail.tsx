@@ -931,7 +931,7 @@ export function WorkflowDetail({ run, onUpdate, onRefresh }: Props) {
       </PopupModal>
 
       <PopupModal open={approvalOpen} onClose={() => setApprovalOpen(false)} size={dynamicGate ? "lg" : "md"}>
-        {dynamicGate ? (
+        {dynamicGate && run.can_approve !== false ? (
           <DynamicDecisionPanel run={run} state={dynamicGate} onUpdate={(r) => { onUpdate(r); setApprovalOpen(false); }} />
         ) : (
           <ApprovalPanel run={run} onUpdate={(r) => { onUpdate(r); setApprovalOpen(false); }} />

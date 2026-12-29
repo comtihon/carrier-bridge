@@ -16,12 +16,15 @@ vi.mock("@/lib/api", async () => {
     listApprovals: vi.fn(async () => ({ items: [], total: 0, limit: 50, offset: 0 })),
     decideApproval: vi.fn(async () => ({}) as never),
     vetoApproval: vi.fn(async () => ({}) as never),
+    getCurrentUser: vi.fn(async () => null),
+    listWorkflowRuns: vi.fn(async () => ({ runs: [], total: 0 })),
   };
 });
 
-import { decideApproval, listApprovals, vetoApproval } from "@/lib/api";
+import { decideApproval, getCurrentUser, listApprovals, listWorkflowRuns, vetoApproval, type CurrentUser } from "@/lib/api";
+import { resetCurrentUserCache } from "../Visibility";
 import { ApprovalsPanel } from "./ApprovalsPanel";
-import type { ApprovalCase } from "@/lib/types";
+import type { ApprovalCase, WorkflowRun } from "@/lib/types";
 
 function makeCase(overrides: Partial<ApprovalCase> = {}): ApprovalCase {
   return {
@@ -242,5 +245,57 @@ describe("ApprovalsPanel", () => {
         status: undefined, limit: 50, view: "summary",
       }),
     );
+  });
+});
+
+describe("runs that wait at an approval step", () => {
+  afterEach(resetCurrentUserCache);
+
+  const waitingRun = (id: string, extra: Partial<WorkflowRun> = {}) => ({
+    id, workflow_id: "wf", workflow_name: `Workflow ${id}`, status: "waiting_approval", current_step: "ok",
+    steps: [{ id: "ok", name: "Release it?" }], user_request: "", can_approve: true,
+    created_at: new Date().toISOString(), updated_at: new Date().toISOString(), ...extra,
+  } as unknown as WorkflowRun);
+  const me = (approvals?: string) => ({ sub: "u", roles: [], auth_enabled: true, approvals } as unknown as CurrentUser);
+  const show = (user: CurrentUser, onOpenRun = vi.fn()) => {
+    resetCurrentUserCache();
+    vi.mocked(getCurrentUser).mockResolvedValue(user);
+    render(<ApprovalsPanel onClose={() => {}} onOpenRun={onOpenRun} />);
+    return onOpenRun;
+  };
+
+  it("lists those the user may answer, and opens the run", async () => {
+    vi.mocked(listWorkflowRuns).mockResolvedValue({ total: 3, runs: [
+      waitingRun("mine"), waitingRun("theirs", { can_approve: false }),
+      waitingRun("held", { interrupt_payload: { type: "datasource_approval" } as never }),
+    ] });
+    const onOpenRun = show(me("team"));
+    fireEvent.click(await screen.findByRole("button", { name: /Workflow mine.*Release it\?/ }));
+    expect(onOpenRun).toHaveBeenCalledWith("mine");
+    expect(screen.queryByText("Workflow theirs")).toBeNull();
+    expect(screen.queryByText("Workflow held")).toBeNull();
+    expect(vi.mocked(listWorkflowRuns).mock.calls[0][4]).toEqual({ status: "waiting_approval" });
+  });
+
+  it("still lists them when the cases cannot be read, with the reason", async () => {
+    vi.mocked(listApprovals).mockRejectedValue(new Error("approvals are disabled"));
+    vi.mocked(listWorkflowRuns).mockResolvedValue({ total: 1, runs: [waitingRun("mine")] });
+    show(me("all"));
+    expect(await screen.findByText("Workflow mine")).toBeInTheDocument();
+    expect(screen.getByText("approvals are disabled")).toBeInTheDocument();
+  });
+
+  it("leaves them out of the decided filters", async () => {
+    vi.mocked(listWorkflowRuns).mockResolvedValue({ total: 1, runs: [waitingRun("mine")] });
+    show(me("all"));
+    await screen.findByText("Workflow mine");
+    fireEvent.click(screen.getByRole("button", { name: "Approved" }));
+    await waitFor(() => expect(screen.queryByText("Workflow mine")).toBeNull());
+  });
+
+  it("asks an older backend for no runs", async () => {
+    show(me());
+    await waitFor(() => expect(listApprovals).toHaveBeenCalled());
+    expect(listWorkflowRuns).not.toHaveBeenCalled();
   });
 });
