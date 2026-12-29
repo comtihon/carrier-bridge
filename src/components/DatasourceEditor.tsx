@@ -21,6 +21,7 @@ import { MethodBadge } from "./MethodBadge";
 import { ResourceEditorFrame, type EditorSurface } from "./ResourceEditorFrame";
 import { ResourceGrants } from "./ResourceGrants";
 import { SheetBindingsPanel } from "./SheetBindingsPanel";
+import { DatasourceClusterField } from "./DatasourceClusterField";
 import { useUnsavedChanges } from "./shell/unsavedChanges";
 import { AccessSection, canEdit, useVisibilityDraft } from "./Visibility";
 
@@ -280,6 +281,7 @@ export function DatasourceModal({ datasource, onSave, onClose, surface = "modal"
   const [description, setDescription] = useState(datasource?.description ?? "");
   const [kind, setKind]               = useState<DataSourceKind>(datasource?.kind ?? "http");
   const [baseUrl, setBaseUrl]         = useState(datasource?.base_url ?? "");
+  const [cluster, setCluster]         = useState(datasource?.cluster ?? "");
 
   const opKind: "http" | "graphql" = kind === "graphql" ? "graphql" : "http";
 
@@ -772,7 +774,7 @@ export function DatasourceModal({ datasource, onSave, onClose, surface = "modal"
   const unsaved = useUnsavedChanges(() => [
     id, name, description, kind, baseUrl, authType, token, username, password, headerName, headerValue,
     queryParamName, querySource, querySecretRef, queryConfigKey, queryValue, tokenConfigKey, serviceIdentityName,
-    ops, spreadsheetId, sheetTab, access.visibility, access.teamId,
+    ops, spreadsheetId, sheetTab, cluster, access.visibility, access.teamId,
   ], !readOnly);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -837,6 +839,8 @@ export function DatasourceModal({ datasource, onSave, onClose, surface = "modal"
         kind,
         base_url: baseUrl.trim(),
         operations,
+        // Only when changed: an older backend does not know the field.
+        ...(cluster.trim() !== (datasource?.cluster ?? "") && { cluster: cluster.trim() }),
         ...access.payload,
       };
       const stored = isEdit
@@ -1121,6 +1125,8 @@ export function DatasourceModal({ datasource, onSave, onClose, surface = "modal"
         onChange={setDescription}
         placeholder="What does this datasource provide?"
       />
+
+      <DatasourceClusterField datasourceId={datasource?.id} value={cluster} onChange={setCluster} />
 
       {/* Base URL + reachability */}
       <div className="space-y-1.5">

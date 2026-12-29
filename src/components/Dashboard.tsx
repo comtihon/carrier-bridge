@@ -54,6 +54,7 @@ import {
 import { WorkflowsPanel } from "./panels/WorkflowsPanel";
 import { BackBar, ShellNavContext, type ItemRef, type NewKind, type ShellNav } from "./shell/nav";
 import { PanelScreen } from "./shell/panelScreens";
+import { TEAM_KEY } from "./screens/TeamScreen";
 import { activatePanelIn, activePanel, closePanelIn, openPanelIn, togglePinIn, type DockState } from "./shell/panelLayout";
 import { UnsavedChangesProvider, useUnsavedFlag, useUnsavedGuard } from "./shell/unsavedChanges";
 import { useDockState, usePanelWidths } from "./shell/usePanelDock";
@@ -110,7 +111,7 @@ export { WorkflowDefinitionCard } from "./WorkflowDefinitionCard";
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 /** The ownership fields of a resource, and nothing else. */
-/** Panels hidden from everyone who can't manage a team. */
+/** Icons hidden from everyone who can't manage a team; members open theirs from the team tag. */
 const TEAMS_HIDDEN = new Set<PanelId>(["teams"]);
 
 /** The integration fields of a workflow, null for an ordinary one. */
@@ -226,6 +227,8 @@ function DashboardShell() {
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const center = main.view;
   const guard = useUnsavedGuard();
+  const [screenState] = useState(() => new Map<string, unknown>());
+  const [teamPageToken, setTeamPageToken] = useState(0);
 
   // ── Workflow definitions state ────────────────────────────────────────────
   const [wfList, setWfList]           = useState<WorkflowDefinition[]>([]);
@@ -249,9 +252,10 @@ function DashboardShell() {
   // The workflow being duplicated (dialog open), and what the editor strip says afterwards.
   const [duplicating, setDuplicating] = useState<({ id: string; name: string } & IntegrationWorkflowFields) | null>(null);
   const [editorNotice, setEditorNotice] = useState<string | null>(null);
-  // Teams are managed by super admins (all of them) and team admins (their own).
+  // Teams are managed by super admins (all of them) and team admins (their own); members see theirs.
   const me = useCurrentUser();
   const canManageTeams = isSuperAdmin(me) || isTeamAdmin(me);
+  const canSeeTeams = canManageTeams || !!me?.team;
   // Users and the login script: super admins only, in the centre pane.
   const [adminTab, setAdminTab] = useState<AdminTab>("users");
   const openAdmin = (tab: AdminTab) => show({ view: "admin", owner: null }, () => setAdminTab(tab));
@@ -403,6 +407,14 @@ function DashboardShell() {
       if (change) setDock(change);
       load();
     });
+  }
+
+  /** The rail's team tag: the page of the user's own team, whichever one the page showed last. */
+  function openMyTeam() {
+    show(HOME, () => {
+      screenState.delete(TEAM_KEY);
+      setTeamPageToken((t) => t + 1);
+    }, { dock: (d) => openPanelIn(d, "teams") });
   }
 
   /** Close what is open and show a panel's main screen: the owner's, unless another is given. */
@@ -911,7 +923,7 @@ function DashboardShell() {
 
   // ── Centre pane ───────────────────────────────────────────────────────────
   // Also what an item that is not there (yet) leaves to show.
-  const homeScreen = <PanelScreen panel={activePanel(dock)} />;
+  const homeScreen = <PanelScreen key={teamPageToken} panel={activePanel(dock)} />;
 
   function renderCenter() {
     if (center === "run") {
@@ -1074,8 +1086,8 @@ function DashboardShell() {
     && (wfAccess.visibility !== storedVisibility || wfAccess.teamId !== (wfOwnership?.team_id ?? "")));
 
   const shownPanels = useMemo(
-    () => PANEL_ORDER.filter((id) => dock.open.includes(id) && (id !== "teams" || canManageTeams)),
-    [dock.open, canManageTeams],
+    () => PANEL_ORDER.filter((id) => dock.open.includes(id) && (id !== "teams" || canSeeTeams)),
+    [dock.open, canSeeTeams],
   );
   const widths = usePanelWidths(shownPanels);
   // Once opened, the chat stays mounted: closing it must not stop the answer.
@@ -1089,7 +1101,6 @@ function DashboardShell() {
     [widths, dock.pinned, togglePin, showScreen],
   );
 
-  const [screenState] = useState(() => new Map<string, unknown>());
   const navOpenItem = useLatestCallback(openItem);
   const navNewItem = useLatestCallback(newItem);
   const navOpenPanel = useLatestCallback(openPanel);
@@ -1113,7 +1124,7 @@ function DashboardShell() {
         hidden={canManageTeams ? undefined : TEAMS_HIDDEN}
         footer={
           <div className="flex flex-col items-center gap-2">
-            <TeamTag me={me} />
+            <TeamTag me={me} onOpen={openMyTeam} />
             <BackendHealthIndicator compact />
             <BrainHealthIndicator compact
               active={isSuperAdmin(me) ? adminOpenAt("gbrain") : center === "brains"}
