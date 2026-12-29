@@ -45,6 +45,12 @@ describe("rebaseDraft", () => {
     expect(rebased(policy(A), after, (d) => { d.research = "acme/api"; })).toMatchObject({ draft: { research: "acme/api" }, clashes: ["public repositories"] });
   });
 
+  it("merges the lookup repositories", () => {
+    const after = { ...policy(A), research_repositories: ["acme/infra"] };
+    expect(rebased(policy(A), after, () => {}).draft.lookup).toBe("acme/infra");
+    expect(rebased(policy(A), after, (d) => { d.lookup = "acme/ops"; })).toMatchObject({ draft: { lookup: "acme/ops" }, clashes: ["lookup repositories"] });
+  });
+
   it("keeps edits of the same rule that do not touch each other", () => {
     const { draft, clashes } = rebased(policy(A), policy({ ...A, repos: ["acme/api"] }), (d) => { d.rules[0].lists.branches = "main, "; });
     expect(draft.rules[0].lists).toMatchObject({ repos: "acme/api", branches: "main, " });
