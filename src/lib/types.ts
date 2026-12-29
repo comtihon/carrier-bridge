@@ -1581,8 +1581,26 @@ export interface GitHubApp {
   installations: { account: string; repository_selection: "all" | "selected" | string; suspended: boolean }[];
   /** GitHub's page to install the App on repositories. */
   install_url: string | null;
+  /** What it may be used for. Absent on an older backend; null: it cannot be read, and the App is not used. */
+  limits?: GitHubAppLimits | null;
   updated_by: string | null;
   updated_at: string | null;
+}
+
+/** A write fits when every list that is not empty has a glob for it. */
+export interface GitHubAppLimit {
+  /** Workflow ids. */
+  workflows: string[];
+  /** "owner/name". */
+  repos: string[];
+  /** The base branch of the pull request, or the branch written to. */
+  branches: string[];
+}
+
+/** PUT /integrations/github/apps/{name}/limits replaces both lists. Deny wins; an empty `allow` allows all. */
+export interface GitHubAppLimits {
+  allow: GitHubAppLimit[];
+  deny: GitHubAppLimit[];
 }
 
 /** GET /integrations/github/apps. */

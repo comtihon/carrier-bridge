@@ -1,5 +1,6 @@
 /** Pure helpers of the "Additional GitHub Apps" section. */
-import type { GitHubApp, GitHubPermissionLevel } from "./types";
+import { parseList } from "./githubIntegration";
+import type { GitHubApp, GitHubAppLimit, GitHubAppLimits, GitHubPermissionLevel } from "./types";
 
 /** GitHub's own limit for the name of an App. */
 export const APP_NAME_MAX = 34;
@@ -45,4 +46,64 @@ export function installationsText(installations: GitHubApp["installations"]): st
     const notes = [i.repository_selection === "all" ? "all repositories" : "selected repositories", i.suspended ? "suspended" : ""];
     return `${i.account} (${notes.filter(Boolean).join(", ")})`;
   }).join(", ");
+}
+
+export type LimitField = keyof GitHubAppLimit;
+
+/** An entry as it is typed: comma-separated lists. `key` only tells entries apart. */
+export type LimitDraft = Record<LimitField, string> & { key: number };
+
+export interface LimitsDraft {
+  allow: LimitDraft[];
+  deny: LimitDraft[];
+}
+
+export const LIMIT_FIELDS: { field: LimitField; label: string; placeholder: string }[] = [
+  { field: "repos", label: "Repositories", placeholder: "acme/api, acme/* (empty: every repository)" },
+  { field: "branches", label: "Branches", placeholder: "main, release/* (empty: every branch)" },
+  { field: "workflows", label: "Workflow IDs", placeholder: "review-pull-requests, github-* (empty: every workflow)" },
+];
+
+let lastKey = 0;
+
+export function newLimit(): LimitDraft {
+  return { key: ++lastKey, workflows: "", repos: "", branches: "" };
+}
+
+export function toLimitsDraft(limits: GitHubAppLimits | null): LimitsDraft {
+  const draft = (entries: GitHubAppLimit[] = []) => entries.map((entry) => ({
+    ...newLimit(), workflows: entry.workflows.join(", "), repos: entry.repos.join(", "), branches: entry.branches.join(", "),
+  }));
+  return { allow: draft(limits?.allow), deny: draft(limits?.deny) };
+}
+
+export function fromLimitsDraft(draft: LimitsDraft): GitHubAppLimits {
+  const parse = (entries: LimitDraft[]) => entries.map((entry) => ({
+    workflows: parseList(entry.workflows), repos: parseList(entry.repos), branches: parseList(entry.branches),
+  }));
+  return { allow: parse(draft.allow), deny: parse(draft.deny) };
+}
+
+/** What the backend would refuse, for the first entry with a problem; null when fine. */
+export function limitsProblem(limits: GitHubAppLimits): string | null {
+  for (const list of ["deny", "allow"] as const) {
+    for (const [i, entry] of limits[list].entries()) {
+      const where = `${list === "deny" ? "Deny" : "Allow"} entry ${i + 1}`;
+      if (LIMIT_FIELDS.every(({ field }) => entry[field].length === 0)) return `${where} is empty: fill in at least one field or remove it.`;
+      const repo = entry.repos.find((name) => name.split("/").length !== 2);
+      if (repo) return `${where}: “${repo}” is not owner/name.`;
+      const branch = entry.branches.find((name) => name.startsWith("refs/"));
+      if (branch) return `${where}: write “${branch}” without refs/heads/.`;
+    }
+  }
+  return null;
+}
+
+/** `{repos: ["acme/api"], branches: ["main"]}` → "acme/api; branch main". */
+export function limitText(entry: GitHubAppLimit): string {
+  return [
+    entry.repos.join(", "),
+    entry.branches.length > 0 ? `branch ${entry.branches.join(", ")}` : "",
+    entry.workflows.length > 0 ? `workflow ${entry.workflows.join(", ")}` : "",
+  ].filter(Boolean).join("; ");
 }

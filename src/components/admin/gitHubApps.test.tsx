@@ -10,6 +10,7 @@ vi.mock("@/lib/api", async () => {
     ...actual,
     listGitHubApps: vi.fn(),
     saveGitHubApp: vi.fn(),
+    saveGitHubAppLimits: vi.fn(),
     deleteGitHubApp: vi.fn(),
     testGitHubApp: vi.fn(),
     startGitHubAppManifest: vi.fn(),
@@ -160,6 +161,98 @@ describe("editing", () => {
     expect(screen.getByRole("button", { name: "Save App" })).toBeDisabled();
     type("Private key of workflows", PEM);
     expect(screen.getByRole("button", { name: "Save App" })).toBeEnabled();
+  });
+});
+
+describe("limits", () => {
+  const DENIED = { workflows: [], repos: ["acme/terraform", "acme/infrastructure"], branches: ["main"] };
+  const NONE = { allow: [], deny: [] };
+  const row = () => screen.findByTestId("github-app-workflows");
+
+  it("are not offered on an older backend", async () => {
+    show();
+    expect(await row()).not.toHaveTextContent("Limits");
+    expect(screen.queryByRole("button", { name: "Edit limits of workflows" })).toBeNull();
+  });
+
+  it("are none by default, and shown when there are some", async () => {
+    show({ apps: [{ ...APP, limits: NONE }, { ...APP, name: "approvals", limits: { allow: [], deny: [DENIED] } }] });
+    expect(await row()).toHaveTextContent("No limits");
+    expect(screen.getByTestId("github-app-approvals")).toHaveTextContent("acme/terraform, acme/infrastructure; branch main");
+  });
+
+  it("denies a branch of two repositories, for an App of the deployment as well", async () => {
+    const limited = { ...APP, source: "env" as const, limits: { allow: [], deny: [DENIED] } };
+    vi.mocked(api.saveGitHubAppLimits).mockResolvedValue(limited);
+    show({ apps: [{ ...APP, source: "env", limits: NONE }] });
+    await row();
+    click("Edit limits of workflows");
+    expect(screen.getByRole("button", { name: "Save limits" })).toBeDisabled();
+    click("Add deny entry");
+    expect(screen.getByRole("status")).toHaveTextContent("Deny entry 1 is empty");
+    expect(screen.getByRole("button", { name: "Save limits" })).toBeDisabled();
+    type("Repositories of deny entry 1", "acme/terraform, acme/infrastructure");
+    type("Branches of deny entry 1", "main");
+    click("Save limits");
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Save limits" })).toBeNull());
+    expect(api.saveGitHubAppLimits).toHaveBeenCalledWith("workflows", { allow: [], deny: [DENIED] });
+    expect(api.saveGitHubApp).not.toHaveBeenCalled();
+    expect(await row()).toHaveTextContent("branch main");
+  });
+
+  it("changes one list and sends the other as it was", async () => {
+    vi.mocked(api.saveGitHubAppLimits).mockResolvedValue({ ...APP, limits: NONE });
+    const allowed = { workflows: ["review"], repos: [], branches: [] };
+    show({ apps: [{ ...APP, limits: { allow: [allowed], deny: [DENIED, { ...DENIED, branches: ["dev"] }] } }] });
+    await row();
+    click("Edit limits of workflows");
+    expect(screen.getByLabelText("Workflow IDs of allow entry 1")).toHaveValue("review");
+    click("Remove deny entry 1");
+    expect(screen.getByLabelText("Branches of deny entry 1")).toHaveValue("dev");
+    click("Save limits");
+    await waitFor(() => expect(api.saveGitHubAppLimits).toHaveBeenCalledWith(
+      "workflows", { allow: [allowed], deny: [{ ...DENIED, branches: ["dev"] }] },
+    ));
+  });
+
+  it("keeps what was typed when the backend refuses, until it is cancelled", async () => {
+    vi.mocked(api.saveGitHubAppLimits).mockRejectedValue(new Error("there is no workflow 'gone'"));
+    show({ apps: [{ ...APP, limits: NONE }] });
+    await row();
+    click("Edit limits of workflows");
+    click("Add allow entry");
+    type("Workflow IDs of allow entry 1", "gone");
+    click("Save limits");
+    expect(await screen.findByRole("alert")).toHaveTextContent("there is no workflow 'gone'");
+    expect(screen.getByLabelText("Workflow IDs of allow entry 1")).toHaveValue("gone");
+    click("Cancel");
+    expect(await row()).toHaveTextContent("No limits");
+  });
+
+  it("says that an App with unreadable limits is not used, and lets them be replaced", async () => {
+    vi.mocked(api.saveGitHubAppLimits).mockResolvedValue({ ...APP, limits: NONE });
+    show({ apps: [{ ...APP, limits: null }] });
+    expect(await row()).toHaveTextContent("cannot be read");
+    click("Edit limits of workflows");
+    click("Save limits");
+    await waitFor(() => expect(api.saveGitHubAppLimits).toHaveBeenCalledWith("workflows", NONE));
+  });
+
+  it("are only shown when the settings cannot be edited", async () => {
+    show({ editable: false, apps: [{ ...APP, limits: { allow: [], deny: [DENIED] } }] });
+    expect(await row()).toHaveTextContent("branch main");
+    expect(screen.queryByRole("button", { name: "Edit limits of workflows" })).toBeNull();
+  });
+
+  it("stay as they are when the App is saved", async () => {
+    vi.mocked(api.saveGitHubApp).mockResolvedValue({ ...APP, app_id: "456" });
+    show({ apps: [{ ...APP, limits: { allow: [], deny: [DENIED] } }] });
+    await row();
+    click("Edit workflows");
+    type("App ID of workflows", "456");
+    click("Save App");
+    await waitFor(() => expect(api.saveGitHubApp).toHaveBeenCalledWith("workflows", { app_id: "456", kms_key_version: "" }));
+    expect(api.saveGitHubAppLimits).not.toHaveBeenCalled();
   });
 });
 
