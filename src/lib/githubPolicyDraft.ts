@@ -176,10 +176,11 @@ export function rebaseDraft(base: PolicyDraft, mine: PolicyDraft, theirs: Policy
   if (research.clash) clashes.push("public repositories");
   const lookup = mergeFields({ lookup: base.lookup }, { lookup: mine.lookup }, { lookup: theirs.lookup });
   if (lookup.clash) clashes.push("lookup repositories");
-  const queue = mergeFields(base.queue, mine.queue, theirs.queue);
+  // One value: the mode of one and the repositories of the other are a queue nobody has seen.
+  const queue = mergeFields({ queue: base.queue }, { queue: mine.queue }, { queue: theirs.queue });
   if (queue.clash) clashes.push("merge queue");
   return {
-    draft: { ...groups.value, ...research.value, ...lookup.value, queue: queue.value, autoMerge: autoMerge.value, rules: order.flatMap((key) => rules.get(key) ?? []) },
+    draft: { ...groups.value, ...research.value, ...lookup.value, ...queue.value, autoMerge: autoMerge.value, rules: order.flatMap((key) => rules.get(key) ?? []) },
     clashes,
   };
 }

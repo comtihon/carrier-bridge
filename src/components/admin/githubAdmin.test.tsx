@@ -395,6 +395,9 @@ describe("rules editor", () => {
     fireEvent.click(button(/save rules/i));
     await waitFor(() => expect(api.saveGitHubPolicy).toHaveBeenCalled());
     const repositories = [{ repository: "acme/api", required_checks: ["api-ci"] }];
+    // NEWER, the answer, has no queue.
+    expect(await screen.findByText(/not the merge queue/)).toBeInTheDocument();
+    expect(screen.queryByText("Rules saved.")).toBeNull();
     expect(saved()?.merge_queue).toEqual({ mode: "dry_run", repositories });
   });
 

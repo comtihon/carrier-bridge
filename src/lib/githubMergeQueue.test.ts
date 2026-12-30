@@ -53,7 +53,11 @@ describe("the merge queue", () => {
   it("says when somebody else changed it, too", () => {
     const [base, mine, theirs] = [toDraft(view(queue)), toDraft(view(queue)), toDraft(view({ ...queue, mode: "on" }))];
     expect(rebaseDraft(base, mine, theirs).draft.queue.mode).toBe("on");
-    mine.queue.mode = "off";
+    mine.queue.yaml += "\n";
+    expect(rebaseDraft(base, mine, theirs).clashes).toEqual(["merge queue"]);
+    expect(rebaseDraft(base, mine, theirs).draft.queue).toEqual(mine.queue);
+    expect(rebaseDraft(base, theirs, theirs).clashes).toEqual([]);
+    mine.queue = { ...base.queue, mode: "off" };
     expect(rebaseDraft(base, mine, theirs)).toMatchObject({ draft: { queue: { mode: "off" } }, clashes: ["merge queue"] });
   });
 });

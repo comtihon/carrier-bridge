@@ -69,10 +69,13 @@ export function GitHubRulesEditor() {
     setSaving(true);
     setError(null);
     try {
-      await mutate(await saveGitHubPolicy(candidate), { revalidate: false });
+      const stored = await saveGitHubPolicy(candidate);
+      await mutate(stored, { revalidate: false });
       setEdits(null);
       setClashes([]);
-      setNotice("Rules saved.");
+      const lost = (candidate.merge_queue?.mode ?? "off") !== "off" && !stored.merge_queue;
+      setNotice(lost ? null : "Rules saved.");
+      if (lost) setError("The rules are saved, but not the merge queue: this version of carrier does not know it.");
     } catch (err) {
       if (isApiStatus(err, 409)) {
         const current = await mutate();
@@ -168,7 +171,7 @@ export function GitHubRulesEditor() {
                 ))}
               </select>
             </Field>
-            <Field label="Repositories" hint="YAML. Each repository is named, no patterns. base is staging unless you say otherwise, never main or master; required_app is google-cloud-build unless you say otherwise.">
+            <Field label="Repositories" hint="YAML; comments are not kept. Each repository is named, no patterns. base is staging unless you say otherwise, never main or master; required_app is google-cloud-build unless you say otherwise.">
               <textarea aria-label="Merge queue repositories" rows={8} className={dsFieldMonoCls} value={draft.queue.yaml}
                 placeholder={"repositories:\n  - repository: acme/api\n    required_checks: [api-ci]"}
                 onChange={(e) => change({ ...draft, queue: { ...draft.queue, yaml: e.target.value } })} />
