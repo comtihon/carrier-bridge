@@ -382,6 +382,22 @@ describe("rules editor", () => {
     expect(saved()).toMatchObject({ research_repositories: ["acme/infra"], research_in_public_repos: ["acme/website"] });
   });
 
+  it("switches on a dry run of the merge queue", async () => {
+    vi.mocked(api.getGitHubPolicy).mockResolvedValue(NEWER);
+    vi.mocked(api.saveGitHubPolicy).mockResolvedValue(NEWER);
+    renderAdmin();
+    const mode = await screen.findByLabelText("Merge queue mode");
+    expect(mode).toHaveValue("off");
+    fireEvent.change(mode, { target: { value: "dry_run" } });
+    expect(screen.getByRole("status")).toHaveTextContent("name the repositories");
+    const yaml = "repositories:\n  - repository: acme/api\n    required_checks: [api-ci]";
+    fireEvent.change(screen.getByLabelText("Merge queue repositories"), { target: { value: yaml } });
+    fireEvent.click(button(/save rules/i));
+    await waitFor(() => expect(api.saveGitHubPolicy).toHaveBeenCalled());
+    const repositories = [{ repository: "acme/api", required_checks: ["api-ci"] }];
+    expect(saved()?.merge_queue).toEqual({ mode: "dry_run", repositories });
+  });
+
   async function refused() {
     vi.mocked(api.getGitHubPolicy).mockResolvedValueOnce(NEWER).mockResolvedValue(CHANGED);
     vi.mocked(api.saveGitHubPolicy).mockRejectedValueOnce(new api.ApiError(409, "somebody changed the GitHub policy"));

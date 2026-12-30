@@ -8,6 +8,7 @@ import {
   addedRule, fromDraft, rebaseDraft, ruleOf, samePolicy, toDraft,
   type PolicyDraft, type RuleDraft, type RuleListField,
 } from "@/lib/githubPolicyDraft";
+import { QUEUE_MODES, queueProblem } from "@/lib/githubMergeQueue";
 import type { GitHubAutoMergePolicy, GitHubPolicyView, GitHubRule } from "@/lib/types";
 import { useGitHubPolicy } from "@/hooks/useGitHubIntegration";
 import { dsFieldCls, dsFieldMonoCls } from "../fieldStyles";
@@ -60,7 +61,7 @@ export function GitHubRulesEditor() {
   // An older backend would not store them, nor say so.
   const newer = base.revision !== undefined;
   const candidate = fromDraft(draft, base);
-  const problem = policyProblem(candidate);
+  const problem = policyProblem(candidate) ?? queueProblem(draft.queue);
   // While saving, the answer of the save is what is newer.
   const stale = dirty && !saving && !samePolicy(policy, base);
 
@@ -149,6 +150,31 @@ export function GitHubRulesEditor() {
               onChange={(e) => change({ ...draft, groups: e.target.value })} />
           </Field>
         </div>
+
+        {newer && (
+          <div className="space-y-2 border border-slate-800 rounded-lg p-3">
+            <span className="text-xs font-semibold text-white">Merge queue</span>
+            <p className="text-[10px] text-slate-500">
+              Which dependency update carrier merges next, one at a time in each repository named here. In a dry run it
+              merges nothing: the workflow <span className="font-mono">github-merge-queue</span> reports every 30 minutes
+              what it would do and why.
+            </p>
+            <Field label="Mode">
+              <select aria-label="Merge queue mode" className={dsFieldCls} value={draft.queue.mode}
+                onChange={(e) => change({ ...draft, queue: { ...draft.queue, mode: e.target.value } })}>
+                {/* A newer backend may know more. */}
+                {[...new Set([...Object.keys(QUEUE_MODES), draft.queue.mode])].map((mode) => (
+                  <option key={mode} value={mode}>{QUEUE_MODES[mode] ?? mode}</option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Repositories" hint="YAML. Each repository is named, no patterns. base is staging unless you say otherwise, never main or master; required_app is google-cloud-build unless you say otherwise.">
+              <textarea aria-label="Merge queue repositories" rows={8} className={dsFieldMonoCls} value={draft.queue.yaml}
+                placeholder={"repositories:\n  - repository: acme/api\n    required_checks: [api-ci]"}
+                onChange={(e) => change({ ...draft, queue: { ...draft.queue, yaml: e.target.value } })} />
+            </Field>
+          </div>
+        )}
 
         {(newer || draft.research !== "") && (
           <Field label="Public repositories where reviews may use internal documents"

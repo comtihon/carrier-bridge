@@ -1684,6 +1684,13 @@ export interface GitHubAutoMergePolicy {
   merge_method: "merge" | "squash" | "rebase";
 }
 
+/** What carrier merges by itself. Its other fields belong to the backend, which refuses what it does not know. */
+export interface GitHubMergeQueue {
+  mode: string;
+  repositories: { repository: string; required_checks: string[]; [field: string]: unknown }[];
+  [field: string]: unknown;
+}
+
 export interface GitHubPolicy {
   rules: GitHubRule[];
   auto_merge: GitHubAutoMergePolicy;
@@ -1693,6 +1700,8 @@ export interface GitHubPolicy {
   research_in_public_repos?: string[];
   /** Repositories (owner/name) where agents may look up how things run; absent when there are none. */
   research_repositories?: string[];
+  /** Absent while nothing is set. */
+  merge_queue?: GitHubMergeQueue;
   /** The version a change was made from: storing it is refused (409) when there is a newer one. Absent on an older backend. */
   revision?: string;
 }
