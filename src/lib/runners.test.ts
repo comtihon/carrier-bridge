@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   autoUpdateOf, proxyUpdateText, formatSpan, normalizeApprovalCode, queueWaitOf, queueWaitText, quotaWaitOf, quotaWaitText, runnerWaitOf,
-  runtimeKeyLabel,
+  runtimeKeyLabel, updatesBlocked,
 } from "./runners";
 
 describe("normalizeApprovalCode", () => {
@@ -93,6 +93,15 @@ describe("acp-web-proxy updates", () => {
       .toMatchObject({ text: "updating to v0.6.0 (installing)", tone: "busy", canRetry: false });
     expect(proxyUpdateText(proxy({ update_status: { state: "failed", ref: "v0.6.0", error: "rolled back" } })))
       .toMatchObject({ text: "update to v0.6.0 failed: rolled back", tone: "warn", canRetry: true });
+  });
+
+  it("says why a machine takes no updates", () => {
+    const updates = (mode: string, supervised: boolean) => ({ updates: { mode, supervised } });
+    expect(updatesBlocked(undefined)).toBeNull();
+    expect(updatesBlocked({ updates: null })).toBeNull();
+    expect(updatesBlocked(updates("carrier", true))).toBeNull();
+    expect(updatesBlocked(updates("off", true))).toMatch(/turned off on this machine/);
+    expect(updatesBlocked(updates("carrier", false))).toMatch(/supervise/);
   });
 
   it("ignores the state of an update to another release", () => {

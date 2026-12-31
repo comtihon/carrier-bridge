@@ -11,7 +11,7 @@ import { effectiveModel, helmValuesText, modelReader, parseHelmValues, withKey, 
 import { poolStatus, runnerAgentStatus, runnerStatus } from "@/lib/availability";
 import { sourceSaveErrorMessage } from "@/lib/definitionRepos";
 import { integrationLabel, integrationOf } from "@/lib/integrationWorkflows";
-import { agentDisplayName, autoUpdateOf, proxyUpdateText } from "@/lib/runners";
+import { agentDisplayName, autoUpdateOf, proxyUpdateText, updatesBlocked } from "@/lib/runners";
 import { useLlmProviders } from "@/hooks/useLlmProviders";
 import { AddonsEditor } from "./AddonsEditor";
 import { BrainAccessSelect, brainAccessOf } from "./BrainAccess";
@@ -88,6 +88,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
   // "Enable proxy autoupdate": a setting of the machine (all its agents), so
   // it shows the runner's value until the user changes it; null = untouched.
   const [proxyAutoUpdate, setProxyAutoUpdate] = useState<boolean | null>(null);
+  const blocked = updatesBlocked(runner?.proxy);
   const autoUpdate = proxyAutoUpdate ?? (runner ? autoUpdateOf(runner) : true);
   // Pool runtime: the runtime pool whose members run the agent; the member
   // decides the machine and its ACP agent.
@@ -385,6 +386,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
               return st ? ` — ${st.text}` : "";
             })()}.</>}
           </p>
+          {blocked && <p className="text-[11px] text-amber-300">{blocked}</p>}
         </div>
       )}
       {!onRunner && !onPool && (
