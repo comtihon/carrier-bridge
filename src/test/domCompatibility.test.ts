@@ -1,5 +1,3 @@
-import { fromHtml } from "hast-util-from-html";
-import { raw } from "hast-util-raw";
 import { expect, it } from "vitest";
 
 it("reads the canvas zoom from the computed transform using native DOMMatrixReadOnly", () => {
@@ -12,21 +10,4 @@ it("reads the canvas zoom from the computed transform using native DOMMatrixRead
   } finally {
     viewport.remove();
   }
-});
-
-it("parses HTML fragments and raw Markdown HTML with the shared parser", () => {
-  const html = "<strong>Usage &amp; limits</strong>";
-  const expected = expect.objectContaining({
-    type: "root",
-    children: [
-      expect.objectContaining({
-        type: "element",
-        tagName: "strong",
-        children: [expect.objectContaining({ type: "text", value: "Usage & limits" })],
-      }),
-    ],
-  });
-
-  expect(fromHtml(html, { fragment: true })).toEqual(expected);
-  expect(raw({ type: "root", children: [{ type: "raw", value: html }] })).toEqual(expected);
 });

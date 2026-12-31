@@ -5,7 +5,7 @@ Background: `README.md` (setup, runtime config, deployment).
 
 ## Stack
 
-Next.js 15 (App Router, **static export**: `output: "export"`; no server
+Next.js 16 (App Router, **static export**: `output: "export"`; no server
 code, no API routes, no SSR data fetching), React 19, TypeScript `strict`,
 Tailwind, SWR, `@xyflow/react` for the workflow canvas, `oidc-client-ts`
 (Zitadel), Vitest + Testing Library on jsdom. Use the Node 22 version in
@@ -44,10 +44,10 @@ npm run build             # static export into out/
 3. UI changes: run `npm run dev` and click through the flow; `npm run build`
    if you touched config, routing, `next.config.js` or `public/`.
 4. CI is green. Tiers (`.github/workflows/ci.yml`):
-   - **`pr-gate`** (every PR): actionlint, ESLint, tsc, vitest, gitleaks, osv-scanner.
+   - **`pr-gate`** (every PR): actionlint, ESLint, tsc, vitest, gitleaks, osv-scanner,
+     static export build + served smoke test.
    - **`full-suite`** (push to main, PR label **`full-ci`**, manual dispatch):
-     static export build + served smoke test, vitest coverage, and the release
-     dry run (tarball built, nothing published).
+     vitest coverage and the release dry run (tarball built, nothing published).
    - Add `full-ci` to PRs touching dependencies, the build/config, `public/`,
      routing or the workflows. Main runs it before it releases.
 5. README updated when runtime config keys (`window.runtimeConfig`) or

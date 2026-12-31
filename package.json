@@ -15,8 +15,6 @@
     "test:coverage": "vitest run --coverage"
   },
   "dependencies": {
-    "@copilotkit/react-core": "^1.93.1",
-    "@copilotkit/react-ui": "^1.93.1",
     "@sentry/react": "^11.29.0",
     "@types/prismjs": "^1.26.6",
     "@xyflow/react": "^13.1.0",
@@ -33,9 +31,6 @@
     "remark-gfm": "^4.0.1",
     "swr": "^2.5.1",
     "tailwind-merge": "^2.5.4"
-  },
-  "overrides": {
-    "katex": "0.18.2"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.5",
