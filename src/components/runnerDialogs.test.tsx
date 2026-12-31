@@ -132,7 +132,7 @@ describe("ConnectRunnerDialog", () => {
     render(<ConnectRunnerDialog onClose={vi.fn()} onHaveNumber={onHaveNumber} />);
 
     expect(screen.getByTestId("install-prompt")).toHaveTextContent(
-      /^Install acp-web-proxy and connect it to \S+: npx -y github:comtihon\/acp-web-proxy install \S+$/,
+      /^Install acp-web-proxy and connect it to \S+: npx -y github:comtihon\/acp-web-proxy#main install \S+$/,
     );
     fireEvent.click(screen.getByTitle("Copy"));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith(installPrompt()));

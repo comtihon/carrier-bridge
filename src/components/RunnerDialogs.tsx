@@ -45,7 +45,7 @@ export function useApproveRunnerDeepLink(onOpen: () => void) {
 
 /** What to paste into Claude Code (or a terminal) on the machine. */
 export function installPrompt(backendUrl: string = BACKEND_URL): string {
-  return `Install acp-web-proxy and connect it to ${backendUrl}: npx -y github:comtihon/acp-web-proxy install ${backendUrl}`;
+  return `Install acp-web-proxy and connect it to ${backendUrl}: npx -y github:comtihon/acp-web-proxy#main install ${backendUrl}`;
 }
 
 function DialogShell({ title, onClose, children }: {
