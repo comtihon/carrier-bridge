@@ -26,7 +26,9 @@ npm run build             # static export into out/
 
 ## Workflow
 
-- Branch from `main` (`feat/…`, `fix/…`, `ci/…`, `docs/…`), open a PR. Never push to `main`.
+- Branch from `staging` (`feat/…`, `fix/…`, `ci/…`, `docs/…`), open a PR against it.
+  Never push to `staging` or `main`. Every merge to `staging` publishes the
+  pre-release `vX.Y.Z-staging.N`; a pull request from `staging` to `main` releases.
 - Commit messages are Conventional Commits, matching history:
   `feat(runners): …`, `fix: …`, `chore: …`. Imperative, ≤72-char subject,
   body says *why*. One logical change per commit.
@@ -46,7 +48,7 @@ npm run build             # static export into out/
 4. CI is green. Tiers (`.github/workflows/ci.yml`):
    - **`pr-gate`** (every PR): actionlint, ESLint, tsc, vitest, gitleaks, osv-scanner,
      static export build + served smoke test.
-   - **`full-suite`** (push to main, PR label **`full-ci`**, manual dispatch):
+   - **`full-suite`** (push to main or staging, PR label **`full-ci`**, manual dispatch):
      vitest coverage and the release dry run (tarball built, nothing published).
    - Add `full-ci` to PRs touching dependencies, the build/config, `public/`,
      routing or the workflows. Main runs it before it releases.
@@ -148,5 +150,5 @@ npm run build             # static export into out/
   codebase inside a feature PR.
 - Add server-only Next features (API routes, `getServerSideProps`, middleware,
   `next/image` optimisation): the app is a static export.
-- Push to `main`, force-push shared branches, merge your own PR without review,
+- Push to `main` or `staging`, force-push shared branches, merge your own PR without review,
   or create tags/releases by hand.
