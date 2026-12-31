@@ -3,7 +3,7 @@
 Web UI for building, running and supervising agent workflows on a
 carrier backend: a workflow editor and canvas,
 agents, scripts, datasources (REST, GraphQL, Google Sheets, Pub/Sub), events,
-run history, approvals, and a CopilotKit chat panel.
+run history, approvals, and a chat panel.
 
 Built with Next.js (static export), React and Tailwind.
 

@@ -1,10 +1,11 @@
 # CI/CD for carrier-bridge, in tiers:
 #
 #   cheap tier  every PR and push: actionlint, ESLint, tsc, vitest, gitleaks,
-#               OSV. Aggregated by `pr-gate`: the branch-protection check.
-#   full tier   push to main, PR labelled `full-ci`, workflow_dispatch: static
-#               export build + smoke test of the served bundle, vitest with
-#               coverage. Aggregated by `full-suite`.
+#               OSV, static export build + smoke test of the served bundle.
+#               Aggregated by `pr-gate`: the branch-protection check.
+#   full tier   push to main, PR labelled `full-ci`, workflow_dispatch: vitest
+#               with coverage. Aggregated by `full-suite`, which also needs
+#               `pr-gate`.
 #   release     push to main, or a dispatch on main with release=true (sent
 #               by the Dependabot merge workflow), after `pr-gate` and
 #               `full-suite` passed on the same commit: tag vX.Y.Z, GitHub
@@ -100,27 +101,10 @@ jobs:
           chmod +x osv-scanner
           ./osv-scanner scan source -r .
 
-  pr-gate:
-    name: pr-gate
-    if: ${{ !cancelled() && github.event_name != 'schedule' }}
-    needs: [actionlint, check, security]
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - name: All cheap-tier jobs passed
-        env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
-        run: |
-          echo "results: $RESULTS"
-          for r in $RESULTS; do [ "$r" = success ] || exit 1; done
-
-  # ----------------------------------------------------------------- full tier
-  # Push to main, `full-ci` label, workflow_dispatch. A plain PR gets the same
-  # signal by adding the `full-ci` label. There are no browser/e2e tests in
-  # this repo yet; the smoke test below is the end-to-end check of the bundle.
+  # Runs beside `check`, not after it, so a PR waits only for the slowest job.
   build:
     name: build + smoke test
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'full-ci')
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -147,12 +131,33 @@ jobs:
           done
           curl -fsS -o /dev/null http://127.0.0.1:8080/config.js
           echo "smoke test passed"
-      - uses: actions/upload-artifact@v7
+      - name: Keep the bundle (full tier only)
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'full-ci')
+        uses: actions/upload-artifact@v7
         with:
           name: carrier-bridge-${{ github.sha }}
           path: out/
           retention-days: 7
 
+  pr-gate:
+    name: pr-gate
+    if: ${{ !cancelled() && github.event_name != 'schedule' }}
+    needs: [actionlint, check, security, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: All cheap-tier jobs passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done
+
+  # ----------------------------------------------------------------- full tier
+  # Push to main, `full-ci` label, workflow_dispatch. A plain PR gets the same
+  # signal by adding the `full-ci` label. There are no browser/e2e tests in
+  # this repo yet; the smoke test in `build` is the end-to-end check of the
+  # bundle.
   coverage:
     name: unit tests + coverage
     if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'full-ci')
@@ -174,7 +179,7 @@ jobs:
   full-suite:
     name: full-suite
     if: ${{ !cancelled() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'full-ci')) }}
-    needs: [pr-gate, build, coverage]
+    needs: [pr-gate, coverage]
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:

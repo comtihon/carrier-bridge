@@ -55,16 +55,6 @@
   }
 }
 
-/* ── CopilotKit overrides ─────────────────────────────────────────────────── */
-.copilotKitSidebar {
-  --copilot-kit-primary-color: #0ea5e9;
-  --copilot-kit-contrast-color: #ffffff;
-  --copilot-kit-secondary-contrast-color: #e0f2fe;
-  --copilot-kit-background-color: #0f172a;
-  --copilot-kit-muted-color: #94a3b8;
-  border-left: 1px solid #1e293b;
-}
-
 /* ── ReactFlow overrides ──────────────────────────────────────────────────── */
 .react-flow__node {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
