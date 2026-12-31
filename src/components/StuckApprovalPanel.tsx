@@ -58,7 +58,7 @@ interface Props {
 export function StuckApprovalPanel({ run, onUpdate }: Props) {
   if (run.status !== "waiting_approval") return null;
   // Another request is another card: what was typed or sent belongs to the one before.
-  return <Card key={JSON.stringify(run.interrupt_payload)} run={run} onUpdate={onUpdate} />;
+  return <Card key={run.approval_request ?? JSON.stringify(run.interrupt_payload)} run={run} onUpdate={onUpdate} />;
 }
 
 function Card({ run, onUpdate }: Props) {
@@ -77,7 +77,7 @@ function Card({ run, onUpdate }: Props) {
   async function answer(kind: "approve" | "reject") {
     setSent(kind);
     setError(null);
-    const body = note.trim() ? { reason: note.trim() } : {};
+    const body = { ...(note.trim() ? { reason: note.trim() } : {}), request: run.approval_request };
     try {
       onUpdate(await (kind === "approve" ? approveWorkflowRun(run.id, body) : rejectWorkflowRun(run.id, body)));
     } catch (e) {

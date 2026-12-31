@@ -143,8 +143,8 @@ export function DatasourceApprovalPanel({ run, onUpdate }: {
     setError(null);
     try {
       const updated = approved
-        ? await approveWorkflowRun(run.id)
-        : await rejectWorkflowRun(run.id, { reason: reason.trim() || undefined });
+        ? await approveWorkflowRun(run.id, { request: run.approval_request })
+        : await rejectWorkflowRun(run.id, { reason: reason.trim() || undefined, request: run.approval_request });
       onUpdate(updated);
     } catch (err) {
       setSubmitted(null);

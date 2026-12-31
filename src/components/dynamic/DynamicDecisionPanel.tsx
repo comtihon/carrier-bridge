@@ -127,6 +127,7 @@ export function DynamicDecisionPanel({ run, state, onUpdate, onClose }: {
       onUpdate(await approveWorkflowRun(run.id, {
         ...(Object.keys(corrections).length ? { corrections } : {}),
         ...(stuck && reason.trim() ? { reason: reason.trim() } : {}),
+        request: run.approval_request,
       }));
     } catch (e) {
       setError(String((e as Error)?.message ?? e));
@@ -139,7 +140,7 @@ export function DynamicDecisionPanel({ run, state, onUpdate, onClose }: {
     setBusy("reject");
     setError(null);
     try {
-      onUpdate(await rejectWorkflowRun(run.id, { reason: reason || undefined }));
+      onUpdate(await rejectWorkflowRun(run.id, { reason: reason || undefined, request: run.approval_request }));
     } catch (e) {
       setError(String((e as Error)?.message ?? e));
     } finally {

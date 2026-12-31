@@ -26,7 +26,7 @@ const CARD = {
 function run(card: Record<string, unknown>, more: Partial<WorkflowRun> = {}): WorkflowRun {
   return {
     id: "run-1", workflow_id: "wf", workflow_name: "Fix", user_request: "", status: "waiting_approval", steps: [],
-    approval_status: "pending", approval_gates: [], interrupt_payload: card, metadata: {},
+    approval_status: "pending", approval_gates: [], interrupt_payload: card, approval_request: "r1", metadata: {},
     created_at: new Date().toISOString(), updated_at: new Date().toISOString(), ...more,
   } as unknown as WorkflowRun;
 }
@@ -45,14 +45,14 @@ describe("a run that needs a person", () => {
     expect(screen.getByRole("link", { name: /Open pull request/ }).getAttribute("href")).toBe(CARD.pull_request);
     fireEvent.change(screen.getByLabelText(/Note/), { target: { value: " it is there " } });
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
-    await waitFor(() => expect(approveWorkflowRun).toHaveBeenCalledWith("run-1", { reason: "it is there" }));
+    await waitFor(() => expect(approveWorkflowRun).toHaveBeenCalledWith("run-1", { reason: "it is there", request: "r1" }));
   });
 
   it("offers another try when nobody knows a solution", async () => {
     show({ ...CARD, do_first: "", solution: "", then: "" });
     expect(screen.queryByRole("button", { name: "Apply" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
-    await waitFor(() => expect(approveWorkflowRun).toHaveBeenCalledWith("run-1", {}));
+    await waitFor(() => expect(approveWorkflowRun).toHaveBeenCalledWith("run-1", { request: "r1" }));
   });
 
   it("shows the exact change and why Slack heard nothing", () => {
@@ -76,6 +76,15 @@ describe("a run that needs a person", () => {
     expect((screen.getByRole("button", { name: "Reject" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it("answers what it shows, and starts afresh when the run asks something else", async () => {
+    const { rerender } = show(CARD);
+    fireEvent.change(screen.getByLabelText(/Note/), { target: { value: "for the first" } });
+    rerender(<ApprovalPanel run={run({ ...CARD, question: "Another?" }, { approval_request: "r2" })} onUpdate={vi.fn()} />);
+    expect((screen.getByLabelText(/Note/) as HTMLTextAreaElement).value).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    await waitFor(() => expect(rejectWorkflowRun).toHaveBeenCalledWith("run-1", { request: "r2" }));
+  });
+
   it("is listed with its question", () => {
     expect(runAsk(run(CARD))).toBe("The tests need a key.");
   });
@@ -96,6 +105,6 @@ describe("a dynamic step that is stuck", () => {
     expect(screen.getByText("Allow 600 tokens more")).toBeTruthy();
     fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "worth it" } });
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
-    await waitFor(() => expect(approveWorkflowRun).toHaveBeenCalledWith("run-1", { reason: "worth it" }));
+    await waitFor(() => expect(approveWorkflowRun).toHaveBeenCalledWith("run-1", { reason: "worth it", request: "r1" }));
   });
 });

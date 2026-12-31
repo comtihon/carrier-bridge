@@ -359,6 +359,7 @@ function CorrectionApprovalPanel({ run, onUpdate }: Props) {
     try {
       const updated = await approveWorkflowRun(run.id, {
         corrections: interruptFields.length > 0 ? corrections : undefined,
+        request: run.approval_request,
       });
       onUpdate(updated);
     } catch (err) {
@@ -373,7 +374,7 @@ function CorrectionApprovalPanel({ run, onUpdate }: Props) {
     setLoading("reject");
     setSubmitted("reject");
     try {
-      const updated = await rejectWorkflowRun(run.id, {});
+      const updated = await rejectWorkflowRun(run.id, { request: run.approval_request });
       onUpdate(updated);
     } catch (err) {
       setSubmitted(null);

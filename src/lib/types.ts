@@ -300,6 +300,8 @@ export interface WorkflowRun {
   execution_results: ExecutionStepResult[];
   intermediate_outputs: Record<string, unknown>;
   interrupt_payload?: Record<string, unknown>;
+  /** Names what the run asks now; an answer sends it back, so that it counts for nothing else. */
+  approval_request?: string;
   pending_question?: { question: string; options?: string[] | null } | null;
   /** Set while the orchestrator is sleeping on a route's `wait_seconds` delay. */
   waiting_transition?: {
@@ -615,10 +617,14 @@ export interface ApproveRequest {
   corrections?: Record<string, unknown>;
   /** A note for whoever goes on with the work. */
   reason?: string;
+  /** `approval_request` of the run as it was shown. */
+  request?: string;
 }
 
 export interface RejectRequest {
   reason?: string;
+  /** `approval_request` of the run as it was shown. */
+  request?: string;
 }
 
 // ─── Workflow Definitions (static, from backend /workflows/*.json) ────────────
