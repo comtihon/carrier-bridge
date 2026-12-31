@@ -5,9 +5,7 @@
 #
 # Called by ci.yml only:
 #   - `release`           push to main, or a CI workflow_dispatch on main
-#                         with release=true (how a Dependabot merge, made with
-#                         GITHUB_TOKEN and so without a push run, gets
-#                         released), after `full-suite` passed on that
+#                         with release=true after `full-suite` passed on that
 #                         commit; publish: true. One release at a time
 #                         (concurrency group in ci.yml).
 #   - `release (dry run)` PR labelled `full-ci` or a CI workflow_dispatch;
@@ -16,7 +14,10 @@
 # No trigger of its own on purpose: publishing must go through the full tier.
 # Jobs declare no permissions; they inherit the caller job's.
 #
-# X.Y is VERSION, Z the number of commits on main. Nothing is committed back:
+# Also by `staging` (push to staging, or a dispatch on it): channel staging, a
+# pre-release vX.Y.Z-staging.N, N being the number of the CI run.
+#
+# X.Y is VERSION, Z the number of commits on the branch. Nothing is committed back:
 # main only changes through pull requests, and no key may push to it. A commit
 # has one version, so releasing it twice is refused by its tag.
 name: Release
@@ -28,6 +29,12 @@ on:
         description: Tag and create the GitHub release. false = dry run.
         type: boolean
         required: true
+      channel:
+        description: >-
+          stable = release vX.Y.Z of main; staging = pre-release vX.Y.Z-staging.N
+          of staging. Whoever follows the latest release never sees a pre-release.
+        type: string
+        default: stable
 
 jobs:
   release:
@@ -42,18 +49,22 @@ jobs:
       - name: Pick the commit to release
         id: pick
         if: inputs.publish
+        env:
+          BRANCH: ${{ inputs.channel == 'staging' && 'staging' || 'main' }}
+          # What tags of this channel look like.
+          TAGS: ${{ inputs.channel == 'staging' && '^v[0-9.]+-staging\.[0-9]+$' || '^v[0-9]+\.[0-9]+\.[0-9]+$' }}
         run: |
-          git fetch --no-tags origin main
-          tip=$(git rev-parse origin/main)
+          git fetch --no-tags origin "$BRANCH"
+          tip=$(git rev-parse FETCH_HEAD)
           if ! git merge-base --is-ancestor "$GITHUB_SHA" "$tip"; then
-            echo "::error::$GITHUB_SHA is not on main"; exit 1
+            echo "::error::$GITHUB_SHA is not on $BRANCH"; exit 1
           fi
           # Two merges close together: the newer commit's own run, queued behind
           # this one, releases both.
           if [ "$tip" != "$GITHUB_SHA" ]; then
-            echo "::notice::main moved past $GITHUB_SHA; the newer commit's run releases it"
+            echo "::notice::$BRANCH moved past $GITHUB_SHA; the newer commit's run releases it"
             echo "skip=true" >> "$GITHUB_OUTPUT"
-          elif git tag --points-at "$tip" | grep -q '^v'; then
+          elif git tag --points-at "$tip" | grep -Eq "$TAGS"; then
             echo "::notice::$tip is released already"
             echo "skip=true" >> "$GITHUB_OUTPUT"
           fi
@@ -68,12 +79,14 @@ jobs:
       - name: Work out the version
         id: version
         if: steps.pick.outputs.skip != 'true'
+        env:
+          SUFFIX: ${{ inputs.channel == 'staging' && format('-staging.{0}', github.run_number) || '' }}
         run: |
           BASE=$(tr -d '[:space:]' < VERSION)
           if ! echo "$BASE" | grep -Eq '^[0-9]+\.[0-9]+$'; then
             echo "::error::VERSION '$BASE' is not X.Y"; exit 1
           fi
-          VERSION="$BASE.$(git rev-list --count HEAD)"
+          VERSION="$BASE.$(git rev-list --count HEAD)$SUFFIX"
           npm version "$VERSION" --no-git-tag-version --allow-same-version
           {
             echo "version=$VERSION"
@@ -106,6 +119,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ steps.version.outputs.tag }}
           COMMIT: ${{ steps.version.outputs.commit }}
+          CHANNEL: ${{ inputs.channel }}
         run: |
           # Never re-publish a version under a tag that names other code.
           if git rev-parse -q --verify "refs/tags/$TAG" >/dev/null; then
@@ -114,5 +128,10 @@ jobs:
           fi
           git tag "$TAG" "$COMMIT"
           git push origin "refs/tags/$TAG"
-          gh release create "$TAG" "carrier-bridge-$TAG.tar.gz" \
-            --title "$TAG" --generate-notes
+          if [ "$CHANNEL" = staging ]; then
+            args=(--prerelease --notes "Build of \`staging\`, commit \`$COMMIT\`. Not a release.")
+          else
+            # Without a start tag GitHub compares with the newest staging build.
+            args=(--generate-notes --notes-start-tag "$(gh release view --json tagName --jq .tagName)")
+          fi
+          gh release create "$TAG" "carrier-bridge-$TAG.tar.gz" --title "$TAG" "${args[@]}"

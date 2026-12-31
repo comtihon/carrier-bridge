@@ -60,6 +60,9 @@ Every push to `main` runs CI (typecheck, tests, build), tags `vX.Y.Z` and
 publishes a GitHub Release with `carrier-bridge-vX.Y.Z.tar.gz` (the static
 export). `X.Y` is `VERSION`, `Z` the number of commits on `main`.
 
+Development happens on `staging`. A push there publishes the same tarball as
+pre-release `vX.Y.Z-staging.N`; `releases/latest` never names one.
+
 The build is environment-agnostic. To deploy, unpack the tarball onto any
 static host (bucket + CDN, nginx, ...) and overwrite `config.js` with your
 settings:
