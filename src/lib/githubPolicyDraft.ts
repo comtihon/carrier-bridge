@@ -3,6 +3,7 @@
  * text somebody types, and everything the form does not show is kept as it is.
  */
 import { groupsText, listText, parseGroups, parseList } from "./githubIntegration";
+import { queueDraft, queueOf, type QueueDraft } from "./githubMergeQueue";
 import type { GitHubAutoMergePolicy, GitHubPolicy, GitHubPolicyView, GitHubRule } from "./types";
 
 export const RULE_LIST_FIELDS = ["events", "conclusions", "branches", "authors", "update_types", "repos", "actions"] as const;
@@ -23,6 +24,7 @@ export interface PolicyDraft {
   research: string;
   /** `research_repositories`. */
   lookup: string;
+  queue: QueueDraft;
 }
 
 function ruleDraft(rule: GitHubRule, key: string): RuleDraft {
@@ -56,6 +58,7 @@ export function toDraft(policy: GitHubPolicy): PolicyDraft {
     groups: groupsText(policy.dependabot_groups),
     research: listText(policy.research_in_public_repos),
     lookup: listText(policy.research_repositories),
+    queue: queueDraft(policy.merge_queue),
   };
 }
 
@@ -72,9 +75,10 @@ export function ruleOf({ key: _key, lists, restart_ignores_labels, ...rest }: Ru
 
 /** What to store: the draft on top of the policy it was made from, whose `revision` goes along. */
 export function fromDraft(draft: PolicyDraft, base: GitHubPolicyView): GitHubPolicy {
-  const { editable: _editable, known_events: _events, updated_by: _by, updated_at: _at, research_in_public_repos: _research, research_repositories: _lookup, ...stored } = base;
+  const { editable: _editable, known_events: _events, updated_by: _by, updated_at: _at, research_in_public_repos: _research, research_repositories: _lookup, merge_queue: storedQueue, ...stored } = base;
   const research = parseList(draft.research);
   const lookup = parseList(draft.lookup);
+  const queue = queueOf(draft.queue, storedQueue);
   return {
     ...stored,
     rules: draft.rules.map(ruleOf),
@@ -88,6 +92,7 @@ export function fromDraft(draft: PolicyDraft, base: GitHubPolicyView): GitHubPol
     dependabot_groups: parseGroups(draft.groups),
     ...(research.length ? { research_in_public_repos: research } : {}),
     ...(lookup.length ? { research_repositories: lookup } : {}),
+    ...(queue ? { merge_queue: queue } : {}),
   };
 }
 
@@ -171,8 +176,11 @@ export function rebaseDraft(base: PolicyDraft, mine: PolicyDraft, theirs: Policy
   if (research.clash) clashes.push("public repositories");
   const lookup = mergeFields({ lookup: base.lookup }, { lookup: mine.lookup }, { lookup: theirs.lookup });
   if (lookup.clash) clashes.push("lookup repositories");
+  // One value: the mode of one and the repositories of the other are a queue nobody has seen.
+  const queue = mergeFields({ queue: base.queue }, { queue: mine.queue }, { queue: theirs.queue });
+  if (queue.clash) clashes.push("merge queue");
   return {
-    draft: { ...groups.value, ...research.value, ...lookup.value, autoMerge: autoMerge.value, rules: order.flatMap((key) => rules.get(key) ?? []) },
+    draft: { ...groups.value, ...research.value, ...lookup.value, ...queue.value, autoMerge: autoMerge.value, rules: order.flatMap((key) => rules.get(key) ?? []) },
     clashes,
   };
 }
