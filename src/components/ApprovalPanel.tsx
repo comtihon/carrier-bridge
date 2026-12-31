@@ -7,6 +7,7 @@ import { approveGate, rejectGate, approveWorkflowRun, rejectWorkflowRun } from "
 import type { WorkflowRun, ApprovalGate } from "@/lib/types";
 import { Markdown } from "./Markdown";
 import { DatasourceApprovalPanel } from "./DatasourceApprovalPanel";
+import { StuckApprovalPanel } from "./StuckApprovalPanel";
 
 function AutoTextarea({
   value,
@@ -311,6 +312,9 @@ export function ApprovalPanel({ run, onUpdate }: Props) {
   // the answer.
   if (run.interrupt_payload?.type === "datasource_approval") {
     return <DatasourceApprovalPanel run={run} onUpdate={onUpdate} />;
+  }
+  if (run.interrupt_payload?.type === "stuck") {
+    return <StuckApprovalPanel run={run} onUpdate={onUpdate} />;
   }
   // waiting_agent interrupt — agent is running, no approval needed
   if (run.interrupt_payload?.type === "waiting_agent") {

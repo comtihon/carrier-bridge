@@ -45,6 +45,8 @@ export function runAsk(run: WorkflowRun): string {
   const asked = run.pending_question?.question
     ?? (Array.isArray(questions) ? questions.map(text).filter(Boolean).join(" ") : null);
   if (asked) return asked;
+  const stuck = type === "stuck" ? text(fields.question) : null;
+  if (stuck) return stuck;
   const shown = type === "waiting_agent" ? [] : Object.entries(fields).flatMap(([key, value]) => {
     const line = text(value);
     return line ? [`${key.replace(/_/g, " ")}: ${line}`] : [];

@@ -1,0 +1,101 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+
+vi.mock("@/lib/api", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
+  return { ...actual, approveWorkflowRun: vi.fn(async () => ({}) as never), rejectWorkflowRun: vi.fn(async () => ({}) as never) };
+});
+
+import { approveWorkflowRun, rejectWorkflowRun } from "@/lib/api";
+import { runAsk } from "@/lib/listsApi";
+import { ApprovalPanel } from "./ApprovalPanel";
+import { DynamicDecisionPanel } from "./dynamic/DynamicDecisionPanel";
+import type { DynamicRunState, WorkflowRun } from "@/lib/types";
+
+const CARD = {
+  type: "stuck",
+  repository: "acme/api",
+  pull_request: "https://github.com/acme/api/pull/7",
+  head_sha: "abc123def456",
+  question: "The tests need a key.",
+  do_first: "Add the key",
+  solution: "Use the key in the tests",
+  then: "The checks run again",
+};
+
+function run(card: Record<string, unknown>, more: Partial<WorkflowRun> = {}): WorkflowRun {
+  return {
+    id: "run-1", workflow_id: "wf", workflow_name: "Fix", user_request: "", status: "waiting_approval", steps: [],
+    approval_status: "pending", approval_gates: [], interrupt_payload: card, metadata: {},
+    created_at: new Date().toISOString(), updated_at: new Date().toISOString(), ...more,
+  } as unknown as WorkflowRun;
+}
+
+const show = (card: Record<string, unknown>) => render(<ApprovalPanel run={run(card)} onUpdate={vi.fn()} />);
+
+beforeEach(() => vi.clearAllMocks());
+
+describe("a run that needs a person", () => {
+  it("says what to do first and what carrier does then, and sends only the note", async () => {
+    show(CARD);
+    for (const text of ["The tests need a key.", "Add the key", "Use the key in the tests", "The checks run again"]) {
+      expect(screen.getByText(text)).toBeTruthy();
+    }
+    expect(screen.getByText(/acme\/api · commit abc123d/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: /Open pull request/ }).getAttribute("href")).toBe(CARD.pull_request);
+    fireEvent.change(screen.getByLabelText(/Note/), { target: { value: " it is there " } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await waitFor(() => expect(approveWorkflowRun).toHaveBeenCalledWith("run-1", { reason: "it is there" }));
+  });
+
+  it("offers another try when nobody knows a solution", async () => {
+    show({ ...CARD, do_first: "", solution: "", then: "" });
+    expect(screen.queryByRole("button", { name: "Apply" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(approveWorkflowRun).toHaveBeenCalledWith("run-1", {}));
+  });
+
+  it("shows the exact change and why Slack heard nothing", () => {
+    show({ ...CARD, diff: "-run: a\n+run: b", notification_error: "not_in_channel" });
+    const diff = screen.getByLabelText("Exact change");
+    expect(diff.textContent).toContain("-run: a");
+    expect(diff.textContent).toContain("+run: b");
+    expect(screen.getByRole("note").textContent).toContain("not_in_channel");
+  });
+
+  it("makes no link of anything but a web address", () => {
+    show({ ...CARD, pull_request: "javascript:alert(1)" });
+    expect(screen.queryByRole("link")).toBeNull();
+  });
+
+  it("shows a refusal and lets the person try again", async () => {
+    vi.mocked(rejectWorkflowRun).mockRejectedValueOnce(new Error("You may not decide this approval"));
+    show(CARD);
+    fireEvent.click(screen.getByRole("button", { name: "Reject" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("You may not decide this approval");
+    expect((screen.getByRole("button", { name: "Reject" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it("is listed with its question", () => {
+    expect(runAsk(run(CARD))).toBe("The tests need a key.");
+  });
+});
+
+describe("a dynamic step that is stuck", () => {
+  const state = {
+    step_id: "repair", status: "waiting_approval", jobs: [],
+    decisions: [{
+      id: "d1", kind: "stuck", summary: "Out of tokens", created_at: "", resolved: false,
+      payload: { question: "Out of tokens", solution: { do_first: "", solution: "Allow 600 tokens more", then: "" }, tokens: 600 },
+    }],
+    events: [], replans: 0, delegations: 0, expanded: false, usage: {},
+  } as unknown as DynamicRunState;
+
+  it("is applied with the reason", async () => {
+    render(<DynamicDecisionPanel run={run({})} state={state} onUpdate={vi.fn()} />);
+    expect(screen.getByText("Allow 600 tokens more")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "worth it" } });
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await waitFor(() => expect(approveWorkflowRun).toHaveBeenCalledWith("run-1", { reason: "worth it" }));
+  });
+});

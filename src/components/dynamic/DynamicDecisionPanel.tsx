@@ -15,6 +15,7 @@ import { clsx } from "clsx";
 import { Check, X, Loader2, Pencil } from "lucide-react";
 import { approveWorkflowRun, rejectWorkflowRun } from "@/lib/api";
 import type { DynamicDecision, DynamicRunState, WorkflowRun } from "@/lib/types";
+import { SolutionText } from "../StuckApprovalPanel";
 import { CATEGORY_LABELS } from "./dynamicWorkflow";
 
 const KIND_LABEL: Record<DynamicDecision["kind"], string> = {
@@ -23,6 +24,7 @@ const KIND_LABEL: Record<DynamicDecision["kind"], string> = {
   delegate: "Delegation",
   escalation: "Escalation",
   question: "Agent question",
+  stuck: "Needs you",
 };
 
 const KIND_HINT: Record<DynamicDecision["kind"], string> = {
@@ -31,7 +33,13 @@ const KIND_HINT: Record<DynamicDecision["kind"], string> = {
   delegate: "Approve to start a helper job. Reject to tell the asking job to continue without help.",
   escalation: "A job used up its retries. Approve to grant one more round; reject to fail the run.",
   question: "Answer, then approve. Rejecting tells the agent to proceed on its own judgement.",
+  stuck: "Do what it asks first, then apply: the agents go on with it. Reject to leave the work to people.",
 };
+
+function solutionOf(decision: DynamicDecision): Record<string, unknown> | null {
+  const solution = decision.payload.solution;
+  return solution && typeof solution === "object" ? (solution as Record<string, unknown>) : null;
+}
 
 interface PlanJob {
   id: string;
@@ -84,6 +92,9 @@ export function DynamicDecisionPanel({ run, state, onUpdate, onClose }: {
   const questions = open.filter((d) => d.kind === "question").flatMap((d) => (d.payload.questions as string[] | undefined) ?? []);
   const handback = open.find((d) => d.kind === "handback");
   const delegate = open.find((d) => d.kind === "delegate");
+  // With other decisions next to it the one button is for all of them.
+  const stuck = open.length > 0 && open.every((d) => d.kind === "stuck");
+  const solved = stuck && open.every((d) => solutionOf(d));
 
   const [editingPlan, setEditingPlan] = useState(false);
   const [planText, setPlanText] = useState(() => JSON.stringify(planJobs, null, 2));
@@ -113,7 +124,10 @@ export function DynamicDecisionPanel({ run, state, onUpdate, onClose }: {
     setBusy("approve");
     setError(null);
     try {
-      onUpdate(await approveWorkflowRun(run.id, Object.keys(corrections).length ? { corrections } : {}));
+      onUpdate(await approveWorkflowRun(run.id, {
+        ...(Object.keys(corrections).length ? { corrections } : {}),
+        ...(stuck && reason.trim() ? { reason: reason.trim() } : {}),
+      }));
     } catch (e) {
       setError(String((e as Error)?.message ?? e));
     } finally {
@@ -217,6 +231,8 @@ export function DynamicDecisionPanel({ run, state, onUpdate, onClose }: {
               </div>
             )}
 
+            {d.kind === "stuck" && <SolutionText value={solutionOf(d) ?? {}} />}
+
             {d.kind === "escalation" && !!d.payload.error && (
               <pre className="text-[11px] text-red-300 whitespace-pre-wrap bg-red-950/30 rounded-sm p-2">{String(d.payload.error)}</pre>
             )}
@@ -224,7 +240,7 @@ export function DynamicDecisionPanel({ run, state, onUpdate, onClose }: {
         ))}
 
         <div>
-          <p className="text-[10px] uppercase text-slate-500 mb-1">Reason (sent with a rejection)</p>
+          <p className="text-[10px] uppercase text-slate-500 mb-1">{stuck ? "Note (sent with your answer)" : "Reason (sent with a rejection)"}</p>
           <textarea
             aria-label="Reason"
             className="w-full min-h-[50px] text-xs bg-slate-950 border border-slate-700 rounded-lg p-2 text-slate-200"
@@ -248,7 +264,7 @@ export function DynamicDecisionPanel({ run, state, onUpdate, onClose }: {
           disabled={!!busy || !!planError}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-semibold disabled:opacity-50"
         >
-          {busy === "approve" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}Approve
+          {busy === "approve" ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}{!stuck ? "Approve" : solved ? "Apply" : "Try again"}
         </button>
       </div>
     </div>
