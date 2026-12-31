@@ -15,7 +15,7 @@ import { clsx } from "clsx";
 import { Check, X, Loader2, Pencil } from "lucide-react";
 import { approveWorkflowRun, rejectWorkflowRun } from "@/lib/api";
 import type { DynamicDecision, DynamicRunState, WorkflowRun } from "@/lib/types";
-import { SolutionText } from "../StuckApprovalPanel";
+import { said, SolutionText } from "../StuckApprovalPanel";
 import { CATEGORY_LABELS } from "./dynamicWorkflow";
 
 const KIND_LABEL: Record<DynamicDecision["kind"], string> = {
@@ -94,7 +94,7 @@ export function DynamicDecisionPanel({ run, state, onUpdate, onClose }: {
   const delegate = open.find((d) => d.kind === "delegate");
   // With other decisions next to it the one button is for all of them.
   const stuck = open.length > 0 && open.every((d) => d.kind === "stuck");
-  const solved = stuck && open.every((d) => solutionOf(d));
+  const solved = stuck && open.every((d) => said(solutionOf(d)?.solution));
 
   const [editingPlan, setEditingPlan] = useState(false);
   const [planText, setPlanText] = useState(() => JSON.stringify(planJobs, null, 2));

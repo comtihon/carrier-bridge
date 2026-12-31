@@ -7,9 +7,9 @@ import { approveWorkflowRun, rejectWorkflowRun } from "@/lib/api";
 import type { WorkflowRun } from "@/lib/types";
 import { Markdown } from "./Markdown";
 
-const said = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
+export const said = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
 
-/** Only GitHub-like addresses become links: the backend fills them in, but agents write next to them. */
+/** Only web addresses become links: agents write next to what the backend fills in, so `javascript:` must not. */
 const webLink = (value: string): string | null => (/^https?:\/\//i.test(value) ? value : null);
 
 /** What to do first, how carrier goes on and what comes after, each only when somebody said it. */
@@ -81,8 +81,10 @@ function Card({ run, onUpdate }: Props) {
     try {
       onUpdate(await (kind === "approve" ? approveWorkflowRun(run.id, body) : rejectWorkflowRun(run.id, body)));
     } catch (e) {
-      setSent(null);
       setError(String((e as Error)?.message ?? e));
+    } finally {
+      // The run may wait with the same request again: the card stays, and so must its buttons.
+      setSent(null);
     }
   }
 

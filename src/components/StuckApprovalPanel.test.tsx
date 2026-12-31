@@ -76,6 +76,13 @@ describe("a run that needs a person", () => {
     expect((screen.getByRole("button", { name: "Reject" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
+  it("can be answered again when the run still waits with the same request", async () => {
+    show(CARD);
+    fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    await waitFor(() => expect(approveWorkflowRun).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect((screen.getByRole("button", { name: "Apply" }) as HTMLButtonElement).disabled).toBe(false));
+  });
+
   it("answers what it shows, and starts afresh when the run asks something else", async () => {
     const { rerender } = show(CARD);
     fireEvent.change(screen.getByLabelText(/Note/), { target: { value: "for the first" } });
@@ -106,5 +113,14 @@ describe("a dynamic step that is stuck", () => {
     fireEvent.change(screen.getByLabelText("Reason"), { target: { value: "worth it" } });
     fireEvent.click(screen.getByRole("button", { name: "Apply" }));
     await waitFor(() => expect(approveWorkflowRun).toHaveBeenCalledWith("run-1", { reason: "worth it", request: "r1" }));
+  });
+
+  it("is tried again when there is only something to do first", () => {
+    const [decision] = state.decisions;
+    const solution = { do_first: "Raise the limit", solution: "", then: "" };
+    const unsolved = { ...state, decisions: [{ ...decision, payload: { ...decision.payload, solution } }] };
+    render(<DynamicDecisionPanel run={run({})} state={unsolved} onUpdate={vi.fn()} />);
+    expect(screen.getByRole("button", { name: "Try again" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Apply" })).toBeNull();
   });
 });
