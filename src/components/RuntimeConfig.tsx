@@ -11,7 +11,7 @@ import {
 import { useAgentSummaries, useRuntime } from "@/hooks/useRuntime";
 import { runnerAgentStatus, runnerStatus } from "@/lib/availability";
 import { workflowsUsingAgents, workflowsUsingRunner } from "@/lib/resourceUsage";
-import { agentDisplayName, proxyUpdateText } from "@/lib/runners";
+import { agentDisplayName, proxyUpdateText, updatesBlocked } from "@/lib/runners";
 import {
   hasChanges, lowerLimits, machineAgents, parseLimit, runtimeChanges, runtimeDraftOf,
   type MachineAgent, type RuntimeDraft,
@@ -102,6 +102,7 @@ function RuntimeForm({ runner, summaries, onClose, onOpenAgent, onChanged, reloa
   useUnsavedFlag(dirty);
   const canSave = hasChanges(changes) && !badLimit && !missingTeam && !!draft.name.trim();
   const proxy = proxyUpdateText(runner.proxy);
+  const blocked = updatesBlocked(runner.proxy);
   const noTeam = !superAdmin && !me?.team && runner.visibility !== "team";
   const owner = runner.owner_id && me?.sub === runner.owner_id ? "You" : (runner.owner_name || runner.owner_id);
 
@@ -242,7 +243,8 @@ function RuntimeForm({ runner, summaries, onClose, onOpenAgent, onChanged, reloa
               onChange={(e) => edit({ autoUpdate: e.target.checked })} className="accent-teal-500" />
             Update acp-web-proxy automatically
           </label>
-          <p className="text-[10px] text-slate-500">Carrier moves this machine to each new release while its agents are idle.</p>
+          {blocked ? <p className="text-[10px] text-amber-300">{blocked}</p>
+            : <p className="text-[10px] text-slate-500">Carrier moves this machine to each new release while its agents are idle.</p>}
         </section>
 
         <RuntimeUsage runnerId={runner.id} />

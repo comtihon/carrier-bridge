@@ -63,6 +63,26 @@ export function autoUpdateOf(runner: { proxy_auto_update?: boolean }): boolean {
 }
 
 /**
+ * Why the machine itself takes no updates, whatever carrier's switch says;
+ * null when it does (or is too old to tell).
+ */
+export function updatesBlocked(
+  proxy: { updates?: { mode: string; supervised: boolean } | null } | null | undefined,
+): string | null {
+  const updates = proxy?.updates;
+  if (!updates) return null;
+  if (updates.mode !== "carrier") {
+    return "Updates are turned off on this machine, so this switch has no effect. " +
+      "To allow them, set updates.mode to carrier in its config.yaml and restart acp-web-proxy.";
+  }
+  if (!updates.supervised) {
+    return "acp-web-proxy cannot replace itself here, so this switch has no effect. " +
+      "Start it with \"acp-web-proxy supervise\", or run its install command again.";
+  }
+  return null;
+}
+
+/**
  * One line about a runner's acp-web-proxy update, and how it should look:
  * "updating to v0.6.0 (installing)", "update to v0.6.0 failed: …",
  * "v0.6.0 available", "up to date", or null when there is nothing to say.

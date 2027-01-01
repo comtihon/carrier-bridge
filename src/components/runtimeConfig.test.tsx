@@ -69,6 +69,19 @@ beforeEach(() => {
 });
 
 describe("RuntimeConfig", () => {
+  it("says when the machine itself refuses updates", async () => {
+    vi.mocked(api.getRunner).mockResolvedValue({
+      ...runner,
+      proxy: {
+        version: "0.5.0", commit: "", auto_update: true, target: null, up_to_date: null, update_status: null,
+        updates: { mode: "off", source: "github:comtihon/acp-web-proxy", supervised: true },
+      },
+    });
+    renderConfig();
+    expect(await screen.findByText(/Updates are turned off on this machine/)).toBeInTheDocument();
+    expect(screen.queryByText(/moves this machine to each new release/)).toBeNull();
+  });
+
   it("saves only what was changed", async () => {
     const { onChanged } = renderConfig();
     fireEvent.change(await screen.findByLabelText("Name"), { target: { value: "laptop" } });
