@@ -303,6 +303,27 @@ test("an event of a newer server is ignored", async () => {
   expect(server.requests.filter((path) => path.startsWith("/events"))).toHaveLength(1);
 });
 
+test("a request with an expired token is repeated once with a new one", async () => {
+  const server = new FakeServer(longSession(3));
+  let token = "old";
+  const sent: (string | null)[] = [];
+  const recorded: typeof fetch = (input, init) => {
+    sent.push(new Headers(init?.headers).get("Authorization"));
+    return server.fetch(input, init);
+  };
+  await open(server, { getToken: () => token, fetch: recorded });
+  sent.length = 0;
+  server.failures.push(401);
+  const renewed = store.sendMessage("hello", "queue");
+  token = "new";
+  await renewed;
+  expect(sent).toEqual(["Bearer old", "Bearer new"]);
+  // The host has no other token: repeating it is of no use.
+  server.failures.push(401);
+  await expect(store.sendMessage("again", "queue")).rejects.toThrow("failed with 401");
+  expect(sent).toHaveLength(3);
+});
+
 test("a session that is not there is not asked for again", async () => {
   const server = new FakeServer(longSession(3));
   server.failures.push(404);

@@ -99,7 +99,7 @@ export class SessionApi {
         break;
       } catch (error) {
         const refused = error instanceof ApiError && error.status < 500 && error.status !== 429;
-        // Not for 401: with a new token it is the same request.
+        // Not for 401: once the user has signed in again it is the same request.
         if (refused && error.status !== 401) this.unsettled.delete(key);
         const wait = RETRY_AFTER[attempt];
         if (refused || wait === undefined) throw error;
@@ -115,11 +115,19 @@ export class SessionApi {
 
   private async request(path: string, init: RequestInit): Promise<Response> {
     const { baseUrl, getToken, fetch: send = fetch } = this.host;
-    const headers = new Headers(init.headers);
-    const token = await getToken();
-    if (token !== null) headers.set("Authorization", `Bearer ${token}`);
     const url = `${baseUrl.replace(/\/$/, "")}/sessions/${encodeURIComponent(this.session)}${path}`;
-    const response = await send(url, { ...init, headers });
+    const sendWith = (token: string | null) => {
+      const headers = new Headers(init.headers);
+      if (token !== null) headers.set("Authorization", `Bearer ${token}`);
+      return send(url, { ...init, headers });
+    };
+    const token = await getToken();
+    let response = await sendWith(token);
+    if (response.status === 401) {
+      // It may have expired on the way. The same one again would be of no use.
+      const renewed = await getToken();
+      if (renewed !== token) response = await sendWith(renewed);
+    }
     if (!response.ok) throw new ApiError(response.status, await errorText(response));
     return response;
   }
