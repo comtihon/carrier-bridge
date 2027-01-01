@@ -2,9 +2,8 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { getRunTrace } from "@/lib/api";
-import type { RunTraceResponse } from "@/lib/types";
+import { isFinishedStatus, type RunTraceResponse } from "@/lib/types";
 
-const TERMINAL_STATUSES = new Set(["completed", "failed", "cancelled"]);
 const POLL_INTERVAL_MS = 2000;
 const ERROR_RETRY_MS = 6000;
 
@@ -32,7 +31,7 @@ export function useRunTrace(
     try {
       const data = await getRunTrace(id);
       setTraceData(data);
-      if (!TERMINAL_STATUSES.has(data.status)) {
+      if (!isFinishedStatus(data.status)) {
         timerRef.current = setTimeout(() => fetchTrace(id), POLL_INTERVAL_MS);
       }
     } catch {
@@ -62,7 +61,7 @@ export function useRunTrace(
 
   // Stop polling immediately when run reaches a terminal state
   useEffect(() => {
-    if (TERMINAL_STATUSES.has(runStatus)) {
+    if (isFinishedStatus(runStatus)) {
       clearTimer();
     }
   }, [runStatus]);
