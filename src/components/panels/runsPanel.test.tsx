@@ -50,6 +50,12 @@ describe("RunsPanel", () => {
     expect(props.onOpen).toHaveBeenCalledWith("Nightly");
   });
 
+  it("does not say that a workflow has no runs when all of them were stopped", async () => {
+    vi.mocked(api.listRunGroups).mockResolvedValue({ groups: [{ ...group("Alpha", 0, 0, 0), total: 2 }], total: 1 });
+    show();
+    expect((await screen.findByText("2 stopped")).closest("button")).toHaveTextContent(/^Alpha2 stopped$/);
+  });
+
   it("keeps the workflows that have runs in a chosen state, and those with a searched name", async () => {
     show();
     await screen.findByText("20 succeeded");

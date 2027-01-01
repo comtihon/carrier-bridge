@@ -10,6 +10,8 @@ export interface RunCounts {
   decision: number;
   succeeded: number;
   failed: number;
+  /** Cancelled or rejected. */
+  stopped: number;
 }
 
 export type RunCountKey = keyof RunCounts;
@@ -45,11 +47,14 @@ export function workflowRows({ workflows, groups, waiting, limits }: {
   const byWorkflow = new Map(groups.map((group) => [group.workflow_id, group]));
   const waitingIds = waitingRuns(waiting, limits);
   const counts = (id: string): RunCounts => {
-    const { completed = 0, failed = 0, running: unfinished = 0 } = byWorkflow.get(id)?.counts ?? {};
+    const group = byWorkflow.get(id);
+    const { completed = 0, failed = 0, running: unfinished = 0 } = group?.counts ?? {};
+    // The backend names three states; what is missing from its total was stopped.
+    const stopped = Math.max(0, (group?.total ?? 0) - completed - failed - unfinished);
     // The two answers are of different moments: never more than there are.
     const waits = Math.min(unfinished, waitingIds.get(id)?.size ?? 0);
     const decision = waiting.filter((run) => run.workflow_id === id && needsDecision(run)).length;
-    return { running: unfinished - waits, waiting: Math.max(0, waits - decision), decision, succeeded: completed, failed };
+    return { running: unfinished - waits, waiting: Math.max(0, waits - decision), decision, succeeded: completed, failed, stopped };
   };
   const known = new Set(workflows.map((workflow) => workflow.id));
   const gone = groups.filter((group) => !known.has(group.workflow_id)).map((group): WorkflowRow => ({

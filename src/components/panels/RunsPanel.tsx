@@ -122,6 +122,7 @@ const COUNTS: { key: RunCountKey; label: string; color: string }[] = [
   { key: "waiting", label: "waiting", color: "text-amber-300" },
   { key: "succeeded", label: "succeeded", color: "text-emerald-400" },
   { key: "failed", label: "failed", color: "text-red-400" },
+  { key: "stopped", label: "stopped", color: "text-slate-400" },
 ];
 
 /** How runs stand, in words; only the states that have runs. */
@@ -142,5 +143,5 @@ function Counts({ counts }: { counts: RunCounts }) {
 
 function sum(rows: WorkflowRow[]): RunCounts {
   const total = (key: RunCountKey) => rows.reduce((all, row) => all + row.counts[key], 0);
-  return { running: total("running"), waiting: total("waiting"), decision: total("decision"), succeeded: total("succeeded"), failed: total("failed") };
+  return { running: total("running"), waiting: total("waiting"), decision: total("decision"), succeeded: total("succeeded"), failed: total("failed"), stopped: total("stopped") };
 }

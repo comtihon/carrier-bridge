@@ -216,6 +216,24 @@ describe("pressing", () => {
     expect(await within(dialog).findByRole("button", { name: "Request r240" })).toBeInTheDocument();
   });
 
+  it("the search of a step finds an old run by words of its input in any order, and by date with them", async () => {
+    runs = Array.from({ length: 150 }, (_, i) => makeRun(`r${i}`, { tests: "finished" }, { status: "completed" }));
+    runs.push(makeRun("far", { tests: "finished" }, { status: "completed", user_request: "fix the login page", created_at: "2026-11-20T10:00:00Z" }));
+    show();
+    fireEvent.click(await run("Tests: runs that passed it"));
+    const dialog = await screen.findByRole("dialog", { name: "Runs that passed Tests" });
+    for (const search of ["login fix", "2026-11 login", "fix page"]) {
+      fireEvent.change(within(dialog).getByRole("searchbox"), { target: { value: search } });
+      expect(await within(dialog).findByRole("button", { name: "fix the login page" })).toBeInTheDocument();
+      expect(await within(dialog).findByText("Looked at the newest 100 of 151 runs, and at the input of all runs.")).toBeInTheDocument();
+      fireEvent.change(within(dialog).getByRole("searchbox"), { target: { value: "" } });
+      await waitFor(() => expect(within(dialog).queryByRole("button", { name: "fix the login page" })).toBeNull());
+    }
+    // More runs have the word than were read.
+    fireEvent.change(within(dialog).getByRole("searchbox"), { target: { value: "request" } });
+    expect(await within(dialog).findByText(/and at some of those with these words in their input/)).toBeInTheDocument();
+  });
+
   it("All runs finds a finished run by its input", async () => {
     runs = [makeRun("old", { plan: "finished" }, { status: "completed", user_request: "Fix the login" })];
     show();

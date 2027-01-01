@@ -34,7 +34,7 @@ export function StepRunsDialog({ workflowId, step, search, onSearch, onPick, onC
   const searched = everything
     ? `Searched all ${total} runs of this workflow.`
     : `Looked at the newest ${looked} of ${total} runs${!inputSearched ? "" : inputCutOff
-      ? ", and at the newest 100 whose input matches" : ", and at the input of all runs"}.`;
+      ? ", and at some of those with these words in their input" : ", and at the input of all runs"}.`;
   return (
     <ModalShell title={`Runs that passed ${step.name}`} size="lg" onClose={onClose}>
       <input type="search" autoComplete="off" value={search} onChange={(e) => onSearch(e.target.value)}

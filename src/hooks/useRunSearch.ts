@@ -8,6 +8,21 @@ import type { PaginatedRunsResponse, WorkflowRun, WorkflowStatus } from "@/lib/t
 
 const TYPING_MS = 300;
 const PAGE = 100;
+/** Of a long search only so many words are looked up, the longest. */
+const MOST_WORDS = 5;
+
+/**
+ * The runs that have a word of the search in their input, a page for each word:
+ * the backend looks for one piece of text, while here every word counts by itself.
+ */
+async function readByInput(workflowId: string, search: string): Promise<{ runs: WorkflowRun[]; cutOff: boolean }> {
+  const words = [...new Set(search.toLowerCase().split(/\s+/))].sort((a, b) => b.length - a.length);
+  const pages = await Promise.all(words.slice(0, MOST_WORDS).map((word) => listWorkflowRuns(PAGE, 0, workflowId, undefined, { search: word })));
+  return {
+    runs: pages.flatMap(({ runs }) => runs),
+    cutOff: words.length > MOST_WORDS || pages.some(({ runs, total }) => total > runs.length),
+  };
+}
 
 /** What was typed, once the typing pauses. */
 function useSettled(text: string): string {
@@ -49,9 +64,9 @@ export function useRecentRuns(workflowId: string, search: string) {
     // Looking further back reads only the new page, opening the list again reads all of them.
     { revalidateOnFocus: false, revalidateFirstPage: false, revalidateOnMount: true },
   );
-  const byInput = useSWR<PaginatedRunsResponse, unknown>(
+  const byInput = useSWR<Awaited<ReturnType<typeof readByInput>>, unknown>(
     asked ? ["workflow-runs-by-input", workflowId, asked] : null,
-    () => listWorkflowRuns(PAGE, 0, workflowId, undefined, { search: asked }),
+    () => readByInput(workflowId, asked),
     { revalidateOnFocus: false },
   );
   const pages = recent.data ?? [];
@@ -62,9 +77,9 @@ export function useRecentRuns(workflowId: string, search: string) {
     /** How many of the newest runs are here, of how many there are. */
     looked: looked.length,
     total: pages.at(-1)?.total ?? 0,
-    /** Runs whose input matches, and whether all of them are here. */
+    /** Whether the runs with a word of the search in their input are here, and if only some of them. */
     inputSearched: !!asked && asked === search.trim() && !!byInput.data,
-    inputCutOff: !!byInput.data && byInput.data.total > byInput.data.runs.length,
+    inputCutOff: !!byInput.data?.cutOff,
     loading: recent.isLoading || recent.isValidating || byInput.isLoading || asked !== search.trim(),
     error: recent.error ?? byInput.error,
     lookFurther: () => void recent.setSize((size) => size + 1),

@@ -16,8 +16,8 @@ describe("runBadgeStatus", () => {
     expect(runBadgeStatus(run({ outcome: "completed_with_errors" }))).toBe("completed_with_errors");
   });
 
-  it("shows outcome failed as failed even when status says completed", () => {
-    expect(runBadgeStatus(run({ status: "completed", outcome: "failed" }))).toBe("failed");
+  it("shows a failed run as failed", () => {
+    expect(runBadgeStatus(run({ status: "failed", outcome: "failed" }))).toBe("failed");
   });
 
   it("keeps a clean success green", () => {
