@@ -1,7 +1,8 @@
 # Carrier Bridge
 
-Web UI for building, running and supervising agent workflows on a
-carrier backend: a workflow editor and canvas,
+The web UI of [AI Agents Carrier](https://github.com/comtihon/ai-agents-carrier),
+a software factory, an AI orchestration platform and a workflow automation
+engine in one. Build, run and supervise workflows and agents: a workflow editor and canvas,
 agents, scripts, datasources (REST, GraphQL, Google Sheets, Pub/Sub), events,
 run history, approvals, a chat panel, and agent sessions: long work with one
 agent on a connected machine (`packages/chat`), shown when the backend offers it.

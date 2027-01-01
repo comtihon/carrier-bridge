@@ -7,7 +7,7 @@ const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
   title: "Carrier Bridge",
-  description: "Central control plane for LangGraph workflow agents",
+  description: "Software factory, AI orchestration platform and workflow automation engine",
 };
 
 export default function RootLayout({
