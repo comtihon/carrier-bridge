@@ -2,7 +2,7 @@
 
 import { lazy, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Pencil, Square } from "lucide-react";
-import { useStoreSession } from "@/hooks/useAgentSessions";
+import { useStoreSession, type SessionsAvailability } from "@/hooks/useAgentSessions";
 import { closeAgentSession, renameAgentSession, type SessionView } from "@/lib/agentSessionsApi";
 import { ConfirmDialog } from "../chat/ConfirmDialog";
 import { RenameForm } from "../chat/ThreadList";
@@ -13,10 +13,10 @@ const SessionChat = lazy(() => import("./SessionChat"));
 
 const actionCls = "flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs text-slate-400 hover:bg-slate-800 hover:text-white transition-colors";
 
-/** One agent session in the main area. `available`: whether the caller has sessions at all, undefined until known. */
-export function SessionScreen({ sessionId, available, onBack }: {
+/** One agent session in the main area. `availability`: whether the caller has sessions at all. */
+export function SessionScreen({ sessionId, availability: { available, error, retry }, onBack }: {
   sessionId: string;
-  available: boolean | undefined;
+  availability: SessionsAvailability;
   onBack: () => void;
 }) {
   const [session, setSession] = useState<SessionView | null>(null);
@@ -54,7 +54,12 @@ export function SessionScreen({ sessionId, available, onBack }: {
         )}
       </div>
       <div className="min-h-0 flex-1">
-        {available === false ? (
+        {error !== null ? (
+          <p role="alert" className="p-4 text-center text-sm wrap-break-word text-red-400">
+            Could not load agent sessions: {error}{" "}
+            <button type="button" onClick={retry} className="text-sky-400 hover:underline">Try again</button>
+          </p>
+        ) : available === false ? (
           <p role="alert" className="p-4 text-center text-sm text-slate-300">This session does not exist.</p>
         ) : available && (
           <LazyPart><SessionChat sessionId={sessionId} onSessionChanged={take} /></LazyPart>

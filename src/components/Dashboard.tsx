@@ -276,7 +276,8 @@ function DashboardShell() {
   const canManageTeams = isSuperAdmin(me) || isTeamAdmin(me);
   const canSeeTeams = canManageTeams || !!me?.team;
   const approvalsHidden = me?.approvals === "none";
-  const sessionsAvailable = useSessionsAvailable();
+  const sessionsAvailability = useSessionsAvailable();
+  const sessionsAvailable = sessionsAvailability.available;
   /** Panels the user does not have. */
   const missingPanels = useMemo(() => new Set<PanelId>([
     ...(canSeeTeams ? [] : ["teams" as const]), ...(approvalsHidden ? ["approvals" as const] : []),
@@ -1056,7 +1057,7 @@ function DashboardShell() {
       return <DraftScreen key={chatId} workflowId={chatId} onPublished={() => void loadWorkflowList()} />;
     }
     if (center === "session" && sessionId) {
-      return <SessionScreen key={sessionId} sessionId={sessionId} available={sessionsAvailable} onBack={openSessionList} />;
+      return <SessionScreen key={sessionId} sessionId={sessionId} availability={sessionsAvailability} onBack={openSessionList} />;
     }
     if (center === "brains") {
       return <BrainsView onClose={closeItem} />;

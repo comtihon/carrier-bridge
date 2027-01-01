@@ -13,12 +13,12 @@ export type { AgentOffer, SessionState, SessionView } from "carrier-chat/client"
 /** Where the chat package finds its routes. */
 export const SESSIONS_BASE_URL = `${BACKEND_URL}/api/v1/chat2`;
 
-/** What the backend can do with sessions; nothing when the caller has none: not allowed, too old, or switched off. */
+/** What the backend can do with sessions; nothing when the caller has none: not allowed, or too old a backend. One where they are switched off lists nothing itself. */
 export async function getSessionFeatures(): Promise<string[]> {
   try {
     return (await request<{ features?: string[] }>("/chat2/capabilities")).features ?? [];
   } catch (err) {
-    if ([403, 404, 503].some((status) => isApiStatus(err, status))) return [];
+    if ([403, 404].some((status) => isApiStatus(err, status))) return [];
     throw err;
   }
 }

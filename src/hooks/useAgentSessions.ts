@@ -10,17 +10,26 @@ const SESSIONS_KEY = "/chat2/sessions";
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : "Failed to load");
 
-/** Whether the caller has agent sessions; undefined until it is known. Asked once per page load, as `/me` is. */
-export function useSessionsAvailable(): boolean | undefined {
-  const { data, error } = useSWR<string[], unknown>("/chat2/capabilities", getSessionFeatures, {
+export interface SessionsAvailability {
+  /** Whether the caller has agent sessions; undefined until the backend has answered. */
+  available: boolean | undefined;
+  /** Why it is not known yet, when asking failed. */
+  error: string | null;
+  retry: () => void;
+}
+
+/** Asked once per page load, as `/me` is, and again only after a failure. */
+export function useSessionsAvailable(): SessionsAvailability {
+  const { data, error, mutate } = useSWR<string[], unknown>("/chat2/capabilities", getSessionFeatures, {
     revalidateOnFocus: false,
     revalidateOnReconnect: false,
     revalidateIfStale: false,
-    // Only for a backend that did not answer properly; a refusal is an answer.
-    errorRetryCount: 3,
   });
-  if (data) return data.length > 0;
-  return error ? false : undefined;
+  return {
+    available: data && data.length > 0,
+    error: data === undefined && error ? messageOf(error) : null,
+    retry: () => void mutate(),
+  };
 }
 
 /** The caller's sessions, those that need them first. */

@@ -107,7 +107,7 @@ const openList = async () => {
 const openChat = (title: string) => screen.findByRole("heading", { name: title });
 
 describe("where there are no sessions", () => {
-  it.each([403, 404, 503])("a %i means no navigation entry, no error and no second question", async (status) => {
+  it.each([403, 404])("a %i means no navigation entry, no error and no second question", async (status) => {
     capabilities = () => json({ detail: "no" }, status);
     show();
     await waitFor(() => expect(sent("GET", "/chat2/capabilities")).toHaveLength(1));
@@ -135,6 +135,20 @@ describe("where there are no sessions", () => {
     expect(await screen.findByText("This session does not exist.")).toBeInTheDocument();
     expect(requests.map((r) => r.path)).toEqual(["/chat2/capabilities"]);
   });
+});
+
+/** A backend that restarts, as it does with every update. */
+it.each([502, 503])("a %i to the first question is not taken for a missing session", async (status) => {
+  capabilities = () => json({ detail: "carrier is restarting" }, status);
+  window.history.replaceState(null, "", "/#session=one");
+  show();
+  expect(await screen.findByText(/Could not load agent sessions: .*carrier is restarting/)).toBeInTheDocument();
+  expect(screen.queryByText("This session does not exist.")).not.toBeInTheDocument();
+
+  capabilities = () => json({ user_id: "me", features: ["permissions"] });
+  fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+  expect(await openChat("Session one")).toBeInTheDocument();
+  expect(screen.queryByText(/Could not load agent sessions/)).not.toBeInTheDocument();
 });
 
 describe("the list", () => {
