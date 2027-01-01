@@ -215,6 +215,12 @@ test("items of the plan are drawn once, also without their parent or in a circle
   for (const { title } of items) expect(within(plan).getAllByText(title)).toHaveLength(1);
 });
 
+test("a locale the browser does not know is no reason to show nothing", async () => {
+  const server = withEntries({ kind: "user", text: "hello", attachments: [], delivery: "sent" });
+  await show(server, { locale: "de_DE" });
+  expect(await screen.findByText("hello")).toBeVisible();
+});
+
 test("a message waits for the turn or interrupts it", async () => {
   const server = withEntries(agent("hi"));
   server.setState("working");

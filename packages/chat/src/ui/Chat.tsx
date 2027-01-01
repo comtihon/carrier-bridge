@@ -19,6 +19,16 @@ export interface ChatProps extends Host {
   onNeedsYou?: ((session: SessionView) => void) | undefined;
 }
 
+function timeFormat(locale: string | undefined): Intl.DateTimeFormat {
+  const style = { dateStyle: "short", timeStyle: "short" } as const;
+  try {
+    return new Intl.DateTimeFormat(locale, style);
+  } catch {
+    // Not a language tag, such as `de_DE`: the browser's own.
+    return new Intl.DateTimeFormat(undefined, style);
+  }
+}
+
 /** One session. It fills its container. */
 export function Chat(props: ChatProps) {
   // Another session is another chat: nothing of the old one may stay.
@@ -63,7 +73,7 @@ function OpenChat({ sessionId, theme = "light", locale, ...props }: ChatProps) {
   }, [onOpenLink]);
   const openLink = useCallback((href: string) => latestOpenLink.current?.(href) ?? false, []);
   const context = useMemo<ChatContext>(() => {
-    const format = new Intl.DateTimeFormat(locale, { dateStyle: "short", timeStyle: "short" });
+    const format = timeFormat(locale);
     return { store, openLink, formatTime: (at) => format.format(new Date(at)) };
   }, [store, openLink, locale]);
 
