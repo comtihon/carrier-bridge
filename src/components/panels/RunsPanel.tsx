@@ -17,8 +17,8 @@ import type { WorkflowRun } from "@/lib/types";
 import { PanelShell } from "./dock";
 import { WorkflowGroups } from "./WorkflowGroups";
 
-/** localStorage key of the panel's grouping choice. */
-export const GROUP_RUNS_KEY = "carrier-bridge.runs.group";
+/** localStorage key of the panel's grouping choice. Not `runs.group`: older versions grouped runs by workflow with it. */
+export const GROUP_RUNS_KEY = "carrier-bridge.runs.by-team";
 
 /** Every workflow with its runs in numbers; pressing one opens its runs on its graph. */
 export function RunsPanel({ selectedId, hiddenIds, systemFilter, waitingForPerson, changed, onOpen, onNew, onClose }: {

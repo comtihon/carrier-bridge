@@ -29,12 +29,35 @@ it("reads the open run again while it is unfinished", async () => {
 it.each<WorkflowStatus>(["completed", "failed", "cancelled", "rejected"])("stops once it is %s", async (status) => {
   vi.mocked(getWorkflowRun).mockResolvedValue(makeRun("a", {}, { status }));
   renderHook(() => useWorkflowRun("a"), { wrapper });
-  // The wait that began before the answer may still end once.
-  await wait(4_000);
-  const calls = vi.mocked(getWorkflowRun).mock.calls.length;
-  expect(calls).toBeLessThanOrEqual(2);
   await wait(20_000);
-  expect(getWorkflowRun).toHaveBeenCalledTimes(calls);
+  expect(getWorkflowRun).toHaveBeenCalledTimes(1);
+});
+
+it.each(["reading it again", "the answer to a retry"])("goes on when a finished run works again, seen by %s", async (how) => {
+  vi.mocked(getWorkflowRun).mockResolvedValue(makeRun("a", {}, { status: "failed" }));
+  const { result } = renderHook(() => useWorkflowRun("a"), { wrapper });
+  await wait(10_000);
+  const running = makeRun("a");
+  vi.mocked(getWorkflowRun).mockResolvedValue(running);
+  await act(async () => { await result.current.refresh(how === "reading it again" ? undefined : running); });
+  vi.mocked(getWorkflowRun).mockClear();
+  await wait(6_500);
+  expect(getWorkflowRun).toHaveBeenCalledTimes(2);
+  vi.mocked(getWorkflowRun).mockResolvedValue(makeRun("a", {}, { status: "completed" }));
+  await wait(3_000);
+  expect(result.current.run?.status).toBe("completed");
+  vi.mocked(getWorkflowRun).mockClear();
+  await wait(20_000);
+  expect(getWorkflowRun).not.toHaveBeenCalled();
+});
+
+it("reads another run that is opened after a finished one", async () => {
+  vi.mocked(getWorkflowRun).mockImplementation(async (id) => makeRun(id, {}, id === "a" ? { status: "completed" } : {}));
+  const { rerender } = renderHook(({ id }) => useWorkflowRun(id), { wrapper, initialProps: { id: "a" } });
+  await wait(10_000);
+  rerender({ id: "b" });
+  await wait(6_500);
+  expect(vi.mocked(getWorkflowRun).mock.calls.filter(([id]) => id === "b")).toHaveLength(3);
 });
 
 it.each([[404, 1], [502, 2]])("after a %i asks again only if that can help", async (status, least) => {
