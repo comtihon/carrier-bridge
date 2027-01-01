@@ -46,6 +46,11 @@ vi.mock("@/lib/api", async () => {
     listAgentTools: vi.fn(async () => []),
   };
 });
+// A backend without agent sessions; `agentSessions.test.tsx` has one with them.
+vi.mock("@/lib/agentSessionsApi", async () => ({
+  ...await vi.importActual<typeof import("@/lib/agentSessionsApi")>("@/lib/agentSessionsApi"),
+  getSessionFeatures: vi.fn(async () => []),
+}));
 vi.mock("@/lib/concurrencyApi", () => ({ listConcurrencyLimits: vi.fn(async () => null) }));
 
 vi.mock("@/lib/chatApi", async () => ({

@@ -108,7 +108,7 @@ export function ThreadList({ selectedId, onOpen, onOpenDraft, onDeleted }: {
   );
 }
 
-function RenameForm({ title, onSave, onCancel }: { title: string; onSave: (title: string) => Promise<void>; onCancel: () => void }) {
+export function RenameForm({ label = "Thread name", title, onSave, onCancel }: { label?: string; title: string; onSave: (title: string) => Promise<void>; onCancel: () => void }) {
   const [value, setValue] = useState(title);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -128,7 +128,7 @@ function RenameForm({ title, onSave, onCancel }: { title: string; onSave: (title
 
   return (
     <form onSubmit={(e) => void submit(e)} className="p-1.5 space-y-1">
-      <input autoFocus aria-label="Thread name" value={value} disabled={busy} maxLength={200}
+      <input autoFocus aria-label={label} value={value} disabled={busy} maxLength={200}
         onChange={(e) => setValue(e.target.value)}
         onFocus={(e) => e.target.select()}
         onKeyDown={(e) => { if (e.key === "Escape") onCancel(); }}

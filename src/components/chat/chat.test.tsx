@@ -12,6 +12,11 @@ vi.stubGlobal("ResizeObserver", ResizeObserverStub);
 Element.prototype.scrollIntoView = () => {};
 Element.prototype.setPointerCapture = () => {};
 
+// A backend without agent sessions.
+vi.mock("@/lib/agentSessionsApi", async () => ({
+  ...await vi.importActual<typeof import("@/lib/agentSessionsApi")>("@/lib/agentSessionsApi"),
+  getSessionFeatures: vi.fn(async () => []),
+}));
 vi.mock("@/lib/api", async () => ({
   ...await vi.importActual<typeof import("@/lib/api")>("@/lib/api"),
   getCurrentUser: vi.fn(async () => null),

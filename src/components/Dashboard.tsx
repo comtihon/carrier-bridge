@@ -30,6 +30,7 @@ class WorkflowDetailErrorBoundary extends Component<{ children: ReactNode }, { h
     return this.props.children;
   }
 }
+import { clsx } from "clsx";
 import { Plus, Wifi, WifiOff, Loader2 } from "lucide-react";
 import { useWorkflowRuns, useRunList } from "@/hooks/useWorkflowRuns";
 import { GROUP_RUNS_KEY, WorkflowList } from "./WorkflowList";
@@ -71,6 +72,10 @@ import { PoolsPanel } from "./panels/PoolsPanel";
 import { RuntimesPanel } from "./panels/RuntimesPanel";
 import { RuntimeConfig } from "./RuntimeConfig";
 import { useRunDeepLink } from "@/lib/runDeepLink";
+import { useSessionAddress } from "@/lib/sessionAddress";
+import { useSessionsAvailable } from "@/hooks/useAgentSessions";
+import { SessionsPanel } from "./agentSessions/SessionsPanel";
+import { SessionScreen } from "./agentSessions/SessionScreen";
 import { LimitsPanel } from "./concurrency/LimitsPanel";
 import { ApproveRunnerDialog, ConnectRunnerDialog, useApproveRunnerDeepLink } from "./RunnerDialogs";
 import { ApproveAppDialog, useConnectAppDeepLink } from "./AppDialogs";
@@ -167,7 +172,7 @@ function useHiddenWorkflows() {
 /** Which editor the centre pane shows. */
 type CenterViewName =
   | "run" | "workflow" | "script" | "event" | "agent" | "datasource" | "approval" | "admin" | "brains" | "runtime"
-  | "chat" | "draft";
+  | "chat" | "draft" | "session";
 type CenterView = CenterViewName | null;
 
 /** What the main area shows. `owner`: the panel it was opened from, which closes it when it closes. */
@@ -271,10 +276,12 @@ function DashboardShell() {
   const canManageTeams = isSuperAdmin(me) || isTeamAdmin(me);
   const canSeeTeams = canManageTeams || !!me?.team;
   const approvalsHidden = me?.approvals === "none";
+  const sessionsAvailable = useSessionsAvailable();
   /** Panels the user does not have. */
   const missingPanels = useMemo(() => new Set<PanelId>([
     ...(canSeeTeams ? [] : ["teams" as const]), ...(approvalsHidden ? ["approvals" as const] : []),
-  ]), [canSeeTeams, approvalsHidden]);
+    ...(sessionsAvailable ? [] : ["sessions" as const]),
+  ]), [canSeeTeams, approvalsHidden, sessionsAvailable]);
   /** Those without an icon: members open their team from the team tag. */
   const hiddenIcons = useMemo(
     () => new Set<PanelId>([...missingPanels, ...(canManageTeams ? [] : ["teams" as const])]),
@@ -332,6 +339,8 @@ function DashboardShell() {
   // answers themselves are read in `chatSessions`, whatever is open.
   const [chatId, setChatId] = useState<string | null>(null);
   const chatSessions = useChatSessionsRoot(addRunId);
+  // The agent session the centre pane shows.
+  const [sessionId, setSessionId] = useState<string | null>(null);
   // An app (Immich) that sent its admin here to be connected.
   const [connectApp, setConnectApp] = useState<ConnectAppLink | null>(null);
   const [dsTarget, setDsTarget] = useState<{ datasource: DataSourceDefinition | null } | null>(null);
@@ -390,6 +399,7 @@ function DashboardShell() {
     setSelectedRunId(null);
     setRuntimeId(null);
     setChatId(null);
+    setSessionId(null);
     setApprovalCase(null);
     setScriptDraft(null);
     setEventDraft(null);
@@ -421,6 +431,7 @@ function DashboardShell() {
       case "runtime": return runtimeId ? entry("runtime", { kind: "runtime", id: runtimeId }) : null;
       case "chat": return chatId ? entry("chat", { kind: "chat", id: chatId }) : null;
       case "draft": return chatId ? entry("draft", { kind: "draft", id: chatId }) : null;
+      case "session": return sessionId ? entry("session", { kind: "session", id: sessionId }) : null;
       case "admin": return entry("Administration", { kind: "admin", tab: adminTab });
       case "brains": return entry("gbrain", { kind: "brains" });
     }
@@ -495,6 +506,7 @@ function DashboardShell() {
       case "script": return scriptDraft?.id === item.id;
       case "runtime": return runtimeId === item.id;
       case "chat": case "draft": return chatId === item.id;
+      case "session": return sessionId === item.id;
       case "approval": return approvalCase?.id === item.item.id;
     }
   }
@@ -504,6 +516,7 @@ function DashboardShell() {
       case "run": setSelectedRunId(item.id); break;
       case "runtime": setRuntimeId(item.id); break;
       case "chat": case "draft": setChatId(item.id); break;
+      case "session": setSessionId(item.id); break;
       case "approval": setApprovalCase(item.item); break;
       case "workflow": void loadWorkflow(item.id); break;
       case "agent": void openResource(item.id, getAgent, (agent) => setAgentTarget({ agent })); break;
@@ -582,6 +595,13 @@ function DashboardShell() {
   useRunDeepLink((runId) => {
     addRunId(runId);
     show({ view: "run", owner: "runs" }, () => setSelectedRunId(runId), { dock: (d) => openPanelIn(d, "runs") });
+  });
+
+  // `<UI>/#session=<id>` is the address of an open agent session.
+  const openSessionList = () => show(HOME, () => {}, { dock: (d) => openPanelIn(d, "sessions") });
+  useSessionAddress(center === "session" ? sessionId : null, {
+    onOpen: (id) => show({ view: "session", owner: "sessions" }, () => setSessionId(id), { dock: (d) => openPanelIn(d, "sessions") }),
+    onLeave: openSessionList,
   });
 
   const pendingApprovals = runIds
@@ -867,6 +887,11 @@ function DashboardShell() {
             />
           </PanelShell>
         );
+      case "sessions":
+        return (
+          <SessionsPanel key={id} selectedId={sessionId} onClose={() => closePanel(id)}
+            onOpen={(openId) => selectItem({ kind: "session", id: openId }, id)} />
+        );
       case "runs":
         return (
           <PanelShell key={id} id={id} onClose={() => closePanel(id)}
@@ -1029,6 +1054,9 @@ function DashboardShell() {
     }
     if (center === "draft" && chatId) {
       return <DraftScreen key={chatId} workflowId={chatId} onPublished={() => void loadWorkflowList()} />;
+    }
+    if (center === "session" && sessionId) {
+      return <SessionScreen key={sessionId} sessionId={sessionId} available={sessionsAvailable} onBack={openSessionList} />;
     }
     if (center === "brains") {
       return <BrainsView onClose={closeItem} />;
@@ -1203,7 +1231,7 @@ function DashboardShell() {
   return (
     <ShellNavContext.Provider value={nav}>
     <ChatSessionsProvider value={chatSessions}>
-    <div className="flex h-screen overflow-hidden bg-slate-950">
+    <div className="flex h-dvh overflow-hidden bg-slate-950">
       <DockRail
         open={new Set(dock.open)}
         onToggle={togglePanel}
@@ -1231,14 +1259,14 @@ function DashboardShell() {
       />
 
       <DockContext.Provider value={layout}>
-        <div className={`flex min-w-0 overflow-x-auto${filling ? " flex-1" : ""}`} data-testid="dock-panels">
+        <div className={clsx("flex min-w-0 overflow-x-auto", filling && "flex-1", center === "session" && "max-md:hidden")} data-testid="dock-panels">
           {PANEL_ORDER.filter((id) => shownPanels.includes(id) || (id === "copilot" && chatOpened)).map(renderPanel)}
         </div>
       </DockContext.Provider>
 
       {/* ── Centre ─────────────────────────────────────────────────────── */}
       {!filling && (
-        <main className="flex-1 overflow-hidden flex flex-col min-w-140">
+        <main className={clsx("flex-1 overflow-hidden flex flex-col", center === "session" ? "min-w-0 md:min-w-140" : "min-w-140")}>
           {center !== null && <BackBar />}
           {renderCenter()}
         </main>
