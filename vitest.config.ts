@@ -18,6 +18,8 @@ export default defineConfig({
       "**/node_modules/**",
       "**/dist/**",
       "**/.claude/worktrees/**",
+      // Run with the configuration of the package.
+      "packages/**",
     ],
     // `npm run test:coverage` (CI full tier). Report only, no threshold yet.
     coverage: {

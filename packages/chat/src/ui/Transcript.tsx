@@ -1,0 +1,221 @@
+import { elementScroll, useVirtualizer } from "@tanstack/react-virtual";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { hasOlder, newCount, WINDOW, type ChatState } from "../client";
+import type { Given } from "./Asked";
+import { EntryView } from "./EntryView";
+import { useChat } from "./host";
+import { RowBuilder, rowOf, type Row } from "./rows";
+import { ToolGroup } from "./ToolCall";
+
+/** Closer to the end than this, in pixels, is at the end. */
+const AT_END = 24;
+/** Load the next page this long before the edge is reached. */
+const AHEAD = 600;
+/** Room for what is above the first row. */
+const TOP = 44;
+const NO_DRAFT: readonly Given[] = [];
+
+const toEnd = (element: Element): number => element.scrollHeight - element.clientHeight - element.scrollTop;
+
+/** A place to go to. A new object for each time, also to the same place. */
+export interface Target {
+  pos: number;
+}
+
+interface TranscriptProps {
+  state: ChatState;
+  target: Target | null;
+}
+
+export function Transcript({ state, target }: TranscriptProps) {
+  const { store } = useChat();
+  const { entries, following, loading, newest } = state;
+  const scroller = useRef<HTMLDivElement>(null);
+  /** Where the last scrolling ended, the program's own included: only the user's counts. */
+  const lastTop = useRef(0);
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  const [drafts, setDrafts] = useState<ReadonlyMap<string, readonly Given[]>>(new Map());
+  const [builder] = useState(() => new RowBuilder());
+  const rows = useMemo(() => builder.build(entries, open), [builder, entries, open]);
+
+  const toggle = useCallback((key: string) => {
+    setOpen((now) => (now.has(key) ? new Set([...now].filter((other) => other !== key)) : new Set([...now, key])));
+  }, []);
+  const setDraft = useCallback((entry: string, draft: Given[]) => {
+    setDrafts((now) => new Map([...now, [entry, draft]]));
+  }, []);
+
+  // eslint-disable-next-line react-hooks/incompatible-library -- without the React Compiler its functions are safe
+  const virtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => scroller.current,
+    estimateSize: (index) => (isFoldable(rows[index]) ? 40 : 90),
+    getItemKey: (index) => rows[index]?.key ?? index,
+    // Keeps the first visible row in place when rows before it come and go.
+    anchorTo: "end",
+    scrollEndThreshold: AT_END,
+    overscan: 6,
+    paddingStart: TOP,
+    paddingEnd: 12,
+    scrollToFn: (offset, options, instance) => {
+      elementScroll(offset, options, instance);
+      if (scroller.current) lastTop.current = scroller.current.scrollTop;
+    },
+  });
+
+  useLayoutEffect(() => {
+    if (following) virtualizer.scrollToEnd();
+  }, [following, rows, virtualizer]);
+
+  // The first page can be too short to scroll, as when it is one folded group.
+  const hasError = state.error !== null;
+  useEffect(() => {
+    const element = scroller.current;
+    if (!element || loading || hasError || !hasOlder(state) || entries.length >= WINDOW) return;
+    if (element.scrollHeight <= element.clientHeight + AHEAD) void store.loadOlder();
+  }, [entries, hasError, loading, rows, state, store]);
+
+  const reached = useRef<Target | null>(null);
+  useEffect(() => {
+    if (!target || reached.current === target) return;
+    const index = rowOf(rows, target.pos);
+    if (index < 0) return;
+    reached.current = target;
+    virtualizer.scrollToIndex(index, {
+      align: "start",
+      onSettled: () => {
+        scroller.current?.querySelector<HTMLElement>(`[data-index="${index}"]`)?.focus({ preventScroll: true });
+        // No scrolling by the user says so when the place is at the end.
+        if (scroller.current && toEnd(scroller.current) <= AT_END) store.reachEnd();
+      },
+    });
+  }, [rows, store, target, virtualizer]);
+
+  const onScroll = () => {
+    const element = scroller.current;
+    if (!element) return;
+    const moved = element.scrollTop - lastTop.current;
+    lastTop.current = element.scrollTop;
+    const left = toEnd(element);
+    if (left <= AT_END) {
+      // Whoever scrolled: when rows turn out shorter, the browser moves up a
+      // little, which looks like the user leaving, and the program moves back.
+      if (loading !== "jump") store.reachEnd();
+    } else if (moved < 0) store.leaveEnd();
+    else if (moved > 0 && left < AHEAD && !following) void store.loadNewer();
+    if (moved < 0 && element.scrollTop < AHEAD) void store.loadOlder();
+  };
+
+  const unread = newCount(state);
+  return (
+    <div className="cc-transcript">
+      <div
+        ref={scroller}
+        className="cc-scroller"
+        role="feed"
+        aria-label="Conversation"
+        aria-busy={loading !== null}
+        tabIndex={0}
+        onScroll={onScroll}
+      >
+        <div className="cc-sizer" style={{ height: virtualizer.getTotalSize() }}>
+          <div className="cc-top">
+            {hasOlder(state) ? (
+              <button type="button" disabled={loading !== null} onClick={() => void store.loadOlder()}>
+                {loading === "older" ? "Loading…" : "Load earlier"}
+              </button>
+            ) : (
+              entries.length > 0 && <span className="cc-meta">Beginning of the conversation</span>
+            )}
+          </div>
+          {virtualizer.getVirtualItems().map(({ index, key, start }) => {
+            const row = rows[index];
+            if (!row) return null;
+            const id = row.type === "entry" ? row.entry.id : row.key;
+            return (
+              <div
+                key={key}
+                ref={virtualizer.measureElement}
+                data-index={index}
+                className="cc-row"
+                role="article"
+                aria-posinset={row.type === "entry" ? row.entry.pos : row.entries[0]?.pos}
+                aria-setsize={newest}
+                aria-label={labelOf(row)}
+                tabIndex={-1}
+                style={{ transform: `translateY(${start}px)` }}
+              >
+                <RowView
+                  row={row}
+                  isOpen={open.has(id)}
+                  onToggle={toggle}
+                  draft={drafts.get(id) ?? NO_DRAFT}
+                  onDraft={setDraft}
+                />
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      {!following && (
+        <button type="button" className="cc-down" onClick={() => void store.jumpToEnd()}>
+          <span aria-hidden="true">↓</span> {unread > 0 ? `Down, ${unread} new` : "Down"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+interface RowViewProps {
+  row: Row;
+  isOpen: boolean;
+  onToggle: (key: string) => void;
+  draft: readonly Given[];
+  onDraft: (entry: string, draft: Given[]) => void;
+}
+
+/** Drawn again only when something in it has changed. */
+const RowView = memo(function RowView({ row, isOpen, onToggle, draft, onDraft }: RowViewProps) {
+  if (row.type === "tools") {
+    return (
+      <ToolGroup
+        entries={row.entries}
+        isOpen={isOpen}
+        onToggle={() => {
+          onToggle(row.key);
+        }}
+      />
+    );
+  }
+  const { entry, isGrouped } = row;
+  return (
+    <div className={isGrouped ? "cc-grouped" : undefined}>
+      <EntryView
+        entry={entry}
+        isOpen={isOpen}
+        onToggle={() => {
+          onToggle(entry.id);
+        }}
+        draft={draft}
+        onDraft={(changed) => {
+          onDraft(entry.id, changed);
+        }}
+      />
+    </div>
+  );
+});
+
+const LABEL = {
+  user: "You",
+  agent: "Agent",
+  thought: "Thought",
+  tool: "Tool call",
+  permission: "Permission",
+  question: "Question",
+  notice: "Notice",
+};
+
+const isFoldable = (row: Row | undefined): boolean =>
+  row?.type === "tools" || row?.entry.kind === "tool" || row?.entry.kind === "thought";
+
+const labelOf = (row: Row): string => (row.type === "tools" ? "Tool calls" : LABEL[row.entry.kind]);

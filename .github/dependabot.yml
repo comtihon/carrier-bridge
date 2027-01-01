@@ -12,6 +12,7 @@
 version: 2
 
 updates:
+  # Covers packages/* as well: npm workspaces with the one lockfile here.
   - package-ecosystem: npm
     directory: /
     schedule:

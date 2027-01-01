@@ -1,0 +1,229 @@
+// The wire format of chat protocol v1. The source is the Rust crate
+// `carrier-chat` (crates/chat/src in ai-agents-carrier); keep both the same.
+
+export type SessionState = "idle" | "working" | "needs_you" | "out_of_quota" | "failed" | "closed";
+
+export interface AgentChoice {
+  id: string;
+  model: string | null;
+  effort: string | null;
+}
+
+/** How far a user has read. */
+export interface Seen {
+  pos: number;
+  plan_rev: number;
+}
+
+export interface SessionView {
+  id: string;
+  title: string;
+  project: string | null;
+  agent: AgentChoice;
+  state: SessionState;
+  /** By user id. */
+  last_seen: Record<string, Seen>;
+  created_at: string;
+  updated_at: string;
+  /** Grows with the session and with its plan. */
+  rev: number;
+  goal: string;
+  plan_summary: PlanSummary;
+}
+
+export type ItemStatus = "pending" | "in_progress" | "done" | "cancelled" | "needs_human";
+
+export interface PlanSummary {
+  total: number;
+  pending: number;
+  in_progress: number;
+  done: number;
+  cancelled: number;
+  needs_human: number;
+  current: CurrentItem | null;
+}
+
+export interface CurrentItem {
+  id: string;
+  title: string;
+  status: ItemStatus;
+}
+
+export interface Plan {
+  /** The id of the session. */
+  id: string;
+  goal: string;
+  rev: number;
+  items: PlanItem[];
+  history: PlanChange[];
+}
+
+export interface PlanItem {
+  id: string;
+  parent: string | null;
+  title: string;
+  /** What is required. */
+  details: string;
+  done_when: string;
+  status: ItemStatus;
+  result: string | null;
+  /** Why it was cancelled. */
+  reason: string | null;
+  /** What the person is asked. */
+  question: string | null;
+  files: string[];
+  commits: string[];
+  /** The end of the transcript when work on it began… */
+  first_pos: number | null;
+  /** …and when it ended. */
+  last_pos: number | null;
+}
+
+export type Author = "agent" | "carrier" | { user: string };
+
+export interface PlanChange {
+  /** The `rev` of the plan it led to. */
+  rev: number;
+  at: string;
+  by: Author;
+  /** `null`: the goal. */
+  item: string | null;
+  fields: Record<string, unknown>;
+}
+
+export interface Blob {
+  key: string;
+  /** In bytes. */
+  size: number;
+}
+
+interface EntryBase {
+  id: string;
+  /** 1, 2, 3… in the session, without gaps. */
+  pos: number;
+  at: string;
+  rev: number;
+  plan_item: string | null;
+  /** Set when the text is too long for the entry, which then has only its beginning. */
+  blob: Blob | null;
+}
+
+export interface Attachment {
+  name: string;
+  content_type: string;
+  blob: Blob;
+}
+
+export type Delivery = "queued" | "sent" | "failed";
+
+export interface UserEntry extends EntryBase {
+  kind: "user";
+  text: string;
+  attachments: Attachment[];
+  delivery: Delivery;
+}
+
+export interface AgentEntry extends EntryBase {
+  kind: "agent";
+  text: string;
+  /** Still being written. */
+  is_open: boolean;
+}
+
+export interface ThoughtEntry extends EntryBase {
+  kind: "thought";
+  text: string;
+  is_open: boolean;
+}
+
+export type ToolKind = "read" | "edit" | "delete" | "move" | "search" | "execute" | "think" | "fetch" | "other";
+export type ToolStatus = "pending" | "in_progress" | "completed" | "failed";
+
+export interface ToolEntry extends EntryBase {
+  kind: "tool";
+  title: string;
+  tool_kind: ToolKind;
+  status: ToolStatus;
+  input: string;
+  output: string;
+  /** Paths of the files it changed. */
+  diff_files: string[];
+}
+
+export interface PermissionOption {
+  id: string;
+  name: string;
+  /** `allow_once`, `allow_always`, `reject_once` or `reject_always`. */
+  kind: string;
+}
+
+export interface PermissionEntry extends EntryBase {
+  kind: "permission";
+  title: string;
+  options: PermissionOption[];
+  /** The id of the option chosen. */
+  answer: string | null;
+  answered_by: string | null;
+}
+
+export interface Question {
+  question: string;
+  /** Suggested answers; another text is an answer as well. */
+  options: string[];
+}
+
+export interface QuestionEntry extends EntryBase {
+  kind: "question";
+  questions: Question[];
+  /** One for each question, in their order. */
+  answers: string[] | null;
+}
+
+export type NoticeLevel = "info" | "warning" | "error";
+
+export interface NoticeEntry extends EntryBase {
+  kind: "notice";
+  level: NoticeLevel;
+  text: string;
+}
+
+export type Entry =
+  | UserEntry
+  | AgentEntry
+  | ThoughtEntry
+  | ToolEntry
+  | PermissionEntry
+  | QuestionEntry
+  | NoticeEntry;
+
+export interface Append {
+  /** The id of the entry. */
+  entry: string;
+  /** The `rev` of the entry with `text`. */
+  rev: number;
+  /** Where `text` belongs, in UTF-16 units: what `length` of a string counts. */
+  offset: number;
+  text: string;
+}
+
+export type LiveEvent =
+  | { event: "entry"; data: Entry }
+  | { event: "append"; data: Append }
+  | { event: "session"; data: SessionView }
+  | { event: "plan"; data: Plan }
+  | { event: "reset" };
+
+export interface Snapshot {
+  session: SessionView;
+  plan: Plan;
+  /** The newest ones, oldest first. */
+  entries: Entry[];
+  /** `<epoch>.<seq>`: follow the live changes from here. */
+  cursor: string;
+}
+
+/** `queue`: after this turn. `now`: interrupts it. */
+export type MessageMode = "queue" | "now";
+
+/** An option of a permission, or one answer for each question. */
+export type Answer = { answer: string } | { answers: string[] };

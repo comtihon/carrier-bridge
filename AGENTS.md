@@ -38,6 +38,19 @@ npm run build             # static export into out/
 - Keep PRs focused. A bug you notice on the way gets its own commit or PR,
   and is mentioned in the PR description.
 
+## The chat package
+
+`packages/chat` (`carrier-chat`) is an npm workspace: the chat of carrier as a
+React component and as the web component `<carrier-chat>`. It must not import
+from `src/` (a lint rule), has type-aware ESLint rules without warnings, and its
+types in `src/client/types.ts` mirror the Rust crate `carrier-chat`.
+
+```bash
+npm run dev -w carrier-chat          # the chat with a fake server; /?entries=10000
+npm run lint -w carrier-chat         # also typecheck, build
+npm test -w carrier-chat -- --run
+```
+
 ## Definition of done
 
 1. `npm run lint`, `npm run typecheck` and `npm test -- --run` pass locally,
@@ -46,7 +59,7 @@ npm run build             # static export into out/
 3. UI changes: run `npm run dev` and click through the flow; `npm run build`
    if you touched config, routing, `next.config.js` or `public/`.
 4. CI is green. Tiers (`.github/workflows/ci.yml`):
-   - **`pr-gate`** (every PR): actionlint, ESLint, tsc, vitest, gitleaks, osv-scanner,
+   - **`pr-gate`** (every PR): actionlint, ESLint, tsc, vitest, the chat package, gitleaks, osv-scanner,
      static export build + served smoke test.
    - **`full-suite`** (push to main or staging, PR label **`full-ci`**, manual dispatch):
      vitest coverage and the release dry run (tarball built, nothing published).
