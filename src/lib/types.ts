@@ -300,6 +300,8 @@ export interface WorkflowRun {
   execution_results: ExecutionStepResult[];
   intermediate_outputs: Record<string, unknown>;
   interrupt_payload?: Record<string, unknown>;
+  /** Names what the run asks now; an answer sends it back, so that it counts for nothing else. */
+  approval_request?: string;
   pending_question?: { question: string; options?: string[] | null } | null;
   /** Set while the orchestrator is sleeping on a route's `wait_seconds` delay. */
   waiting_transition?: {
@@ -442,8 +444,12 @@ export interface DynamicStepConfig {
     /** Tokens all runs for the same pull request may use together; absent = no limit. */
     token_budget?: number | null;
     /** Other limits a newer backend knows (e.g. max_retries, max_review_rounds) round-trip as-is. */
-    [limit: string]: number | null | undefined;
+    [limit: string]: number | boolean | null | undefined;
+    /** Ask a person for more tokens when the budget is used up, instead of ending. */
+    ask_for_tokens?: boolean;
   };
+  /** Wait for a person when only they can remove what stops the agents, instead of ending. */
+  ask_when_stuck?: boolean;
   dispatcher_provider?: string | null;
   dispatcher_model?: string | null;
   dispatcher_instructions?: string;
@@ -495,7 +501,7 @@ export interface DynamicJob {
   created_by: "dispatcher" | "planner" | "delegation" | "human";
 }
 
-export type DynamicDecisionKind = "plan" | "handback" | "delegate" | "escalation" | "question";
+export type DynamicDecisionKind = "plan" | "handback" | "delegate" | "escalation" | "question" | "stuck";
 
 export interface DynamicDecision {
   id: string;
@@ -609,10 +615,16 @@ export interface ApproveRequest {
   // Usually field → replacement text; a dynamic-workflow decision also takes
   // structured values (an edited job list, answers to an agent's questions).
   corrections?: Record<string, unknown>;
+  /** A note for whoever goes on with the work. */
+  reason?: string;
+  /** `approval_request` of the run as it was shown. */
+  request?: string;
 }
 
 export interface RejectRequest {
   reason?: string;
+  /** `approval_request` of the run as it was shown. */
+  request?: string;
 }
 
 // ─── Workflow Definitions (static, from backend /workflows/*.json) ────────────

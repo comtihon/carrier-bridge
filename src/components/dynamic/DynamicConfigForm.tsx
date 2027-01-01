@@ -362,6 +362,16 @@ export function DynamicConfigForm({ value, onChange, readonly, compact, outputKe
           {AUTOMATION_MODES.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
         </select>
         <p className="text-xs text-slate-400">{automation.description}</p>
+        <label className="flex items-center gap-2 text-xs text-slate-300">
+          <input
+            type="checkbox"
+            className="accent-violet-500"
+            checked={!!cfg.ask_when_stuck}
+            disabled={readonly}
+            onChange={(e) => patch({ ask_when_stuck: e.target.checked })}
+          />
+          Ask in Approvals when the agents are stuck, instead of ending the run
+        </label>
       </Section>
 
       <Section title="Notifications" hint="Where decisions that wait for a human are sent. Slack gets the proposed jobs with Approve / Reject buttons and a link to the run.">
@@ -485,7 +495,7 @@ export function DynamicConfigForm({ value, onChange, readonly, compact, outputKe
               <Label>{LIMIT_LABELS[k] ?? k}</Label>
               <NumberField
                 label={`Limit ${LIMIT_LABELS[k] ?? k}`}
-                value={limits[k] ?? 0}
+                value={Number(limits[k] ?? 0)}
                 min={k === "max_parallel" || k === "max_total_jobs" ? 1 : 0}
                 disabled={readonly}
                 onChange={(v) => patch({ limits: { ...limits, [k]: v } })}
@@ -494,6 +504,19 @@ export function DynamicConfigForm({ value, onChange, readonly, compact, outputKe
           ))}
         </div>
         <TokenBudgetField value={cfg.limits?.token_budget} disabled={readonly} onChange={setTokenBudget} />
+        {!!cfg.limits?.token_budget && (
+          <label className="flex items-center gap-2 text-xs text-slate-300">
+            <input
+              type="checkbox"
+              className="accent-violet-500"
+              // Asking when stuck includes a used-up budget.
+              checked={!!(cfg.limits.ask_for_tokens || cfg.ask_when_stuck)}
+              disabled={readonly || !!cfg.ask_when_stuck}
+              onChange={(e) => patch({ limits: { ...cfg.limits, ask_for_tokens: e.target.checked } })}
+            />
+            Ask a person for more tokens when the budget is used up
+          </label>
+        )}
       </Section>
 
       <Section title="Workspace" hint="How parallel jobs share and hand over their work.">

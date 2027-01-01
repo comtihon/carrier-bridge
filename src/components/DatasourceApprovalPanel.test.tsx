@@ -56,6 +56,7 @@ function makeRun(p: DatasourceApprovalPayload): WorkflowRun {
     execution_results: [],
     intermediate_outputs: {},
     interrupt_payload: p as unknown as Record<string, unknown>,
+    approval_request: "r1",
     metadata: {},
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
@@ -147,7 +148,7 @@ describe("DatasourceApprovalPanel", () => {
   it("approving resumes the run", async () => {
     const onUpdate = renderPanel();
     fireEvent.click(screen.getByText("Delete 1,240 rows"));
-    await waitFor(() => expect(approveWorkflowRun).toHaveBeenCalledWith("run-1"));
+    await waitFor(() => expect(approveWorkflowRun).toHaveBeenCalledWith("run-1", { request: "r1" }));
     await waitFor(() => expect(onUpdate).toHaveBeenCalled());
   });
 
@@ -158,7 +159,7 @@ describe("DatasourceApprovalPanel", () => {
     });
     fireEvent.click(screen.getByText("Keep the data"));
     await waitFor(() =>
-      expect(rejectWorkflowRun).toHaveBeenCalledWith("run-1", { reason: "wrong bucket" }),
+      expect(rejectWorkflowRun).toHaveBeenCalledWith("run-1", { reason: "wrong bucket", request: "r1" }),
     );
   });
 
@@ -166,7 +167,7 @@ describe("DatasourceApprovalPanel", () => {
     renderPanel();
     fireEvent.click(screen.getByText("Keep the data"));
     await waitFor(() =>
-      expect(rejectWorkflowRun).toHaveBeenCalledWith("run-1", { reason: undefined }),
+      expect(rejectWorkflowRun).toHaveBeenCalledWith("run-1", { reason: undefined, request: "r1" }),
     );
   });
 
