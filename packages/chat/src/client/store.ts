@@ -83,7 +83,14 @@ export class ChatStore {
   async loadOlder(): Promise<void> {
     if (this.page || !hasOlder(this.state)) return;
     const first = firstPos(this.state);
-    await this.load("older", (signal) => this.api.entries("before", first, PAGE, signal), joinOlder);
+    await this.load(
+      "older",
+      (signal) => this.api.entries("before", first, PAGE, signal),
+      (state, page) => {
+        const next = joinOlder(state, page);
+        return firstPos(next) === first ? { ...next, stuckAt: first } : next;
+      },
+    );
   }
 
   async loadNewer(): Promise<void> {

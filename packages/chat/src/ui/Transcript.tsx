@@ -72,6 +72,7 @@ export function Transcript({ state, target }: TranscriptProps) {
   useEffect(() => {
     const element = scroller.current;
     if (!element || loading || hasError || !hasOlder(state) || entries.length >= WINDOW) return;
+    if (entries[0]?.pos === state.stuckAt) return;
     if (element.scrollHeight <= element.clientHeight + AHEAD) void store.loadOlder();
   }, [entries, hasError, loading, rows, state, store]);
 

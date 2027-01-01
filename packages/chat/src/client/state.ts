@@ -23,6 +23,8 @@ export interface ChatState {
   /** `newest` when the user was at the end last. */
   seenTo: number;
   loading: "older" | "newer" | "jump" | null;
+  /** The server had nothing that joins before this position. Only the user asks for it again. */
+  stuckAt: number | null;
 }
 
 export const INITIAL: ChatState = {
@@ -35,6 +37,7 @@ export const INITIAL: ChatState = {
   following: true,
   seenTo: 0,
   loading: null,
+  stuckAt: null,
 };
 
 export const firstPos = (state: ChatState): number => state.entries[0]?.pos ?? 0;

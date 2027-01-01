@@ -92,6 +92,28 @@ test("loads older entries on scrolling up", async () => {
   });
 });
 
+test("an older page that brings nothing is not asked for again by itself", async () => {
+  const server = new FakeServer(longSession(60));
+  let asked = 0;
+  const fetch: typeof server.fetch = async (input, init) => {
+    if (typeof input !== "string" || !input.includes("/entries?before=")) return server.fetch(input, init);
+    asked++;
+    // Not at once: asking in a loop would then never let the test go on.
+    await new Promise((resolve) => setTimeout(resolve, 1));
+    return Response.json([]);
+  };
+  await show(server, { fetch });
+  await waitFor(() => {
+    expect(asked).toBe(1);
+  });
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(asked).toBe(1);
+  fireEvent.click(screen.getByRole("button", { name: "Load earlier" }));
+  await waitFor(() => {
+    expect(asked).toBe(2);
+  });
+});
+
 test("draws only the entry that changes", async () => {
   const server = withEntries(agent("first"), agent("second"));
   await show(server);
