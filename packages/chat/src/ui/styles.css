@@ -127,6 +127,7 @@
 }
 .cc-title h2 {
   font-size: 16px;
+  font-weight: 600;
 }
 .cc-needs {
   font-weight: 600;
@@ -291,6 +292,27 @@
 }
 .cc-markdown :is(p, ul, ol, pre, table) {
   margin: 6px 0;
+}
+/* Said here although browsers do the same: the page of a host often resets it. */
+.cc-markdown :is(ul, ol) {
+  padding-left: 24px;
+  list-style: disc;
+}
+.cc-markdown ol {
+  list-style: decimal;
+}
+.cc-markdown :is(h1, h2, h3, h4, h5, h6) {
+  margin: 12px 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.cc-markdown blockquote {
+  margin: 6px 0;
+  padding-left: 12px;
+  border-left: 3px solid var(--cc-line);
+}
+.carrier-chat a {
+  text-decoration: underline;
 }
 .cc-markdown :is(pre, code) {
   border-radius: 4px;
