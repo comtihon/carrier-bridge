@@ -82,6 +82,7 @@ function Factory({ workflowId, workflow, snapshot, gone, notices, onChanged, onO
   onChanged: () => void;
 }) {
   const { limits, finished } = snapshot;
+  const { totals } = finished;
   const flow = useReactFlow();
   const plan = useMemo(() => planFactory(workflow), [workflow]);
   const nodes = useMemo(() => new Map(stepNodes(workflow).map((node) => [node.id, node])), [workflow]);
@@ -109,23 +110,35 @@ function Factory({ workflowId, workflow, snapshot, gone, notices, onChanged, onO
   // Where it went wrong is what one looks for in a failed run.
   const openFinished = (run: WorkflowRun, back: ListDialog | null = null) =>
     setDialog({ kind: "run", row: run, stepId: runFailedSteps(run)[0] ?? null, back });
+  /** From the list of all runs: one that is not finished opens where it is, as on the graph. */
+  const openListed = (run: WorkflowRun, back: ListDialog) => {
+    const [spot] = placeRuns({ workflowId, runs: [run], limits, steps: new Set(nodes.keys()) });
+    if (spot) openSpot(spot, back);
+    else openFinished(run, back);
+  };
 
   const station = useCallback((id: string) => {
     const plain = { load: loads.get(id) ?? null, note: null, failed: 0, failedOf: 0 };
     if (id === START) return { ...plain, name: "Start", note: "No limit: runs start at once" };
     if (id === ELSEWHERE) return { ...plain, name: "Steps not in this version", note: "Runs of an older version of the workflow" };
     if (id === finishStation("succeeded")) {
-      return { ...plain, name: "Succeeded", note: `${finished.succeededTotal.toLocaleString()} in all`, opens: "list them", onOpen: () => openTray("completed") };
+      return { ...plain, name: "Succeeded", note: `${totals.completed.toLocaleString()} in all`, opens: "list them", onOpen: () => openTray("completed") };
     }
     if (id === finishStation("failed")) {
-      return { ...plain, name: "Failed or stopped", note: `${finished.failedTotal.toLocaleString()} in all`, opens: "list them", onOpen: () => openTray("failed") };
+      const stopped = totals.cancelled + totals.rejected;
+      // The list has one status at a time: the first that has runs.
+      const status = totals.failed || !stopped ? "failed" : totals.cancelled ? "cancelled" : "rejected";
+      return {
+        ...plain, name: "Failed or stopped", note: `${totals.failed.toLocaleString()} failed, ${stopped.toLocaleString()} stopped`,
+        opens: `list the ${status} ones`, onOpen: () => openTray(status),
+      };
     }
     const node = nodes.get(id);
     return {
       ...plain, name: node?.name || id, stepType: node?.type, failed: failures.get(id) ?? 0, failedOf: Math.min(FAILED_LOOKED_AT, finished.failed.length),
       opens: "runs that passed it", onOpen: () => openStep(id),
     };
-  }, [loads, nodes, failures, finished]);
+  }, [loads, nodes, failures, finished, totals]);
 
   const nameOf = (spot: RunSpot) => (spot.station === ELSEWHERE && spot.stepId
     ? spot.run.steps.find((s) => s.id === spot.stepId)?.name ?? spot.stepId : station(spot.station).name);
@@ -162,7 +175,7 @@ function Factory({ workflowId, workflow, snapshot, gone, notices, onChanged, onO
           onPick={(row) => setDialog({ kind: "run", row, stepId: dialog.stepId, back: dialog })} onClose={close} />
       )}
       {dialog?.kind === "all" && (
-        <AllRunsDialog workflowId={workflowId} query={query} onQuery={setQuery} onPick={(run) => openFinished(run, dialog)} onClose={close} />
+        <AllRunsDialog workflowId={workflowId} query={query} onQuery={setQuery} onPick={(run) => openListed(run, dialog)} onClose={close} />
       )}
       {dialog?.kind === "run" && (
         <RunDialog key={dialog.row.id} row={dialog.row} stepId={dialog.stepId}

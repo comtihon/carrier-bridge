@@ -80,7 +80,7 @@ const hasBegun = (run: WorkflowRun) =>
   !!run.current_step || !!run.waiting_transition || (run.steps ?? []).some((s) => !!s.status && s.status !== "pending");
 
 /** The step that asks a person something; null when none does. */
-function askingStep(run: WorkflowRun): string | null {
+export function askingStep(run: WorkflowRun): string | null {
   if (!needsDecision(run)) return null;
   const named = run.interrupt_payload?.step_id;
   return (typeof named === "string" && named)

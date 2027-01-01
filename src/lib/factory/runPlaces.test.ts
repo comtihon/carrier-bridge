@@ -139,7 +139,8 @@ describe("a run that needs a person", () => {
     expect(where(makeRun("r", { plan: "finished", ship: "pending" }, waiting))).toEqual([["plan", "decision", "Needs you"]]);
   });
 
-  it("is one whose agent asked something while it runs", () => {
+  // Lists do not have the question of a run that is still `running` yet; a run read by itself does.
+  it("is one whose agent asked something while it runs, where the question is known", () => {
     expect(where(makeRun("r", { plan: "running" }, { current_step: "plan", pending_question: { question: "Which branch?" } })))
       .toEqual([["plan", "decision", "Needs you"]]);
   });

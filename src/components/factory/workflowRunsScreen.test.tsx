@@ -213,6 +213,41 @@ describe("pressing", () => {
     await waitFor(() => expect(vi.mocked(api.listWorkflowRuns).mock.calls.at(-1)![4]).toMatchObject({ search: "LOGIN" }));
   });
 
+  it("All runs opens an unfinished run where it is: with the approval it waits for, or the output so far", async () => {
+    runs = [
+      makeRun("a", { plan: "finished", approve: "waiting_approval" }, { status: "waiting_approval", can_approve: true, interrupt_payload: { summary: "Merge it?" } }),
+      makeRun("b", { plan: "running" }, { intermediate_outputs: { _agent_progress_plan: ["Reading the change"] } }),
+    ];
+    show();
+    for (const [name, text] of [["Request a", "Merge it?"], ["Request b", "Reading the change"]]) {
+      fireEvent.click(await run("All runs"));
+      const list = await screen.findByRole("dialog", { name: "Runs of this workflow" });
+      fireEvent.click(await within(list).findByRole("button", { name }));
+      const dialog = await screen.findByRole("dialog", { name });
+      expect(await within(dialog).findByText(text)).toBeInTheDocument();
+      fireEvent.keyDown(document, { key: "Escape" });
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    }
+  });
+
+  it("a run at work whose agent asks something has the question, though no list tells", async () => {
+    const question = { pending_question: { question: "Which branch?" } };
+    runs = [makeRun("a", { plan: "running" }, { current_step: "plan" })];
+    vi.mocked(api.getWorkflowRun).mockImplementation(async () => ({ ...runs[0], ...question, partial: false }));
+    show();
+    fireEvent.click(await run("Request a, working, at Plan"));
+    expect(await within(await screen.findByRole("dialog", { name: "Request a" })).findByText("Which branch?")).toBeInTheDocument();
+  });
+
+  it("the tray of failed runs says how many were only stopped, and lists those when none failed", async () => {
+    runs = [makeRun("c", {}, { status: "cancelled" })];
+    show();
+    fireEvent.click(await run(/^Failed or stopped/));
+    const list = await screen.findByRole("dialog", { name: "Runs of this workflow" });
+    expect(await within(list).findByRole("button", { name: "Request c" })).toBeInTheDocument();
+    expect(screen.getByText("0 failed, 1 stopped")).toBeInTheDocument();
+  });
+
   it("Edit leads to the editor", async () => {
     show();
     fireEvent.click(await run("Edit"));

@@ -8,7 +8,7 @@ import { RunStatusBadge } from "../StatusBadge";
 import { StepDetail } from "../StepDetail";
 import { useRunTrace } from "@/hooks/useRunTrace";
 import { useWorkflowRun } from "@/hooks/useWorkflowRun";
-import { runTitle, type RunSpot } from "@/lib/factory/runPlaces";
+import { askingStep, runTitle, type RunSpot } from "@/lib/factory/runPlaces";
 import { formatAgo } from "@/lib/runners";
 import { needsDecision, type EditableNodeConfig, type WorkflowRun } from "@/lib/types";
 import { errorText } from "./errorText";
@@ -60,7 +60,9 @@ export function RunDialog({ row, stepId, definition, spots, nameOf, onBack, onOp
     void refresh(updated);
     onChanged();
   };
-  const asks = needsDecision(run) && spots.some((spot) => spot.state === "decision" && spot.stepId === stepId);
+  // By the run itself too: a list leaves out the question of an agent that is still at work.
+  const asks = needsDecision(run) && (askingStep(run) === stepId
+    || spots.some((spot) => spot.state === "decision" && spot.stepId === stepId));
 
   return (
     <ModalShell title={runTitle(run)} size="lg" onClose={onClose}>
