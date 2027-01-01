@@ -1,5 +1,5 @@
 import type { Entry } from "../client";
-import { Permission, Questions } from "./Asked";
+import { Permission, Questions, type Given } from "./Asked";
 import { useChat } from "./host";
 import { LongText } from "./LongText";
 import { Markdown } from "./Markdown";
@@ -9,8 +9,8 @@ export interface EntryViewProps {
   entry: Entry;
   isOpen: boolean;
   onToggle: () => void;
-  draft: readonly string[];
-  onDraft: (answers: string[]) => void;
+  draft: readonly Given[];
+  onDraft: (draft: Given[]) => void;
 }
 
 const DELIVERY = { queued: "Waits for the end of this turn", sent: null, failed: "Not delivered" };

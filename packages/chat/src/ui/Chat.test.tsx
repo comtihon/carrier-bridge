@@ -167,6 +167,21 @@ test("the header says what the session needs, and the question can be answered",
   ]);
 });
 
+test("an answer that begins like an option is sent as it was typed", async () => {
+  const questions = [{ question: "Ready?", options: ["No", "Yes"] }];
+  const server = withEntries({ kind: "question", questions, answers: null });
+  await show(server);
+  const field = await screen.findByRole<HTMLInputElement>("textbox", { name: "Another answer: Ready?" });
+  fireEvent.click(screen.getByRole("radio", { name: "Yes" }));
+  for (const letter of "Not yet") fireEvent.change(field, { target: { value: field.value + letter } });
+  expect(field).toHaveValue("Not yet");
+  expect(screen.getByRole("radio", { name: "Yes" })).not.toBeChecked();
+  fireEvent.click(screen.getByRole("button", { name: "Answer" }));
+  await waitFor(() => {
+    expect(server.posts.map(({ body }) => body.answers)).toEqual([["Not yet"]]);
+  });
+});
+
 test("a message waits for the turn or interrupts it", async () => {
   const server = withEntries(agent("hi"));
   server.setState("working");

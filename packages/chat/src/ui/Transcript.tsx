@@ -1,6 +1,7 @@
 import { elementScroll, useVirtualizer } from "@tanstack/react-virtual";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { hasOlder, newCount, WINDOW, type ChatState } from "../client";
+import type { Given } from "./Asked";
 import { EntryView } from "./EntryView";
 import { useChat } from "./host";
 import { RowBuilder, rowOf, type Row } from "./rows";
@@ -12,7 +13,9 @@ const AT_END = 24;
 const AHEAD = 600;
 /** Room for what is above the first row. */
 const TOP = 44;
-const NO_DRAFT: readonly string[] = [];
+const NO_DRAFT: readonly Given[] = [];
+
+const toEnd = (element: Element): number => element.scrollHeight - element.clientHeight - element.scrollTop;
 
 /** A place to go to. A new object for each time, also to the same place. */
 export interface Target {
@@ -31,15 +34,15 @@ export function Transcript({ state, target }: TranscriptProps) {
   /** Where the last scrolling ended, the program's own included: only the user's counts. */
   const lastTop = useRef(0);
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
-  const [drafts, setDrafts] = useState<ReadonlyMap<string, readonly string[]>>(new Map());
+  const [drafts, setDrafts] = useState<ReadonlyMap<string, readonly Given[]>>(new Map());
   const [builder] = useState(() => new RowBuilder());
   const rows = useMemo(() => builder.build(entries, open), [builder, entries, open]);
 
   const toggle = useCallback((key: string) => {
     setOpen((now) => (now.has(key) ? new Set([...now].filter((other) => other !== key)) : new Set([...now, key])));
   }, []);
-  const setDraft = useCallback((entry: string, answers: string[]) => {
-    setDrafts((now) => new Map([...now, [entry, answers]]));
+  const setDraft = useCallback((entry: string, draft: Given[]) => {
+    setDrafts((now) => new Map([...now, [entry, draft]]));
   }, []);
 
   // eslint-disable-next-line react-hooks/incompatible-library -- without the React Compiler its functions are safe
@@ -91,12 +94,12 @@ export function Transcript({ state, target }: TranscriptProps) {
     if (!element) return;
     const moved = element.scrollTop - lastTop.current;
     lastTop.current = element.scrollTop;
-    const toEnd = element.scrollHeight - element.clientHeight - element.scrollTop;
+    const left = toEnd(element);
     if (moved > 0) {
-      if (toEnd <= AT_END) store.reachEnd();
-      else if (toEnd < AHEAD && !following) void store.loadNewer();
+      if (left <= AT_END) store.reachEnd();
+      else if (left < AHEAD && !following) void store.loadNewer();
     } else if (moved < 0) {
-      if (toEnd > AT_END) store.leaveEnd();
+      if (left > AT_END) store.leaveEnd();
       if (element.scrollTop < AHEAD) void store.loadOlder();
     }
   };
@@ -165,8 +168,8 @@ interface RowViewProps {
   row: Row;
   isOpen: boolean;
   onToggle: (key: string) => void;
-  draft: readonly string[];
-  onDraft: (entry: string, answers: string[]) => void;
+  draft: readonly Given[];
+  onDraft: (entry: string, draft: Given[]) => void;
 }
 
 /** Drawn again only when something in it has changed. */
@@ -192,8 +195,8 @@ const RowView = memo(function RowView({ row, isOpen, onToggle, draft, onDraft }:
           onToggle(entry.id);
         }}
         draft={draft}
-        onDraft={(answers) => {
-          onDraft(entry.id, answers);
+        onDraft={(changed) => {
+          onDraft(entry.id, changed);
         }}
       />
     </div>

@@ -35,11 +35,20 @@ export function Permission({ entry }: { entry: Asked<"permission"> }) {
   );
 }
 
+/** What is given for one question so far. Apart, because a text can begin like an option. */
+export interface Given {
+  option: string | null;
+  text: string;
+}
+
+const NOTHING: Given = { option: null, text: "" };
+const answerOf = ({ option, text }: Given): string => option ?? text.trim();
+
 interface QuestionsProps {
   entry: Asked<"question">;
   /** Kept outside: scrolled away, the form does not exist. */
-  draft: readonly string[];
-  onDraft: (answers: string[]) => void;
+  draft: readonly Given[];
+  onDraft: (draft: Given[]) => void;
 }
 
 export function Questions({ entry, draft, onDraft }: QuestionsProps) {
@@ -59,9 +68,9 @@ export function Questions({ entry, draft, onDraft }: QuestionsProps) {
       </dl>
     );
   }
-  const given = questions.map((_, n) => draft[n] ?? "");
-  const give = (n: number, answer: string) => {
-    onDraft(given.with(n, answer));
+  const given = questions.map((_, n) => draft[n] ?? NOTHING);
+  const give = (n: number, change: Partial<Given>) => {
+    onDraft(given.with(n, { ...NOTHING, ...change }));
   };
   return (
     <form
@@ -69,7 +78,7 @@ export function Questions({ entry, draft, onDraft }: QuestionsProps) {
       data-open
       onSubmit={(event) => {
         event.preventDefault();
-        void run(() => store.answer(entry.id, { answers: given.map((answer) => answer.trim()) }));
+        void run(() => store.answer(entry.id, { answers: given.map(answerOf) }));
       }}
     >
       {questions.map(({ question, options }, n) => (
@@ -80,9 +89,9 @@ export function Questions({ entry, draft, onDraft }: QuestionsProps) {
               <input
                 type="radio"
                 name={`${id}-${n}`}
-                checked={given[n] === option}
+                checked={given[n]?.option === option}
                 onChange={() => {
-                  give(n, option);
+                  give(n, { option });
                 }}
               />
               {option}
@@ -92,14 +101,14 @@ export function Questions({ entry, draft, onDraft }: QuestionsProps) {
             type="text"
             aria-label={options.length > 0 ? `Another answer: ${question}` : question}
             placeholder={options.length > 0 ? "Another answer" : "Your answer"}
-            value={options.includes(given[n] ?? "") ? "" : given[n]}
+            value={given[n]?.text ?? ""}
             onChange={(event) => {
-              give(n, event.target.value);
+              give(n, { text: event.target.value });
             }}
           />
         </fieldset>
       ))}
-      <button type="submit" disabled={isBusy || given.some((answer) => answer.trim() === "")}>
+      <button type="submit" disabled={isBusy || given.some((answer) => answerOf(answer) === "")}>
         Answer
       </button>
       {error !== null && <p role="alert">{error}</p>}
