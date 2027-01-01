@@ -60,6 +60,8 @@ export function applyEvent(state: ChatState, event: LiveEvent): Applied {
     case "plan":
       return { state: isNewer(event.data, state.plan) ? { ...state, plan: event.data } : state };
     case "reset":
+    // What only a newer server sends.
+    default:
       return { state };
   }
 }

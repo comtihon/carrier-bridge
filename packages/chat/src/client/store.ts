@@ -139,8 +139,8 @@ export class ChatStore {
             break;
           }
           if (this.state.connection !== "live") this.set({ connection: "live", error: null });
-          if (batch.events.length > 0) failures = 0;
           this.receive(batch.events);
+          if (batch.events.length > 0) failures = 0;
           this.cursor = batch.cursor ?? this.cursor;
         }
       } catch (error) {

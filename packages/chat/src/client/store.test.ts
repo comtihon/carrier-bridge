@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { demoSession, FakeServer, longSession, type Content } from "../fake";
 import { ChatStore, newCount, textOf, WINDOW, type Host } from ".";
 import { SILENCE } from "./sse";
+import type { LiveEvent } from "./types";
 
 const note = (text: string): Content => ({ kind: "notice", level: "info", text });
 const writing: Content = { kind: "agent", text: "", is_open: true };
@@ -288,6 +289,18 @@ test("a page asked for before a reset is loaded again as well", async () => {
     expect(store.getState().entries.find((entry) => entry.pos === 320)?.plan_item).toBe("changed");
   });
   expect(range()).toEqual([301, 400]);
+});
+
+test("an event of a newer server is ignored", async () => {
+  const server = new FakeServer(longSession(3));
+  await open(server);
+  server.replay({ event: "typing", data: {} } as unknown as LiveEvent);
+  server.add(note("next"));
+  await vi.waitFor(() => {
+    expect(lastText()).toBe("next");
+  });
+  expect(store.getState().connection).toBe("live");
+  expect(server.requests.filter((path) => path.startsWith("/events"))).toHaveLength(1);
 });
 
 test("a session that is not there is not asked for again", async () => {
