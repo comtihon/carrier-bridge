@@ -3,6 +3,7 @@
 import { useMemo } from "react";
 import { Download, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { clsx } from "clsx";
+import { gitStatePaths } from "@/lib/gitStep";
 import type {
   DataSelection,
   DataSelectionFormat,
@@ -111,7 +112,11 @@ export function upstreamStatePaths(
   const keys = new Set<string>();
   for (const node of nodes) {
     if (!ancestors.has(node.id)) continue;
-    if (node.output_key?.trim()) keys.add(node.output_key.trim());
+    // A step without dedicated fields is edited in `passthrough`.
+    const own = node.passthrough ? node.passthrough.output_key : node.output_key;
+    const key = typeof own === "string" ? own.trim() : "";
+    if (node.type === "git") gitStatePaths(key || node.id).forEach((path) => keys.add(path));
+    else if (key) keys.add(key);
     for (const key of Object.keys(node.output_mapping ?? {})) {
       if (key.trim()) keys.add(key.trim());
     }

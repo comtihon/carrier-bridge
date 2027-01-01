@@ -9,24 +9,12 @@
  * stores them, so a field this form does not know still round-trips.
  */
 
-import React from "react";
 import { GITHUB_OPERATIONS } from "@/lib/passthroughStep";
 import { githubStepFields, githubStepProblems, REVIEW_VERDICTS, withOperation } from "@/lib/githubStep";
 import { LinesField } from "./dynamic/DynamicConfigForm";
 import { GithubAllowField } from "./GithubAllowField";
 import { GithubAppSelect } from "./GithubAppSelect";
-import { Field, inputCls } from "./githubFieldParts";
-
-function str(v: unknown): string {
-  if (v === undefined || v === null) return "";
-  if (Array.isArray(v)) return v.map(String).join(", ");
-  return typeof v === "object" ? JSON.stringify(v) : String(v);
-}
-
-/** A number field may hold a `{key}` template, which a number input would not show. */
-function isTemplate(v: unknown): boolean {
-  return typeof v === "string" && v.trim() !== "" && !Number.isFinite(Number(v));
-}
+import { Field, inputCls, StepProblems, stepInputs, str } from "./githubFieldParts";
 
 export function GithubStepFields({ stepId, value, onChange, readonly }: {
   stepId?: string;
@@ -35,54 +23,14 @@ export function GithubStepFields({ stepId, value, onChange, readonly }: {
   readonly?: boolean;
 }) {
   const operation = str(value.operation) || "get_issue";
-  const set = (key: string, v: unknown) => {
-    const next = { ...value };
-    if (v === undefined || v === "") delete next[key];
-    else next[key] = v;
-    onChange(next);
-  };
-  const setNumber = (key: string, text: string) => {
-    if (text.trim() === "") set(key, undefined);
-    else set(key, isTemplate(text) ? text : Number(text));
-  };
+  const { set, text, longText, number, flag } = stepInputs("github", value, onChange, readonly);
   const fields = githubStepFields(operation);
   const problems = readonly ? [] : githubStepProblems(value);
-  const text = (key: string, label: string, hint?: string, placeholder?: string) => (
-    <Field label={label} hint={hint} htmlFor={`github-${key}`}>
-      <input id={`github-${key}`} type="text" className={`${inputCls} font-mono`}
-        // Written out in YAML as an object: shown, but text would replace it.
-        disabled={readonly || (typeof value[key] === "object" && value[key] !== null)}
-        placeholder={placeholder} value={str(value[key])} onChange={(e) => set(key, e.target.value)} />
-    </Field>
-  );
-  const longText = (key: string, label: string, hint: string) => (
-    <Field label={label} hint={hint} htmlFor={`github-${key}`}>
-      <textarea id={`github-${key}`} rows={4} className={`${inputCls} resize-y`} disabled={readonly}
-        value={str(value[key])} onChange={(e) => set(key, e.target.value)} />
-    </Field>
-  );
   const verdict = str(value.verdict);
-  const number = (key: string, label: string, hint?: string) => (
-    <Field label={label} hint={hint} htmlFor={`github-${key}`}>
-      <input id={`github-${key}`} type={isTemplate(value[key]) ? "text" : "number"} min={0} className={inputCls} disabled={readonly}
-        value={str(value[key])} onChange={(e) => setNumber(key, e.target.value)} />
-    </Field>
-  );
-  const flag = (key: string, label: React.ReactNode) => (
-    <label className="flex items-center gap-2 text-xs text-slate-300">
-      <input type="checkbox" className="accent-amber-500" disabled={readonly} checked={value[key] === true || value[key] === "true"}
-        onChange={(e) => set(key, e.target.checked ? true : undefined)} />
-      <span>{label}</span>
-    </label>
-  );
 
   return (
     <div className="space-y-3" data-testid="github-step-fields">
-      {problems.length > 0 && (
-        <div className="rounded-lg border border-amber-700/60 bg-amber-950/30 px-3 py-2 text-xs text-amber-200 space-y-0.5" role="alert">
-          {problems.map((p) => <div key={p}>• {p}</div>)}
-        </div>
-      )}
+      <StepProblems problems={problems} />
       <Field label="Operation" htmlFor="github-operation">
         <select id="github-operation" className={inputCls} disabled={readonly} value={operation}
           onChange={(e) => onChange(withOperation(value, e.target.value))}>

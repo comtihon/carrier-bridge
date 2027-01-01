@@ -1056,7 +1056,8 @@ export type ApiStepType =
   | "gbrain_events"
   | "gbrain_next_item"
   | "github"
-  | "github_trigger";
+  | "github_trigger"
+  | "git";
 
 /**
  * Config of the three gbrain nodes as the editor holds it. Only the fields of

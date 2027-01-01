@@ -31,6 +31,7 @@ export const TYPE_ICONS: Record<string, string> = {
   dynamic:           "🕸️",
   github:            "🐙",
   github_trigger:    "🐙",
+  git:               "🔀",
   // Run-canvas extra keys
   fetch:             "📡",
   approval:          "✋",

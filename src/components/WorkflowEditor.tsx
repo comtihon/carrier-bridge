@@ -85,6 +85,7 @@ import { defaultDynamicConfig, isDynamicWorkflow, pickDynamicConfig } from "./dy
 import { DynamicStepFields } from "./dynamic/DynamicStepFields";
 import { GithubStepFields, PassthroughStepFields } from "./GithubStepFields";
 import { GithubTriggerFields } from "./GithubTriggerFields";
+import { GitStepFields } from "./GitStepFields";
 import { IgnoreErrorsFields } from "./IgnoreErrorsFields";
 import { canIgnoreErrors, readIgnoreErrors } from "@/lib/ignoreErrors";
 import { EndRouteField } from "./EndRouteField";
@@ -132,6 +133,7 @@ export const TYPE_LABELS: Record<string, string> = {
   dynamic:          "Auto-workflow",
   github:           "GitHub",
   github_trigger:   "GitHub Trigger",
+  git:              "Git",
   ...GBRAIN_STEP_LABELS,
 };
 
@@ -199,13 +201,15 @@ const GITHUB_PALETTE_GROUP: { label: string; items: Array<{ type: ApiStepType; l
   items: [
     { type: "github_trigger", label: "GitHub Trigger" },
     { type: "github",         label: "GitHub"         },
+    { type: "git",            label: "Git"            },
   ],
 };
 
 /** A group with only the nodes the catalogue offers, or null. */
 function offeredGroup(group: typeof GBRAIN_PALETTE_GROUP, available: ReadonlySet<string> | null) {
   if (!available) return null;
-  const items = group.items.filter((i) => available.has(i.type));
+  // The catalogue lists `git` without GitHub too, the only host it can read from.
+  const items = group.items.filter((i) => available.has(i.type) && (i.type !== "git" || available.has("github")));
   return items.length ? { ...group, items } : null;
 }
 
@@ -3453,7 +3457,16 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
             onChange={(passthrough) => onChange(node.id, { passthrough })}
           />
         )}
-        {config.type !== "github" && config.type !== "github_trigger" && isPassthroughStepType(config.type) && !isAddonNodeType(config.type) && (
+        {config.type === "git" && (
+          <GitStepFields
+            key={node.id}
+            stepId={node.id}
+            value={config.passthrough ?? {}}
+            readonly={readonly}
+            onChange={(passthrough) => onChange(node.id, { passthrough })}
+          />
+        )}
+        {!["github", "github_trigger", "git"].includes(config.type) && isPassthroughStepType(config.type) && !isAddonNodeType(config.type) && (
           <PassthroughStepFields value={config.passthrough ?? {}} />
         )}
 
@@ -4847,6 +4860,7 @@ function WorkflowEditorInner({ workflow, onSave, onCancel, saving, saveError, re
         ...(type === "sentry_trigger" ? { sentry_actions: ["created"], output_key: "sentry_issue" } : {}),
         ...(type === "sentry" ? { operation: "link_pr" } : {}),
         ...(type === "github" ? { passthrough: { operation: "get_issue" } } : {}),
+        ...(type === "git" ? { passthrough: { operation: "read_change" } } : {}),
         ...(isGbrainStep(type) ? { gbrain: defaultGbrainConfig(type) } : {}),
         ...(type === "dynamic" ? { dynamic: defaultDynamicConfig() } : {}),
       };
