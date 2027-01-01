@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore } from "react";
 import { useSWRConfig } from "swr";
 import { CHAT_USAGE_KEY, DRAFTS_KEY, THREADS_KEY, draftKey } from "@/hooks/useChatThreads";
-import { useLatestCallback } from "@/hooks/useLatestCallback";
+import { RUN_COUNTS_KEY } from "@/hooks/useWorkflowRows";
 import { listChatThreads, type ChatThread, type ChatUsage, type WorkflowDraft, type WorkflowDraftSummary } from "@/lib/chatApi";
 import { ChatSessions, type DraftEdit, type DraftEvent, type ThreadSession } from "@/lib/chatSessions";
 import { withStandings } from "@/lib/chatUsage";
@@ -29,15 +29,15 @@ function draftOf(event: DraftEvent, before: WorkflowDraft | null | undefined): W
  * The conversations of this page, for the one component that lives as long as
  * the page does; it hands them down with `ChatSessionsProvider`.
  */
-export function useChatSessionsRoot(onRunStarted: (runId: string) => void): ChatSessions {
+export function useChatSessionsRoot(): ChatSessions {
   const [sessions] = useState(() => new ChatSessions());
   const { mutate, cache } = useSWRConfig();
-  const runStarted = useLatestCallback(onRunStarted);
 
   useEffect(() => {
     const drafted = new Set<string>();
     return sessions.listen({
-      runStarted,
+      // The Runs panel counts it at once.
+      runStarted: () => void mutate((key) => Array.isArray(key) && key[0] === RUN_COUNTS_KEY),
       draftChanged: (event) => {
         const id = event.workflow_id;
         drafted.add(id);
@@ -64,7 +64,7 @@ export function useChatSessionsRoot(onRunStarted: (runId: string) => void): Chat
         if (thread) sessions.settle(threadId, thread);
       },
     });
-  }, [sessions, mutate, cache, runStarted]);
+  }, [sessions, mutate, cache]);
 
   return sessions;
 }

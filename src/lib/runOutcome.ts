@@ -7,10 +7,10 @@ export type RunBadgeStatus = WorkflowStatus | "completed_with_errors";
 type OutcomeFields = Pick<WorkflowRun, "status" | "interrupt_payload" | "outcome" | "failed_steps" | "steps">;
 
 /**
- * The status a run's badge shows. `outcome` (newer backends) overrides a
- * `completed` status that hides a failure: `failed` reads as failed, and
- * `completed_with_errors` (a step failed under `ignore_errors`) gets its own
- * amber badge. Runs without `outcome` read as before.
+ * The status a run's badge shows. `outcome` (newer backends) goes before the
+ * status: a run that failed reads as failed whatever its status says, and one
+ * that carried on past a failed step (`completed_with_errors`) gets its own
+ * amber badge. Runs without `outcome` go by their status.
  */
 export function runBadgeStatus(run: OutcomeFields): RunBadgeStatus {
   if (run.outcome === "failed") return "failed";
@@ -31,20 +31,4 @@ export function runBadgeTitle(run: OutcomeFields): string | undefined {
   const failed = runFailedSteps(run);
   if (failed.length === 0) return undefined;
   return `Failed steps: ${failed.join(", ")}`;
-}
-
-/**
- * Whether a run belongs under a run-list status filter.
- *
- * - "completed" (Done): the run reached its end, including runs that carried a
- *   failure (they show the amber badge); a run whose outcome is `failed` is not done.
- * - "failed": anything that failed, including `completed_with_errors`, so
- *   "Failed" lists every run that needs a look.
- * - other filters match the (effective) status.
- */
-export function matchesStatusFilter(run: OutcomeFields, filter: WorkflowStatus): boolean {
-  const badge = runBadgeStatus(run);
-  if (filter === "completed") return badge === "completed" || badge === "completed_with_errors";
-  if (filter === "failed") return badge === "failed" || badge === "completed_with_errors";
-  return badge === filter;
 }

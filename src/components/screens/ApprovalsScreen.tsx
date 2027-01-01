@@ -3,7 +3,7 @@
 import { Hourglass, Loader2, ShieldAlert, ShieldCheck } from "lucide-react";
 import { useWaitingApprovals } from "@/hooks/useWaitingApprovals";
 import type { WaitingApproval } from "@/lib/listsApi";
-import { RelativeTime } from "../RunCard";
+import { RelativeTime } from "../RelativeTime";
 import { useShellNav } from "../shell/nav";
 
 /** The main screen of Approvals: what waits for the user, longest first. Answered in the item itself. */

@@ -379,6 +379,39 @@ describe("the workflow editor", () => {
     await waitFor(() => expect(dialog()).toBeInTheDocument());
   });
 
+  it("switches to its runs and back, with an address, and asks before unsaved edits are left", async () => {
+    render(<Dashboard />);
+    rail("Open Workflows");
+    fireEvent.click(await screen.findByText("Dependabot"));
+    const view = () => within(screen.getByRole("group", { name: "View of the workflow" }));
+    await screen.findByText("Ask");
+    fireEvent.change(screen.getByPlaceholderText("Workflow name…"), { target: { value: "Renamed" } });
+    fireEvent.click(view().getByRole("button", { name: "Runs" }));
+    fireEvent.click(within(dialog()!).getByRole("button", { name: "Keep editing" }));
+    expect(screen.getByPlaceholderText("Workflow name…")).toHaveValue("Renamed");
+
+    fireEvent.click(view().getByRole("button", { name: "Runs" }));
+    fireEvent.click(within(dialog()!).getByRole("button", { name: "Discard changes" }));
+    expect(await screen.findByRole("region", { name: "Runs of the workflow" })).toHaveTextContent("Dependabot");
+    expect(window.location.hash).toMatch(/^#workflow-runs=/);
+    fireEvent.click(view().getByRole("button", { name: "Edit" }));
+    expect(await screen.findByPlaceholderText("Workflow name…")).toHaveValue("Dependabot");
+    expect(window.location.hash).toBe("");
+  });
+
+  it("is opened with its runs by its address", async () => {
+    window.history.replaceState(null, "", "/#workflow-runs=w");
+    render(<Dashboard />);
+    expect(await screen.findByRole("region", { name: "Runs of the workflow" })).toBeInTheDocument();
+    expect(panel("Runs")).toBeInTheDocument();
+    // A phone has room for one of the two, and the way back leads to the list.
+    expect(screen.getByTestId("dock-panels")).toHaveClass("max-md:hidden");
+    fireEvent.click(screen.getByRole("button", { name: "All workflows" }));
+    expect(screen.getByTestId("dock-panels")).not.toHaveClass("max-md:hidden");
+    expect(screen.getByRole("main")).toHaveClass("max-md:hidden");
+    window.history.replaceState(null, "", "/");
+  });
+
   it("sends the concurrency limit only when it was changed here", async () => {
     vi.mocked(api.getWorkflowDefinition).mockResolvedValue({ ...stored, max_concurrency: 2 } as never);
     vi.mocked(api.updateWorkflowDefinition).mockImplementation(async () => stored as never);

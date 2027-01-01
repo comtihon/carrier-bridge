@@ -2,7 +2,7 @@
 
 import { clsx } from "clsx";
 import { Clock, Hourglass } from "lucide-react";
-import { RelativeTime } from "../RunCard";
+import { RelativeTime } from "../RelativeTime";
 import type { WorkflowRun } from "@/lib/types";
 
 /** A run that waits at an approval step (or with a question). It is answered in the run itself, where its reasons are. */

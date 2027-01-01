@@ -9,11 +9,13 @@ const STATUS_STYLES: Record<RunBadgeStatus, string> = {
   running: "bg-sky-900/60 text-sky-300 animate-pulse",
   waiting_approval: "bg-amber-900/60 text-amber-300",
   waiting_agent: "bg-sky-900/60 text-sky-300 animate-pulse",
+  waiting_quota: "bg-slate-800 text-amber-300",
   asking_context: "bg-fuchsia-900/60 text-fuchsia-300",
   completed: "bg-emerald-900/60 text-emerald-300",
   completed_with_errors: "bg-amber-900/60 text-amber-300",
   failed: "bg-red-900/60 text-red-300",
   cancelled: "bg-slate-800 text-slate-400",
+  rejected: "bg-slate-800 text-red-300",
 };
 
 const STATUS_DOTS: Record<RunBadgeStatus, string> = {
@@ -21,16 +23,19 @@ const STATUS_DOTS: Record<RunBadgeStatus, string> = {
   running: "bg-sky-400 animate-ping",
   waiting_approval: "bg-amber-400",
   waiting_agent: "bg-sky-400 animate-pulse",
+  waiting_quota: "bg-amber-400",
   asking_context: "bg-fuchsia-400 animate-pulse",
   completed: "bg-emerald-400",
   completed_with_errors: "bg-amber-400",
   failed: "bg-red-400",
   cancelled: "bg-slate-500",
+  rejected: "bg-red-400",
 };
 
 const STATUS_LABELS: Partial<Record<RunBadgeStatus, string>> = {
   asking_context: "context needed",
   waiting_approval: "waiting approval",
+  waiting_quota: "waiting for usage limit",
   completed_with_errors: "completed with errors",
 };
 

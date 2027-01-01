@@ -3,32 +3,24 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { clsx } from "clsx";
 import { ChevronDown, Filter } from "lucide-react";
-import { matchesStatusFilter } from "@/lib/runOutcome";
-import type { WorkflowRun, WorkflowStatus } from "@/lib/types";
+import type { RunCountKey } from "@/lib/factory/workflowCounts";
 
-export const STATUS_OPTIONS: { label: string; value: WorkflowStatus }[] = [
-  { label: "Running",  value: "running" },
-  { label: "Approval", value: "waiting_approval" },
-  { label: "Asking",   value: "asking_context" },
-  { label: "Done",     value: "completed" },
-  { label: "Failed",   value: "failed" },
+const STATUS_OPTIONS: { label: string; value: RunCountKey }[] = [
+  { label: "Running",        value: "running" },
+  { label: "Waiting",        value: "waiting" },
+  { label: "Needs approval", value: "decision" },
+  { label: "Succeeded",      value: "succeeded" },
+  { label: "Failed",         value: "failed" },
 ];
 
-/** A run passes when no status is chosen, or when it matches any chosen one. */
-export function matchesAnyStatus(run: WorkflowRun, selected: ReadonlySet<WorkflowStatus>): boolean {
-  if (selected.size === 0) return true;
-  for (const status of selected) if (matchesStatusFilter(run, status)) return true;
-  return false;
-}
-
 /**
- * One compact "Status" button; its popup holds a checkbox per status. None
- * checked means every status. Escape or a click outside closes the popup and
+ * One compact "Status" button; its popup holds a checkbox per state runs can be
+ * in. It keeps the workflows that have runs in one of them; none checked, all. Escape or a click outside closes the popup and
  * focus goes back to the button.
  */
 export function RunStatusFilter({ selected, onChange }: {
-  selected: ReadonlySet<WorkflowStatus>;
-  onChange: (next: Set<WorkflowStatus>) => void;
+  selected: ReadonlySet<RunCountKey>;
+  onChange: (next: Set<RunCountKey>) => void;
 }) {
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -57,7 +49,7 @@ export function RunStatusFilter({ selected, onChange }: {
     if (open) popupRef.current?.querySelector<HTMLInputElement>("input")?.focus();
   }, [open]);
 
-  const toggle = (value: WorkflowStatus) => {
+  const toggle = (value: RunCountKey) => {
     const next = new Set(selected);
     if (next.has(value)) next.delete(value); else next.add(value);
     onChange(next);
@@ -91,7 +83,7 @@ export function RunStatusFilter({ selected, onChange }: {
           ref={popupRef}
           id={popupId}
           role="dialog"
-          aria-label="Filter runs by status"
+          aria-label="Workflows with runs that are"
           className="absolute right-0 top-full mt-1 z-20 w-40 rounded-lg border border-slate-700 bg-slate-900 shadow-xl p-2 space-y-1"
         >
           {STATUS_OPTIONS.map(({ label, value }) => (

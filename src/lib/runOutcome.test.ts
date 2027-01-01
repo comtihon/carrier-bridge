@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { matchesStatusFilter, runBadgeStatus, runBadgeTitle, runFailedSteps } from "./runOutcome";
+import { runBadgeStatus, runBadgeTitle, runFailedSteps } from "./runOutcome";
+import { trayOf } from "./factory/runPlaces";
 import type { WorkflowRun } from "./types";
 
 type R = Parameters<typeof runBadgeStatus>[0];
@@ -16,8 +17,14 @@ describe("runBadgeStatus", () => {
     expect(runBadgeStatus(run({ outcome: "completed_with_errors" }))).toBe("completed_with_errors");
   });
 
-  it("shows outcome failed as failed even when status says completed", () => {
-    expect(runBadgeStatus(run({ status: "completed", outcome: "failed" }))).toBe("failed");
+  it("shows a failed run as failed", () => {
+    expect(runBadgeStatus(run({ status: "failed", outcome: "failed" }))).toBe("failed");
+  });
+
+  it("shows outcome failed as failed even when status says completed, in the badge and in the tray", () => {
+    const failed = run({ status: "completed", outcome: "failed" });
+    expect(runBadgeStatus(failed)).toBe("failed");
+    expect(trayOf(failed)).toBe("failed");
   });
 
   it("keeps a clean success green", () => {
@@ -46,36 +53,5 @@ describe("runBadgeTitle / runFailedSteps", () => {
 
   it("has no title for a clean run", () => {
     expect(runBadgeTitle(run({ outcome: "succeeded" }))).toBeUndefined();
-  });
-});
-
-describe("matchesStatusFilter", () => {
-  const clean = run({ outcome: "succeeded" });
-  const withErrors = run({ outcome: "completed_with_errors" });
-  const outcomeFailed = run({ status: "completed", outcome: "failed" });
-  const failed = run({ status: "failed", outcome: "failed" });
-  const legacyDone = run({ status: "completed" });
-  const legacyFailed = run({ status: "failed" });
-
-  it("Done lists runs that reached their end, including completed with errors", () => {
-    expect(matchesStatusFilter(clean, "completed")).toBe(true);
-    expect(matchesStatusFilter(withErrors, "completed")).toBe(true);
-    expect(matchesStatusFilter(legacyDone, "completed")).toBe(true);
-    expect(matchesStatusFilter(outcomeFailed, "completed")).toBe(false);
-    expect(matchesStatusFilter(failed, "completed")).toBe(false);
-  });
-
-  it("Failed lists every run with a failure, including completed with errors", () => {
-    expect(matchesStatusFilter(failed, "failed")).toBe(true);
-    expect(matchesStatusFilter(outcomeFailed, "failed")).toBe(true);
-    expect(matchesStatusFilter(withErrors, "failed")).toBe(true);
-    expect(matchesStatusFilter(legacyFailed, "failed")).toBe(true);
-    expect(matchesStatusFilter(clean, "failed")).toBe(false);
-    expect(matchesStatusFilter(legacyDone, "failed")).toBe(false);
-  });
-
-  it("other filters match the status", () => {
-    expect(matchesStatusFilter(run({ status: "running", outcome: null }), "running")).toBe(true);
-    expect(matchesStatusFilter(clean, "running")).toBe(false);
   });
 });

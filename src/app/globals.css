@@ -93,6 +93,44 @@
   animation: ring-pulse 1.5s ease-in-out infinite;
 }
 
+/* ── Factory view ─────────────────────────────────────────────────────────── */
+.belt {
+  fill: none;
+  stroke: #475569;
+  stroke-width: 2;
+  stroke-dasharray: 4 8;
+}
+.belt-moving {
+  stroke: #38bdf8;
+  animation: belt-run 1.2s linear infinite;
+}
+@keyframes belt-run {
+  to {
+    stroke-dashoffset: -12;
+  }
+}
+
+/* A run that waits for a person. Slow on purpose: a quick flash is a health risk. */
+.needs-you {
+  animation: needs-you 2s ease-in-out infinite;
+}
+@keyframes needs-you {
+  50% {
+    background-color: #c2410c;
+    box-shadow: 0 0 0 4px rgba(251, 146, 60, 0.35);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .belt-moving {
+    animation: none;
+  }
+  .needs-you {
+    animation: none;
+    background-color: #9a3412;
+  }
+}
+
 /* ── Prism (CodeEditor: Python, JSON and GraphQL) ─────────────────────────── */
 .token.comment,
 .token.prolog,

@@ -215,6 +215,8 @@ export interface RunListOptions {
   /** False leaves out runs of carrier's and its integrations' workflows (super admins only). */
   includeSystem?: boolean;
   status?: WorkflowRun["status"];
+  /** Part of what was asked for (`user_request`); nothing else of a run is searched. */
+  search?: string;
 }
 
 export async function listWorkflowRuns(
@@ -222,7 +224,7 @@ export async function listWorkflowRuns(
   offset = 0,
   workflowId?: string,
   excludeWorkflowIds?: string[],
-  { starredFirst = false, includeSystem = true, status }: RunListOptions = {},
+  { starredFirst = false, includeSystem = true, status, search }: RunListOptions = {},
 ): Promise<PaginatedRunsResponse> {
   const params = new URLSearchParams();
   params.set("limit", String(limit));
@@ -234,6 +236,7 @@ export async function listWorkflowRuns(
   if (starredFirst) params.set("starred_first", "true");
   if (!includeSystem) params.set("include_system", "false");
   if (status) params.set("status", status);
+  if (search) params.set("search", search);
   return request<PaginatedRunsResponse>(`/workflows/runs?${params}`);
 }
 

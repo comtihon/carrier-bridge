@@ -6,7 +6,7 @@ import { Plus } from "lucide-react";
 import { useAgentSessions } from "@/hooks/useAgentSessions";
 import type { SessionView } from "@/lib/agentSessionsApi";
 import { formatAgo } from "@/lib/runners";
-import { sessionHash } from "@/lib/sessionAddress";
+import { itemHash } from "@/lib/itemAddress";
 import { PanelShell } from "../panels/dock";
 import { LazyPart } from "./LazyPart";
 import { neededFrom, SessionStateBadge } from "./SessionState";
@@ -30,7 +30,7 @@ export function SessionsPanel({ selectedId, onOpen, onClose }: {
     left.current = selectedId;
     if (!before || selectedId || document.activeElement !== document.body) return;
     const rows = [...listRef.current?.querySelectorAll("a") ?? []];
-    (rows.find((row) => row.hash === sessionHash(before)) ?? rows[0])?.focus();
+    (rows.find((row) => row.hash === itemHash({ kind: "session", id: before })) ?? rows[0])?.focus();
   }, [selectedId]);
 
   return (
@@ -78,7 +78,7 @@ function SessionRow({ session, isOpen, onOpen }: { session: SessionView; isOpen:
   const { title, goal, state, updated_at, plan_summary: { current, done, total } } = session;
   const needed = neededFrom(session);
   return (
-    <a href={sessionHash(session.id)} aria-current={isOpen ? "page" : undefined}
+    <a href={itemHash({ kind: "session", id: session.id })} aria-current={isOpen ? "page" : undefined}
       onClick={(e) => {
         // A new tab or window is the browser's.
         if (e.ctrlKey || e.metaKey || e.shiftKey) return;

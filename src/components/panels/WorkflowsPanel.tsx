@@ -4,13 +4,11 @@ import { Layers, Loader2, Plus } from "lucide-react";
 import { clsx } from "clsx";
 import { PanelShell } from "./dock";
 import { WorkflowDefinitionCard } from "../WorkflowDefinitionCard";
-import { IntegrationWorkflowStack } from "../IntegrationWorkflowStack";
 import { SystemItemsToggle } from "../SystemItemsToggle";
 import type { SystemFilter } from "@/hooks/useSystemItems";
 import { usePersistentBoolean } from "@/hooks/usePersistentBoolean";
-import { groupWorkflowsByIntegration } from "@/lib/workflowGroups";
-import { groupWorkflowsByTeam } from "@/lib/workflowTeamGroups";
 import type { WorkflowDefinition } from "@/lib/types";
+import { WorkflowGroups } from "./WorkflowGroups";
 
 /** localStorage key of the panel's "group by team" choice. */
 export const GROUP_WORKFLOWS_KEY = "carrier-bridge.workflows.groupByTeam";
@@ -43,12 +41,6 @@ export function WorkflowsPanel({
   onOpen, onDelete, onToggleHidden, onToggleEnabled, onDuplicate, onToggleStar, systemFilter, error,
 }: WorkflowsPanelProps) {
   const [grouped, setGrouped] = usePersistentBoolean(GROUP_WORKFLOWS_KEY, false);
-  // An integration's workflows (gbrain's pack, say) fold into one stack each,
-  // so they don't bury the user's own workflows.
-  // A starred one leaves its stack: the star is there to find it at once.
-  const starred = workflows.filter((wf) => wf.starred);
-  const { own: others, groups: integrations } = groupWorkflowsByIntegration(workflows.filter((wf) => !wf.starred));
-  const own = [...starred, ...others];
 
   const card = (wf: WorkflowDefinition) => (
     <WorkflowDefinitionCard
@@ -91,20 +83,7 @@ export function WorkflowsPanel({
         {error && (
           <p role="alert" className="text-[10px] text-red-400 bg-red-950/30 border border-red-800 rounded-sm px-2 py-1">{error}</p>
         )}
-        {grouped
-          ? groupWorkflowsByTeam(own, new Set(starred.map((wf) => wf.id))).map((group) => (
-            <section key={group.key} aria-label={group.label} className="space-y-1 pb-2">
-              <h3 className="flex items-center gap-1.5 px-1 pt-1 text-[10px] font-semibold uppercase tracking-wide text-slate-500">
-                <span className="truncate">{group.label}</span>
-                <span className="font-normal">{group.workflows.length}</span>
-              </h3>
-              {group.workflows.map(card)}
-            </section>
-          ))
-          : own.map(card)}
-        {integrations.map((group) => (
-          <IntegrationWorkflowStack key={group.integration} group={group} selectedId={selectedId} renderWorkflow={card} />
-        ))}
+        <WorkflowGroups workflows={workflows} byTeam={grouped} selectedId={selectedId} renderWorkflow={card} />
         {!loading && workflows.length === 0 && (
           <div className="flex flex-col items-center justify-center h-32 gap-2 text-center">
             <p className="text-xs text-slate-500">No workflows found.</p>

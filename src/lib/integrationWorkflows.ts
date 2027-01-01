@@ -13,6 +13,7 @@ const INTEGRATION_LABELS: Record<string, string> = {
   gbrain: "gbrain",
   sentry: "Sentry",
   github: "GitHub",
+  immich: "Immich",
 };
 
 export function integrationLabel(integration: string): string {

@@ -58,10 +58,19 @@ export type WorkflowStatus =
   | "running"
   | "waiting_approval"
   | "waiting_agent"
+  | "waiting_quota"
   | "asking_context"
   | "completed"
   | "failed"
-  | "cancelled";
+  | "cancelled"
+  | "rejected";
+
+const FINISHED_STATUSES: ReadonlySet<string> = new Set<WorkflowStatus>(["completed", "failed", "cancelled", "rejected"]);
+
+/** Whether a run with this status has ended, however it went. */
+export function isFinishedStatus(status: string): boolean {
+  return FINISHED_STATUSES.has(status);
+}
 
 export type RunOutcome =
   | "succeeded"
@@ -285,6 +294,8 @@ export interface WorkflowRun {
    * How a finished run went, beyond its status (absent on older backends):
    * a run can be `completed` with outcome `completed_with_errors` when a step
    * failed under `ignore_errors` and the run carried on. Null while running.
+   * The backend does not store it but derives it from the status: `failed` comes
+   * with the status `failed` only, so counts and filters by status miss none.
    */
   outcome?: RunOutcome | null;
   /** Ids of the steps whose status is `failed` (absent on older backends). */
@@ -598,7 +609,13 @@ export function effectiveStatus(run: Pick<WorkflowRun, "status" | "interrupt_pay
  * out of date.
  */
 export function hasPendingQuestion(run: Pick<WorkflowRun, "status" | "pending_question">): boolean {
-  return !!run.pending_question && !["completed", "failed", "cancelled"].includes(run.status);
+  return !!run.pending_question && !isFinishedStatus(run.status);
+}
+
+/** Whether the run stands still until a person approves or answers. */
+export function needsDecision(run: Pick<WorkflowRun, "status" | "interrupt_payload" | "pending_question">): boolean {
+  const status = effectiveStatus(run);
+  return status === "waiting_approval" || status === "asking_context" || hasPendingQuestion(run);
 }
 
 // ─── API Request/Response ────────────────────────────────────────────────────
@@ -937,7 +954,7 @@ export interface WorkflowDefinition extends Ownership, Sharing, IntegrationWorkf
   steps: WorkflowStepDefinition[];
 }
 
-export type StepStatus = "pending" | "running" | "finished" | "failed" | "skipped" | "waiting_clarification" | "waiting_approval";
+export type StepStatus = "pending" | "running" | "finished" | "failed" | "skipped" | "waiting_clarification" | "waiting_approval" | "waiting_quota";
 
 export interface WorkflowStepDefinition {
   id: string;
@@ -945,6 +962,8 @@ export interface WorkflowStepDefinition {
   name?: string;
   description?: string;
   status?: StepStatus;
+  /** What the step was given; null before it starts and in the rows of a list. */
+  input?: Record<string, unknown> | null;
   output?: Record<string, unknown>;
   error?: string | null;
   /** Why the step ended as it did: the error of a failed step, or e.g.

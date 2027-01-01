@@ -31,10 +31,12 @@ class WorkflowDetailErrorBoundary extends Component<{ children: ReactNode }, { h
   }
 }
 import { clsx } from "clsx";
-import { Plus, Wifi, WifiOff, Loader2 } from "lucide-react";
-import { useWorkflowRuns, useRunList } from "@/hooks/useWorkflowRuns";
-import { GROUP_RUNS_KEY, WorkflowList } from "./WorkflowList";
-import { usePersistentBoolean } from "@/hooks/usePersistentBoolean";
+import { Wifi, WifiOff, Loader2 } from "lucide-react";
+import { useWorkflowRun } from "@/hooks/useWorkflowRun";
+import { useWaitingRuns } from "@/hooks/useWorkflowRows";
+import { RunsPanel } from "./panels/RunsPanel";
+import { WorkflowRunsScreen } from "./factory/WorkflowRunsScreen";
+import { WorkflowViewSwitch } from "./factory/WorkflowViewSwitch";
 import { useSystemFilter } from "@/hooks/useSystemItems";
 import { setWorkflowStar } from "@/lib/listsApi";
 import { WorkflowDetail } from "./WorkflowDetail";
@@ -72,7 +74,7 @@ import { PoolsPanel } from "./panels/PoolsPanel";
 import { RuntimesPanel } from "./panels/RuntimesPanel";
 import { RuntimeConfig } from "./RuntimeConfig";
 import { useRunDeepLink } from "@/lib/runDeepLink";
-import { useSessionAddress } from "@/lib/sessionAddress";
+import { useItemAddress, type AddressedItem } from "@/lib/itemAddress";
 import { useSessionsAvailable } from "@/hooks/useAgentSessions";
 import { SessionsPanel } from "./agentSessions/SessionsPanel";
 import { SessionScreen } from "./agentSessions/SessionScreen";
@@ -112,7 +114,7 @@ import {
 import { effectiveStatus } from "@/lib/types";
 import { BACKEND_URL } from "@/lib/config";
 import type {
-  ApprovalCaseSummary, WorkflowRun, EditableWorkflowDefinition, WorkflowDefinition,
+  ApprovalCaseSummary, EditableWorkflowDefinition, WorkflowDefinition,
   Ownership, Sharing, IntegrationWorkflowFields,
 } from "@/lib/types";
 
@@ -172,7 +174,7 @@ function useHiddenWorkflows() {
 /** Which editor the centre pane shows. */
 type CenterViewName =
   | "run" | "workflow" | "script" | "event" | "agent" | "datasource" | "approval" | "admin" | "brains" | "runtime"
-  | "chat" | "draft" | "session";
+  | "chat" | "draft" | "session" | "workflow-runs";
 type CenterView = CenterViewName | null;
 
 /** What the main area shows. `owner`: the panel it was opened from, which closes it when it closes. */
@@ -203,36 +205,12 @@ export function Dashboard() {
 function DashboardShell() {
   const { hidden: hiddenWorkflows, toggle: toggleHiddenWorkflow } = useHiddenWorkflows();
 
-  // State, not a ref: the runs panel comes and goes, and its list with it.
-  const [listContainer, setListContainer] = useState<HTMLDivElement | null>(null);
-  const [pageSize, setPageSize] = useState(20);
-  // Grouped runs keep their own order; a plain list has the starred workflows' runs first.
-  const runGrouping = usePersistentBoolean(GROUP_RUNS_KEY, false);
   const runsSystemFilter = useSystemFilter("runs");
-  const [starsToken, setStarsToken] = useState(0);
-  useEffect(() => {
-    const el = listContainer;
-    if (!el) return;
-    const obs = new ResizeObserver(() => {
-      setPageSize(Math.max(5, Math.min(50, Math.floor(el.clientHeight / 72))));
-    });
-    obs.observe(el);
-    return () => obs.disconnect();
-  }, [listContainer]);
-
-  const {
-    runIds, listedRuns, addRunId, removeRunId,
-    page, total, pageSize: ps, hasNext, hasPrev, nextPage, prevPage,
-  } = useWorkflowRuns({
-    pageSize, excludeWorkflowIds: Array.from(hiddenWorkflows),
-    starredFirst: !runGrouping[0], includeSystem: runsSystemFilter.includeSystem, reloadKey: starsToken,
-  });
+  const waitingForPerson = useWaitingRuns(runsSystemFilter.includeSystem);
   const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
-  // The list call already carries a row for every run on the page, so hand
-  // those to the poller as its starting data rather than making it fetch each
-  // row. Rows carry no per-step payloads, so the run in the centre pane is
-  // read back in full by id.
-  const { runs, refresh } = useRunList(runIds, listedRuns, selectedRunId);
+  const { run: selectedRun, error: selectedRunError, refresh: refreshSelectedRun } = useWorkflowRun(selectedRunId);
+  // The workflow whose runs the centre pane shows on its graph.
+  const [factoryId, setFactoryId] = useState<string | null>(null);
 
   const [showModal, setShowModal] = useState(false);
 
@@ -251,6 +229,8 @@ function DashboardShell() {
   const [wfListLoading, setWfListLoading] = useState(false);
   const [wfListError, setWfListError] = useState<string | null>(null);
   const workflowsSystemFilter = useSystemFilter("workflows");
+  // Counts the changes made here that a list of workflows kept elsewhere has to follow.
+  const [workflowsToken, setWorkflowsToken] = useState(0);
   const wfListRequestRef = useRef(0);
   const [editingWorkflow, setEditingWorkflow] = useState<EditableWorkflowDefinition | null>(null);
   const [editorLoading, setEditorLoading]     = useState(false);
@@ -339,7 +319,7 @@ function DashboardShell() {
   // The chat thread, or the workflow whose draft, the centre pane shows. The
   // answers themselves are read in `chatSessions`, whatever is open.
   const [chatId, setChatId] = useState<string | null>(null);
-  const chatSessions = useChatSessionsRoot(addRunId);
+  const chatSessions = useChatSessionsRoot();
   // The agent session the centre pane shows.
   const [sessionId, setSessionId] = useState<string | null>(null);
   // An app (Immich) that sent its admin here to be connected.
@@ -382,10 +362,6 @@ function DashboardShell() {
   // track which IDs haven't been POSTed yet (created in-session)
   const newIdsRef = useRef<Set<string>>(new Set());
 
-  const selectedRun = selectedRunId ? runs[selectedRunId] : null;
-
-  const handleRunUpdate = useCallback((run: WorkflowRun) => { refresh(run.id); }, [refresh]);
-
   // ── Navigation ────────────────────────────────────────────────────────────
   // Everything that replaces the main area goes through `guard`, so unsaved
   // edits are asked about first, and starts from cleared targets, so nothing
@@ -398,6 +374,7 @@ function DashboardShell() {
     setOpeningId(null);
     setOpenError(null);
     setSelectedRunId(null);
+    setFactoryId(null);
     setRuntimeId(null);
     setChatId(null);
     setSessionId(null);
@@ -432,21 +409,22 @@ function DashboardShell() {
       case "runtime": return runtimeId ? entry("runtime", { kind: "runtime", id: runtimeId }) : null;
       case "chat": return chatId ? entry("chat", { kind: "chat", id: chatId }) : null;
       case "draft": return chatId ? entry("draft", { kind: "draft", id: chatId }) : null;
+      case "workflow-runs": return factoryId ? entry("runs", { kind: "workflow-runs", id: factoryId }) : null;
       case "session": return sessionId ? entry("session", { kind: "session", id: sessionId }) : null;
       case "admin": return entry("Administration", { kind: "admin", tab: adminTab });
       case "brains": return entry("gbrain", { kind: "brains" });
     }
   }
 
-  /** Put `next` into the main area; `load` fills it. Without `keep` the way back is forgotten. */
-  function show(next: MainView, load: () => void, { keep = false, dock: change }: {
-    keep?: boolean;
+  /** Put `next` into the main area; `load` fills it. The way back is forgotten, unless the view `joins` it or is `swapped` for the current one. */
+  function show(next: MainView, load: () => void, { way = "forgotten", dock: change }: {
+    way?: "forgotten" | "joins" | "swapped";
     dock?: (dock: DockState<PanelId>) => DockState<PanelId>;
   } = {}) {
     guard(() => {
-      const entry = keep ? currentEntry() : null;
+      const entry = way === "joins" ? currentEntry() : null;
       clearTargets();
-      setHistory((prev) => (keep ? [...prev, ...(entry ? [entry] : [])].slice(-MAX_HISTORY) : []));
+      setHistory((prev) => (way === "forgotten" ? [] : [...prev, ...(entry ? [entry] : [])].slice(-MAX_HISTORY)));
       setMain(next);
       if (change) setDock(change);
       load();
@@ -508,6 +486,7 @@ function DashboardShell() {
       case "runtime": return runtimeId === item.id;
       case "chat": case "draft": return chatId === item.id;
       case "session": return sessionId === item.id;
+      case "workflow-runs": return factoryId === item.id;
       case "approval": return approvalCase?.id === item.item.id;
     }
   }
@@ -518,6 +497,7 @@ function DashboardShell() {
       case "runtime": setRuntimeId(item.id); break;
       case "chat": case "draft": setChatId(item.id); break;
       case "session": setSessionId(item.id); break;
+      case "workflow-runs": setFactoryId(item.id); break;
       case "approval": setApprovalCase(item.item); break;
       case "workflow": void loadWorkflow(item.id); break;
       case "agent": void openResource(item.id, getAgent, (agent) => setAgentTarget({ agent })); break;
@@ -546,10 +526,12 @@ function DashboardShell() {
   /** Opened from a main screen or from another item: Back returns there. */
   function openItem(item: ItemRef) {
     if (isOpenItem(item)) return;
-    // A run named by something else may not be on any page this tab listed;
-    // adding the id is what makes the poller fetch it.
-    if (item.kind === "run") addRunId(item.id);
-    show({ view: item.kind, owner: center === null ? active : main.owner }, () => loadItem(item), { keep: true });
+    show({ view: item.kind, owner: center === null ? active : main.owner }, () => loadItem(item), { way: "joins" });
+  }
+
+  /** From a workflow's editor to its runs, or back: the same workflow, so no step on the way back. */
+  function switchWorkflowView(kind: "workflow" | "workflow-runs", id: string) {
+    show({ view: kind, owner: main.owner }, () => loadItem({ kind, id }), { way: "swapped" });
   }
 
   /** A blank editor, next to the panel that lists what it creates. */
@@ -575,10 +557,9 @@ function DashboardShell() {
   }
 
   // The chat reports a started run while it streams, which can be long after
-  // the message was sent: with the panel closed by then, the run is only
-  // listed, not put in front of whatever the user is doing now.
+  // the message was sent: with the panel closed by then, the run is not put in
+  // front of whatever the user is doing now.
   const handleWorkflowStarted = useLatestCallback((runId: string) => {
-    addRunId(runId);
     if (dock.open.includes("copilot")) selectItem({ kind: "run", id: runId }, "copilot");
   });
 
@@ -594,20 +575,22 @@ function DashboardShell() {
 
   // `<UI>/#run=<id>` (carrier's Slack decision messages link here) opens that run.
   useRunDeepLink((runId) => {
-    addRunId(runId);
     show({ view: "run", owner: "runs" }, () => setSelectedRunId(runId), { dock: (d) => openPanelIn(d, "runs") });
   });
 
-  // `<UI>/#session=<id>` is the address of an open agent session.
-  const openSessionList = () => show(HOME, () => {}, { dock: (d) => openPanelIn(d, "sessions") });
-  useSessionAddress(center === "session" ? sessionId : null, {
-    onOpen: (id) => show({ view: "session", owner: "sessions" }, () => setSessionId(id), { dock: (d) => openPanelIn(d, "sessions") }),
-    onLeave: openSessionList,
+  // `<UI>/#session=<id>` and `<UI>/#workflow-runs=<id>` are the addresses of what stays open.
+  const openPanelScreen = (panel: PanelId) => show(HOME, () => {}, { dock: (d) => openPanelIn(d, panel) });
+  const openSessionList = () => openPanelScreen("sessions");
+  const addressed: AddressedItem | null = center === "session" && sessionId ? { kind: "session", id: sessionId }
+    : center === "workflow-runs" && factoryId ? { kind: "workflow-runs", id: factoryId } : null;
+  const panelOf = (kind: AddressedItem["kind"]) => (kind === "session" ? "sessions" : "runs");
+  useItemAddress(addressed, {
+    onOpen: (item) => show({ view: item.kind, owner: panelOf(item.kind) }, () => loadItem(item), { dock: (d) => openPanelIn(d, panelOf(item.kind)) }),
+    onLeave: (kind) => openPanelScreen(panelOf(kind)),
   });
 
-  const pendingApprovals = runIds
-    .map((id) => runs[id])
-    .filter((r) => r && effectiveStatus(r) === "waiting_approval").length;
+  const pendingApprovals = waitingForPerson
+    .filter((run) => effectiveStatus(run) === "waiting_approval" && !hiddenWorkflows.has(run.workflow_id)).length;
 
   // What waits for this user is counted server-side, not derived from the runs this
   // tab happens to be watching: a case an agent's tool call opened belongs to
@@ -645,6 +628,8 @@ function DashboardShell() {
     setWfListLoading(true);
     try {
       const list = await fetchWorkflows(null, { includeSystem: includeSystemWorkflows });
+      // Read anew because something changed here: a list kept elsewhere follows.
+      setWorkflowsToken((t) => t + 1);
       // The toggle was pressed again meanwhile: the newer answer is the list.
       if (wfListRequestRef.current === current) setWfList(list);
       return list;
@@ -789,7 +774,7 @@ function DashboardShell() {
     mark(starred);
     try {
       await setWorkflowStar(id, starred);
-      setStarsToken((t) => t + 1);
+      setWorkflowsToken((t) => t + 1);
     } catch (err) {
       mark(!starred);
       setWfListError(err instanceof Error ? err.message : "The star could not be saved");
@@ -804,6 +789,7 @@ function DashboardShell() {
         await deleteWorkflowDefinition(id);
       }
       setWfList((prev) => prev.filter((w) => w.id !== id));
+      setWorkflowsToken((t) => t + 1);
       if (center === "workflow" && editingWorkflow?.id === id) {
         // Its edits went with it: nothing to ask about.
         clearTargets();
@@ -895,28 +881,17 @@ function DashboardShell() {
         );
       case "runs":
         return (
-          <PanelShell key={id} id={id} onClose={() => closePanel(id)}
-            actions={
-              <button onClick={() => setShowModal(true)}
-                title="New run"
-                className="flex items-center gap-1 px-2 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-[11px] font-semibold transition-colors">
-                <Plus className="w-3 h-3" />New
-              </button>
-            }>
-            <div ref={setListContainer} className="flex-1 overflow-hidden p-2">
-              <WorkflowList
-                runIds={runIds}
-                runs={runs} selectedRunId={selectedRunId}
-                onSelect={(runId) => selectItem({ kind: "run", id: runId }, id)} onRemove={removeRunId}
-                page={page} total={total} pageSize={ps}
-                onPrev={hasPrev ? prevPage : undefined}
-                onNext={hasNext ? nextPage : undefined}
-                excludeWorkflowIds={Array.from(hiddenWorkflows)}
-                systemFilter={runsSystemFilter}
-                grouping={runGrouping}
-              />
-            </div>
-          </PanelShell>
+          <RunsPanel
+            key={id}
+            selectedId={factoryId ?? selectedRun?.workflow_id ?? editingWorkflow?.id ?? null}
+            hiddenIds={hiddenWorkflows}
+            systemFilter={runsSystemFilter}
+            waitingForPerson={waitingForPerson}
+            changed={workflowsToken}
+            onOpen={(workflowId) => selectItem({ kind: "workflow-runs", id: workflowId }, id)}
+            onNew={() => newItem("run")}
+            onClose={() => closePanel(id)}
+          />
         );
       case "workflows":
         return (
@@ -946,7 +921,7 @@ function DashboardShell() {
             onClose={() => closePanel(id)}
             onOpen={(item) => selectItem({ kind: "approval", item }, id)}
             selectedId={approvalCase?.id ?? null}
-            onOpenRun={(runId) => { addRunId(runId); selectItem({ kind: "run", id: runId }, id); }}
+            onOpenRun={(runId) => selectItem({ kind: "run", id: runId }, id)}
             selectedRunId={selectedRunId}
             reloadToken={pendingApprovals + approvalsToken}
           />
@@ -980,7 +955,7 @@ function DashboardShell() {
           <LimitsPanel
             key={id}
             onClose={() => closePanel(id)}
-            onOpenRun={(runId) => { addRunId(runId); selectItem({ kind: "run", id: runId }, id); }}
+            onOpenRun={(runId) => selectItem({ kind: "run", id: runId }, id)}
             onOpenWorkflow={(workflowId) => selectItem({ kind: "workflow", id: workflowId }, id)}
             onOpenAgent={(agentId) => selectItem({ kind: "agent", id: agentId }, id)}
             onOpenRuntime={(runnerId) => selectItem({ kind: "runtime", id: runnerId }, id)}
@@ -1030,14 +1005,31 @@ function DashboardShell() {
 
   function renderCenter() {
     if (center === "run") {
-      return selectedRun ? (
+      if (!selectedRun) {
+        return (
+          <div className="flex-1 flex items-center justify-center px-6 text-sm text-slate-500">
+            {selectedRunError !== undefined
+              ? <p role="alert" className="text-red-400">{selectedRunError instanceof Error ? selectedRunError.message : "The run could not be loaded"}</p>
+              : <Loader2 className="w-5 h-5 animate-spin" aria-label="Loading" />}
+          </div>
+        );
+      }
+      return (
         <div className="flex-1 overflow-hidden px-6 py-5">
           <WorkflowDetailErrorBoundary key={selectedRun.id}>
-            <WorkflowDetail key={selectedRun.id} run={selectedRun} onUpdate={handleRunUpdate}
-              onRefresh={() => refresh(selectedRun.id)} />
+            <WorkflowDetail key={selectedRun.id} run={selectedRun} onUpdate={() => void refreshSelectedRun()}
+              onRefresh={() => void refreshSelectedRun()} />
           </WorkflowDetailErrorBoundary>
         </div>
-      ) : homeScreen;
+      );
+    }
+    if (center === "workflow-runs" && factoryId) {
+      return (
+        <WorkflowRunsScreen key={factoryId} workflowId={factoryId}
+          onOpenRun={(runId) => openItem({ kind: "run", id: runId })}
+          onEdit={() => switchWorkflowView("workflow", factoryId)}
+          onList={() => openPanelScreen("runs")} />
+      );
     }
     if (center === "admin" && isSuperAdmin(me)) {
       return <AdminView me={me} tab={adminTab} onTabChange={(tab) => guard(() => setAdminTab(tab))} onClose={closeItem} githubSetup={githubSetup}
@@ -1094,7 +1086,9 @@ function DashboardShell() {
               notice={editorNotice}
               source={wfOwnership?.source}
               onDuplicate={() => setDuplicating({ id: editingWorkflow.id, name: editingWorkflow.name, ...wfIntegration })}
-            />
+            >
+              <WorkflowViewSwitch view="edit" onSwitch={() => switchWorkflowView("workflow-runs", editingWorkflow.id)} />
+            </WorkflowIntegrationBar>
           )}
           {wfIntegration?.integration ? (
             <div className="px-4 py-2 border-b border-slate-800 bg-slate-900/40 shrink-0">
@@ -1219,6 +1213,11 @@ function DashboardShell() {
     [widths, filling, dock.pinned, togglePin, showScreen],
   );
 
+  /** These views fit a phone, which then shows them alone. */
+  const narrow = center === "session" || center === "workflow-runs";
+  /** And this is where the way back from the runs leads there: the list instead of its main screen. */
+  const listAlone = center === null && active === "runs";
+
   const navOpenItem = useLatestCallback(openItem);
   const navNewItem = useLatestCallback(newItem);
   const navOpenPanel = useLatestCallback(openPanel);
@@ -1260,14 +1259,14 @@ function DashboardShell() {
       />
 
       <DockContext.Provider value={layout}>
-        <div className={clsx("flex min-w-0 overflow-x-auto", filling && "flex-1", center === "session" && "max-md:hidden")} data-testid="dock-panels">
+        <div className={clsx("flex min-w-0 overflow-x-auto", filling && "flex-1", narrow && "max-md:hidden", listAlone && "max-md:flex-1")} data-testid="dock-panels">
           {PANEL_ORDER.filter((id) => shownPanels.includes(id) || (id === "copilot" && chatOpened)).map(renderPanel)}
         </div>
       </DockContext.Provider>
 
       {/* ── Centre ─────────────────────────────────────────────────────── */}
       {!filling && (
-        <main className={clsx("flex-1 overflow-hidden flex flex-col", center === "session" ? "min-w-0 md:min-w-140" : "min-w-140")}>
+        <main className={clsx("flex-1 overflow-hidden flex flex-col", narrow ? "min-w-0 md:min-w-140" : "min-w-140", listAlone && "max-md:hidden")}>
           {center !== null && <BackBar />}
           {renderCenter()}
         </main>
@@ -1283,7 +1282,6 @@ function DashboardShell() {
       {showModal && (
         <SubmitWorkflowModal
           onSubmit={(run) => {
-            addRunId(run.id);
             setShowModal(false);
             const panel = dock.open.includes("runs") ? "runs" : active;
             show({ view: "run", owner: panel }, () => setSelectedRunId(run.id), { dock: (d) => (panel ? activatePanelIn(d, panel) : d) });
