@@ -27,7 +27,7 @@ export function StepRunsDialog({ workflowId, step, search, onSearch, onPick, onC
   onPick: (run: WorkflowRun) => void;
   onClose: () => void;
 }) {
-  const { runs, looked, total, inputSearched, inputCutOff, loading, error, lookFurther } = useRecentRuns(workflowId, search);
+  const { runs, read, looked, total, inputSearched, inputCutOff, loading, error, lookFurther } = useRecentRuns(workflowId, search);
   const [shown, setShown] = useState(SHOWN);
   const found = runs.filter((run) => passedAs(run, step.id) && matchesRun(run, search));
   const everything = looked >= total;
@@ -52,11 +52,11 @@ export function StepRunsDialog({ workflowId, step, search, onSearch, onPick, onC
         <p className="text-xs text-slate-400">{search.trim() ? "No match among the runs searched." : "No run among those looked at has passed this step."}</p>
       )}
       <div role="status" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500">
-        {!loading && <span>{searched}</span>}
+        {read && !loading && <span>{searched}</span>}
         {found.length > shown && (
           <button type="button" onClick={() => setShown(shown + SHOWN)} className="text-sky-400 hover:underline">Show more</button>
         )}
-        {!loading && !everything && (
+        {read && !loading && !everything && (
           <button type="button" onClick={lookFurther} className="text-sky-400 hover:underline">Look further back</button>
         )}
       </div>

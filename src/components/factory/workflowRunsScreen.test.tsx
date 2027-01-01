@@ -216,6 +216,16 @@ describe("pressing", () => {
     expect(await within(dialog).findByRole("button", { name: "Request r240" })).toBeInTheDocument();
   });
 
+  it("a step does not claim to have searched anything when the runs could not be read", async () => {
+    show();
+    await run("Tests: runs that passed it");
+    vi.mocked(api.listWorkflowRuns).mockRejectedValue(new api.ApiError(500, "database is down"));
+    fireEvent.click(await run("Tests: runs that passed it"));
+    const dialog = await screen.findByRole("dialog", { name: "Runs that passed Tests" });
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("database is down");
+    expect(within(dialog).getByRole("status")).toBeEmptyDOMElement();
+  });
+
   it("the search of a step finds an old run by words of its input in any order, and by date with them", async () => {
     runs = Array.from({ length: 150 }, (_, i) => makeRun(`r${i}`, { tests: "finished" }, { status: "completed" }));
     runs.push(makeRun("far", { tests: "finished" }, { status: "completed", user_request: "fix the login page", created_at: "2026-11-20T10:00:00Z" }));

@@ -56,6 +56,14 @@ describe("RunsPanel", () => {
     expect((await screen.findByText("2 stopped")).closest("button")).toHaveTextContent(/^Alpha2 stopped$/);
   });
 
+  it("says nothing about the runs while they could not be counted", async () => {
+    vi.mocked(api.listRunGroups).mockRejectedValue(new Error("502"));
+    show();
+    expect(await screen.findByRole("alert")).toHaveTextContent("502");
+    expect(await screen.findByText("Alpha")).toBeInTheDocument();
+    expect(screen.queryByText("No runs yet")).toBeNull();
+  });
+
   it("keeps the workflows that have runs in a chosen state, and those with a searched name", async () => {
     show();
     await screen.findByText("20 succeeded");

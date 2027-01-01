@@ -35,7 +35,7 @@ export function RunsPanel({ selectedId, hiddenIds, systemFilter, waitingForPerso
   onClose: () => void;
 }) {
   const me = useCurrentUser();
-  const { rows, loading, error } = useWorkflowRows({ includeSystem: systemFilter.includeSystem, waitingForPerson, changed });
+  const { rows, counted, loading, error } = useWorkflowRows({ includeSystem: systemFilter.includeSystem, waitingForPerson, changed });
   const [search, setSearch] = useState("");
   const [states, setStates] = useState<Set<RunCountKey>>(() => new Set());
   const [grouped, setGrouped] = usePersistentBoolean(GROUP_RUNS_KEY, false);
@@ -43,7 +43,7 @@ export function RunsPanel({ selectedId, hiddenIds, systemFilter, waitingForPerso
   const all = visibleWorkflows(rows, me).filter((row) => !hiddenIds.has(row.id));
   const wanted = search.trim().toLowerCase();
   const shown = all.filter((row) => hasRunsIn(row, states) && row.name.toLowerCase().includes(wanted));
-  const card = (row: WorkflowRow) => <WorkflowRunsCard key={row.id} row={row} selected={row.id === selectedId} onOpen={() => onOpen(row.id)} />;
+  const card = (row: WorkflowRow) => <WorkflowRunsCard key={row.id} row={row} counted={counted} selected={row.id === selectedId} onOpen={() => onOpen(row.id)} />;
 
   return (
     <PanelShell id="runs" onClose={onClose}
@@ -81,7 +81,7 @@ export function RunsPanel({ selectedId, hiddenIds, systemFilter, waitingForPerso
           </p>
         )}
         {grouped
-          ? <WorkflowGroups workflows={shown} byTeam selectedId={selectedId} renderWorkflow={card} stackNote={(inStack) => <Counts counts={sum(inStack)} />} />
+          ? <WorkflowGroups workflows={shown} byTeam selectedId={selectedId} renderWorkflow={card} stackNote={(inStack) => counted && <Counts counts={sum(inStack)} />} />
           : shown.map(card)}
         {loading && rows.length === 0 && <Loader2 className="w-4 h-4 mx-auto my-4 text-slate-600 animate-spin motion-reduce:animate-none" aria-label="Loading" />}
         {!loading && error === undefined && shown.length === 0 && (
@@ -99,7 +99,7 @@ export function RunsPanel({ selectedId, hiddenIds, systemFilter, waitingForPerso
   );
 }
 
-function WorkflowRunsCard({ row, selected, onOpen }: { row: WorkflowRow; selected: boolean; onOpen: () => void }) {
+function WorkflowRunsCard({ row, counted, selected, onOpen }: { row: WorkflowRow; counted: boolean; selected: boolean; onOpen: () => void }) {
   const system = systemWorkflowLabel(row);
   return (
     <button type="button" onClick={onOpen} aria-current={selected || undefined}
@@ -112,7 +112,7 @@ function WorkflowRunsCard({ row, selected, onOpen }: { row: WorkflowRow; selecte
         {row.gone && <span className="shrink-0 text-[10px] text-slate-500" title="Deleted, or not yours to see any more. Its runs are kept.">no longer there</span>}
         {system && <SystemWorkflowTag label={system} />}
       </span>
-      <Counts counts={row.counts} />
+      {counted && <Counts counts={row.counts} />}
     </button>
   );
 }

@@ -16,7 +16,11 @@ const LIST_POLL_MS = 60_000;
 const GROUPS_PAGE = 100;
 const MOST_WAITING = 200;
 
-/** Runs that wait for somebody's approval or answer, of every workflow the caller sees. */
+/**
+ * Runs that wait for somebody's approval or answer, of every workflow the caller
+ * sees. Without those whose agent asks something while the run goes on: no list
+ * tells that yet, neither here nor on the graph.
+ */
 export function useWaitingRuns(includeSystem: boolean): WorkflowRun[] {
   const { data } = useSWR(
     ["runs-waiting-for-a-person", includeSystem],
@@ -42,7 +46,7 @@ export function useWorkflowRows({ includeSystem, waitingForPerson, changed }: {
   includeSystem: boolean;
   waitingForPerson: WorkflowRun[];
   changed: number;
-}): { rows: WorkflowRow[]; loading: boolean; error: unknown } {
+}): { rows: WorkflowRow[]; /** False while the counts of the rows are not known. */ counted: boolean; loading: boolean; error: unknown } {
   const list = useSWR<WorkflowDefinition[], unknown>(
     ["workflows-with-runs", includeSystem, changed], () => fetchWorkflows(null, { includeSystem }),
     { refreshInterval: LIST_POLL_MS, revalidateOnFocus: false, keepPreviousData: true },
@@ -63,5 +67,5 @@ export function useWorkflowRows({ includeSystem, waitingForPerson, changed }: {
     waiting: [...waitingForPerson, ...(counts.data?.quota ?? [])],
     limits: counts.data?.limits,
   }) : []), [list.data, counts.data, waitingForPerson]);
-  return { rows, loading: list.isLoading || counts.isLoading, error: list.error ?? (counts.error as unknown) };
+  return { rows, counted: !!counts.data, loading: list.isLoading || counts.isLoading, error: list.error ?? (counts.error as unknown) };
 }

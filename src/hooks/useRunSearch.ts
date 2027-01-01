@@ -74,7 +74,8 @@ export function useRecentRuns(workflowId: string, search: string) {
   const runs = new Map<string, WorkflowRun>([...looked, ...(asked && byInput.data ? byInput.data.runs : [])].map((run) => [run.id, run]));
   return {
     runs: [...runs.values()].sort((a, b) => b.created_at.localeCompare(a.created_at)),
-    /** How many of the newest runs are here, of how many there are. */
+    /** Whether any were read, and how many of the newest are here, of how many there are. */
+    read: pages.length > 0,
     looked: looked.length,
     total: pages.at(-1)?.total ?? 0,
     /** Whether the runs with a word of the search in their input are here, and if only some of them. */

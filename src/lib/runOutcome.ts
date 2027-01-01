@@ -9,7 +9,8 @@ type OutcomeFields = Pick<WorkflowRun, "status" | "interrupt_payload" | "outcome
 /**
  * The status a run's badge shows. A `completed` run that carried on past a
  * failed step (outcome `completed_with_errors`, newer backends) gets its own
- * amber badge; every other outcome says the same as the status.
+ * amber badge. Every other outcome says the same as the status: the backend
+ * derives it from there, and `failed` only from a run whose status is `failed`.
  */
 export function runBadgeStatus(run: OutcomeFields): RunBadgeStatus {
   if (run.outcome === "completed_with_errors") return "completed_with_errors";

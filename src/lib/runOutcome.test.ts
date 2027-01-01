@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { runBadgeStatus, runBadgeTitle, runFailedSteps } from "./runOutcome";
+import { trayOf } from "./factory/runPlaces";
 import type { WorkflowRun } from "./types";
 
 type R = Parameters<typeof runBadgeStatus>[0];
@@ -18,6 +19,14 @@ describe("runBadgeStatus", () => {
 
   it("shows a failed run as failed", () => {
     expect(runBadgeStatus(run({ status: "failed", outcome: "failed" }))).toBe("failed");
+  });
+
+  // No backend sends this: a completed run is "succeeded" or "completed_with_errors". Should one ever, then
+  // badge, trays, totals and filters still agree, since all of them go by the status.
+  it("goes by the status should a completed run ever come with the outcome failed", () => {
+    const impossible = run({ status: "completed", outcome: "failed" });
+    expect(runBadgeStatus(impossible)).toBe("completed");
+    expect(trayOf(impossible)).toBe("succeeded");
   });
 
   it("keeps a clean success green", () => {
