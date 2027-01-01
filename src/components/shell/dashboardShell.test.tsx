@@ -404,6 +404,11 @@ describe("the workflow editor", () => {
     render(<Dashboard />);
     expect(await screen.findByRole("region", { name: "Runs of the workflow" })).toBeInTheDocument();
     expect(panel("Runs")).toBeInTheDocument();
+    // A phone has room for one of the two, and the way back leads to the list.
+    expect(screen.getByTestId("dock-panels")).toHaveClass("max-md:hidden");
+    fireEvent.click(screen.getByRole("button", { name: "All workflows" }));
+    expect(screen.getByTestId("dock-panels")).not.toHaveClass("max-md:hidden");
+    expect(screen.getByRole("main")).toHaveClass("max-md:hidden");
     window.history.replaceState(null, "", "/");
   });
 

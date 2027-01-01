@@ -1215,6 +1215,8 @@ function DashboardShell() {
 
   /** These views fit a phone, which then shows them alone. */
   const narrow = center === "session" || center === "workflow-runs";
+  /** And this is where the way back from the runs leads there: the list instead of its main screen. */
+  const listAlone = center === null && active === "runs";
 
   const navOpenItem = useLatestCallback(openItem);
   const navNewItem = useLatestCallback(newItem);
@@ -1257,14 +1259,14 @@ function DashboardShell() {
       />
 
       <DockContext.Provider value={layout}>
-        <div className={clsx("flex min-w-0 overflow-x-auto", filling && "flex-1", narrow && "max-md:hidden")} data-testid="dock-panels">
+        <div className={clsx("flex min-w-0 overflow-x-auto", filling && "flex-1", narrow && "max-md:hidden", listAlone && "max-md:flex-1")} data-testid="dock-panels">
           {PANEL_ORDER.filter((id) => shownPanels.includes(id) || (id === "copilot" && chatOpened)).map(renderPanel)}
         </div>
       </DockContext.Provider>
 
       {/* ── Centre ─────────────────────────────────────────────────────── */}
       {!filling && (
-        <main className={clsx("flex-1 overflow-hidden flex flex-col", narrow ? "min-w-0 md:min-w-140" : "min-w-140")}>
+        <main className={clsx("flex-1 overflow-hidden flex flex-col", narrow ? "min-w-0 md:min-w-140" : "min-w-140", listAlone && "max-md:hidden")}>
           {center !== null && <BackBar />}
           {renderCenter()}
         </main>
