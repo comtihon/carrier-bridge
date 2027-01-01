@@ -71,6 +71,17 @@ test("counts new entries while older ones are read, and goes down to them", asyn
   expect(screen.queryByRole("button", { name: /Down/ })).not.toBeInTheDocument();
 });
 
+test("follows again once the view is at the end, also when the user did not scroll there", async () => {
+  const feed = await show(new FakeServer(longSession(300)));
+  await within(feed).findByText("300");
+  scrollTo(feed, feed.scrollTop - 300);
+  await screen.findByRole("button", { name: "Down" });
+  // The rows below turn out shorter, and the place stays the same.
+  vi.spyOn(feed, "scrollHeight", "get").mockReturnValue(feed.scrollTop + 500);
+  fireEvent.scroll(feed);
+  expect(screen.queryByRole("button", { name: /Down/ })).not.toBeInTheDocument();
+});
+
 test("loads older entries on scrolling up", async () => {
   const server = new FakeServer(longSession(300));
   const feed = await show(server);

@@ -97,13 +97,13 @@ export function Transcript({ state, target }: TranscriptProps) {
     const moved = element.scrollTop - lastTop.current;
     lastTop.current = element.scrollTop;
     const left = toEnd(element);
-    if (moved > 0) {
-      if (left <= AT_END) store.reachEnd();
-      else if (left < AHEAD && !following) void store.loadNewer();
-    } else if (moved < 0) {
-      if (left > AT_END) store.leaveEnd();
-      if (element.scrollTop < AHEAD) void store.loadOlder();
-    }
+    if (left <= AT_END) {
+      // Whoever scrolled: when rows turn out shorter, the browser moves up a
+      // little, which looks like the user leaving, and the program moves back.
+      if (loading !== "jump") store.reachEnd();
+    } else if (moved < 0) store.leaveEnd();
+    else if (moved > 0 && left < AHEAD && !following) void store.loadNewer();
+    if (moved < 0 && element.scrollTop < AHEAD) void store.loadOlder();
   };
 
   const unread = newCount(state);
