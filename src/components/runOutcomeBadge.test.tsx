@@ -1,8 +1,7 @@
-import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { describe, it, expect } from "vitest";
+import { render, screen } from "@testing-library/react";
 import { RunStatusBadge } from "./StatusBadge";
 import { StepStatusReason } from "./StepStatusReason";
-import { WorkflowList } from "./WorkflowList";
 import type { WorkflowRun } from "@/lib/types";
 
 function makeRun(id: string, overrides: Partial<WorkflowRun> = {}): WorkflowRun {
@@ -73,33 +72,5 @@ describe("StepStatusReason", () => {
     expect(container).toBeEmptyDOMElement();
     rerender(<StepStatusReason step={{ status: "skipped" }} />);
     expect(container).toBeEmptyDOMElement();
-  });
-});
-
-describe("WorkflowList outcome filters", () => {
-  const runs = {
-    clean: makeRun("clean", { outcome: "succeeded" }),
-    partial: makeRun("partial", { outcome: "completed_with_errors", failed_steps: ["fix"] }),
-    broken: makeRun("broken", { status: "completed", outcome: "failed" }),
-  };
-  const ids = Object.keys(runs);
-  const props = { selectedRunId: null, onSelect: vi.fn(), onRemove: vi.fn(), runIds: ids, runs };
-
-  it("Done shows clean and completed-with-errors runs, not failed ones", () => {
-    render(<WorkflowList {...props} />);
-    fireEvent.click(screen.getByRole("button", { name: /Status filter/ }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Done" }));
-    expect(screen.getByText("Workflow clean")).toBeInTheDocument();
-    expect(screen.getByText("Workflow partial")).toBeInTheDocument();
-    expect(screen.queryByText("Workflow broken")).not.toBeInTheDocument();
-  });
-
-  it("Failed shows failed-outcome and completed-with-errors runs", () => {
-    render(<WorkflowList {...props} />);
-    fireEvent.click(screen.getByRole("button", { name: /Status filter/ }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Failed" }));
-    expect(screen.queryByText("Workflow clean")).not.toBeInTheDocument();
-    expect(screen.getByText("Workflow partial")).toBeInTheDocument();
-    expect(screen.getByText("Workflow broken")).toBeInTheDocument();
   });
 });

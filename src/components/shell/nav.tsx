@@ -10,6 +10,8 @@ export type ItemRef =
   | { kind: "run" | "workflow" | "agent" | "datasource" | "event" | "script" | "runtime"; id: string }
   /** A chat thread, or the caller's unpublished draft of the workflow `id`. */
   | { kind: "chat" | "draft"; id: string }
+  /** The runs of the workflow `id` on its graph (`#workflow-runs=<id>`). */
+  | { kind: "workflow-runs"; id: string }
   /** An agent session (`#session=<id>`), not a chat thread. */
   | { kind: "session"; id: string }
   | { kind: "approval"; item: ApprovalCaseSummary };

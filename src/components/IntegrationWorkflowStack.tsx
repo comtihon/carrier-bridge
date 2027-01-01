@@ -14,16 +14,18 @@ export function workflowStackKey(integration: string): string {
 }
 
 /**
- * An integration's workflows as one stack, drawn like the runs panel's
- * per-workflow stacks: folded, it says how many workflows the integration
- * has and how many are switched off; unfolded, it lists them. The fold state
+ * An integration's workflows as one stack of the runs
+ * and workflows panels: folded, it says how many workflows the integration
+ * has and how they stand; unfolded, it lists them. The fold state
  * is remembered per integration.
  */
-export function IntegrationWorkflowStack({ group, selectedId, renderWorkflow }: {
-  group: IntegrationWorkflowGroup<WorkflowDefinition>;
-  /** The workflow open in the editor: its stack is marked while folded. */
+export function IntegrationWorkflowStack<T extends WorkflowDefinition>({ group, selectedId, renderWorkflow, note }: {
+  group: IntegrationWorkflowGroup<T>;
+  /** The workflow that is open: its stack is marked while folded. */
   selectedId: string | null;
-  renderWorkflow: (wf: WorkflowDefinition) => ReactNode;
+  renderWorkflow: (wf: T) => ReactNode;
+  /** Instead of how many of the workflows are switched on. */
+  note?: ReactNode;
 }) {
   const [open, setOpen] = usePersistentBoolean(workflowStackKey(group.integration), false);
   const total = group.workflows.length;
@@ -40,10 +42,12 @@ export function IntegrationWorkflowStack({ group, selectedId, renderWorkflow }: 
           <span className="text-[11px] font-semibold text-slate-300 flex-1 truncate">{total} {noun}</span>
           <SystemWorkflowTag label={group.label} />
         </StackToggle>
-        <p className="flex items-center gap-2 px-3 pt-1 text-[10px] font-semibold" data-testid="workflow-stack-counts">
-          <span className="text-emerald-400">{total - disabled} enabled</span>
-          <span className={disabled ? "text-amber-400" : "text-slate-500"}>{disabled} disabled</span>
-        </p>
+        {note ? <div className="px-3 pt-0.5">{note}</div> : (
+          <p className="flex items-center gap-2 px-3 pt-1 text-[10px] font-semibold" data-testid="workflow-stack-counts">
+            <span className="text-emerald-400">{total - disabled} enabled</span>
+            <span className={disabled ? "text-amber-400" : "text-slate-500"}>{disabled} disabled</span>
+          </p>
+        )}
         <p className="px-3 pb-2.5 pt-0.5 text-[10px] text-slate-500 truncate" title={preview}>
           {preview}{total > 3 ? ` +${total - 3} more` : ""}
         </p>

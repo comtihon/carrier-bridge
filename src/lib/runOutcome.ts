@@ -32,19 +32,3 @@ export function runBadgeTitle(run: OutcomeFields): string | undefined {
   if (failed.length === 0) return undefined;
   return `Failed steps: ${failed.join(", ")}`;
 }
-
-/**
- * Whether a run belongs under a run-list status filter.
- *
- * - "completed" (Done): the run reached its end, including runs that carried a
- *   failure (they show the amber badge); a run whose outcome is `failed` is not done.
- * - "failed": anything that failed, including `completed_with_errors`, so
- *   "Failed" lists every run that needs a look.
- * - other filters match the (effective) status.
- */
-export function matchesStatusFilter(run: OutcomeFields, filter: WorkflowStatus): boolean {
-  const badge = runBadgeStatus(run);
-  if (filter === "completed") return badge === "completed" || badge === "completed_with_errors";
-  if (filter === "failed") return badge === "failed" || badge === "completed_with_errors";
-  return badge === filter;
-}

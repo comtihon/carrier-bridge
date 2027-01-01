@@ -13,7 +13,7 @@ const EMPTY_STATES: Record<PanelId, { text: string; actions?: { kind: NewKind; l
   copilot: { text: "Ask Copilot to start a workflow or to check on one. Runs it starts open here." },
   sessions: { text: "Pick a session to see what its agent does, or start a new one." },
   runs: {
-    text: "Pick a run to see its steps, output and approvals.",
+    text: "Pick a workflow to see where its runs are.",
     actions: [{ kind: "run", label: "New run" }],
   },
   approvals: { text: "Pick a request to see what it wants to do, then approve or reject it." },

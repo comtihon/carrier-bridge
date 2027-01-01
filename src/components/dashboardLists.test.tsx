@@ -1,6 +1,6 @@
 /**
- * What the Dashboard does with approvals, stars and saves: the shield, whose
- * runs come first, and that a save which ends late does not bring its item
+ * What the Dashboard does with approvals, stars and saves: the shield, which
+ * workflow the Runs panel has first, and that a save which ends late does not bring its item
  * back over the one opened since.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -35,6 +35,7 @@ vi.mock("@/lib/api", async () => {
     createScript: vi.fn(),
     fetchWorkflows: vi.fn(async () => []),
     listWorkflowRuns: vi.fn(async () => ({ runs: [], total: 0 })),
+    listRunGroups: vi.fn(async () => ({ groups: [], total: 0 })),
     listAgents: vi.fn(async () => []),
     listDatasources: vi.fn(async () => []),
     listEvents: vi.fn(async () => []),
@@ -51,7 +52,6 @@ import { setWorkflowStar } from "@/lib/listsApi";
 import type { WorkflowDefinition } from "@/lib/types";
 import { Dashboard } from "./Dashboard";
 import { resetCurrentUserCache } from "./Visibility";
-import { GROUP_RUNS_KEY } from "./WorkflowList";
 
 const SCRIPTS = ["one", "two"].map((id) => ({ id, name: `Script ${id}`, description: "", code: `output = "${id}"` }));
 const ME: CurrentUser = { sub: "u", name: "U", is_admin: false, auth_enabled: true, approvals: "all" };
@@ -137,17 +137,21 @@ describe("the approvals shield", () => {
 describe("stars", () => {
   const wf = { id: "w", name: "Flow", description: "", steps: [], starred: false } as unknown as WorkflowDefinition;
 
-  it("are set at once, and the runs are read again in their new order", async () => {
-    vi.mocked(api.fetchWorkflows).mockResolvedValue([wf]);
+  it("are set at once, and bring the workflow to the top of the runs", async () => {
+    localStorage.setItem("carrier-bridge.panels.pinned", '["runs"]');
+    let starred = false;
+    vi.mocked(api.fetchWorkflows).mockImplementation(async () => [{ ...wf, id: "a", name: "Another" }, { ...wf, starred }]);
+    vi.mocked(setWorkflowStar).mockImplementation(async () => { starred = true; });
     show();
     rail("Open Workflows");
+    const runs = screen.getByRole("complementary", { name: "Runs" });
+    const rows = () => within(runs).getAllByRole("button", { name: /No runs yet/ }).map((row) => row.textContent);
+    await waitFor(() => expect(rows()).toEqual([expect.stringMatching(/^Another/), expect.stringMatching(/^Flow/)]));
     const star = await screen.findByRole("button", { name: "Star Flow" });
-    const reads = vi.mocked(api.listWorkflowRuns).mock.calls.length;
     fireEvent.click(star);
     expect(star).toHaveAttribute("aria-pressed", "true");
     expect(setWorkflowStar).toHaveBeenCalledWith("w", true);
-    await waitFor(() => expect(vi.mocked(api.listWorkflowRuns).mock.calls.length).toBeGreaterThan(reads));
-    expect(vi.mocked(api.listWorkflowRuns).mock.calls.at(-1)![4]).toMatchObject({ starredFirst: true });
+    await waitFor(() => expect(rows()).toEqual([expect.stringMatching(/^Flow/), expect.stringMatching(/^Another/)]));
   });
 
   it("go back with the reason when they cannot be stored", async () => {
@@ -160,12 +164,6 @@ describe("stars", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("no access");
     expect(star).toHaveAttribute("aria-pressed", "false");
   });
-
-  it("do not order the runs while these are grouped", async () => {
-    localStorage.setItem(GROUP_RUNS_KEY, "true");
-    show();
-    await waitFor(() => expect(vi.mocked(api.listWorkflowRuns).mock.calls.at(-1)?.[4]).toMatchObject({ starredFirst: false }));
-  });
 });
 
 describe("system items", () => {
@@ -174,7 +172,8 @@ describe("system items", () => {
     show();
     rail("Open Runs");
     fireEvent.click(await screen.findByRole("button", { name: "Show system runs" }));
-    await waitFor(() => expect(vi.mocked(api.listWorkflowRuns).mock.calls.at(-1)![4]).toMatchObject({ includeSystem: false }));
+    await waitFor(() => expect(api.listRunGroups).toHaveBeenLastCalledWith(100, 0, undefined, { includeSystem: false }));
+    expect(vi.mocked(api.listWorkflowRuns).mock.calls.at(-1)![4]).toMatchObject({ includeSystem: false });
     expect(screen.getByRole("button", { name: "Show system runs" })).toHaveAttribute("aria-pressed", "false");
     rail("Open Workflows");
     fireEvent.click(await screen.findByRole("button", { name: "Show system workflows" }));
