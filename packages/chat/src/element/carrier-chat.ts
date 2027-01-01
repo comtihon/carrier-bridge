@@ -4,6 +4,9 @@ import type { GetToken, SessionView } from "../client";
 import { Chat } from "../ui";
 import styles from "../ui/styles.css?inline";
 
+/** The properties with a setter. */
+const PROPERTIES = ["getToken", "fetch"] as const;
+
 /**
  * `<carrier-chat base-url session-id theme locale>` with the property
  * `getToken`. Events: `open-link` (`{ href }`; `preventDefault()` when the host
@@ -31,6 +34,7 @@ export class CarrierChat extends HTMLElement {
   }
 
   connectedCallback(): void {
+    this.takeOverProperties();
     const shadow = this.shadowRoot ?? this.attachShadow({ mode: "open" });
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(`:host { display: block; } ${styles}`);
@@ -46,6 +50,19 @@ export class CarrierChat extends HTMLElement {
 
   attributeChangedCallback(): void {
     this.render();
+  }
+
+  /**
+   * A host may set a property before this class is defined, as while the script
+   * is still loading. It is then one of the element itself and hides the setter.
+   */
+  private takeOverProperties(): void {
+    for (const name of PROPERTIES) {
+      const own = Object.getOwnPropertyDescriptor(this, name);
+      if (!own) continue;
+      Reflect.deleteProperty(this, name);
+      Object.assign(this, { [name]: own.value as unknown });
+    }
   }
 
   private render(): void {
