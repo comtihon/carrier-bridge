@@ -24,7 +24,7 @@ export function IntegrationWorkflowStack<T extends WorkflowDefinition>({ group, 
   /** The workflow that is open: its stack is marked while folded. */
   selectedId: string | null;
   renderWorkflow: (wf: T) => ReactNode;
-  /** Instead of how many of the workflows are switched on. */
+  /** Instead of how many of the workflows are switched on; null for neither. */
   note?: ReactNode;
 }) {
   const [open, setOpen] = usePersistentBoolean(workflowStackKey(group.integration), false);
@@ -42,7 +42,7 @@ export function IntegrationWorkflowStack<T extends WorkflowDefinition>({ group, 
           <span className="text-[11px] font-semibold text-slate-300 flex-1 truncate">{total} {noun}</span>
           <SystemWorkflowTag label={group.label} />
         </StackToggle>
-        {note ? <div className="px-3 pt-0.5">{note}</div> : (
+        {note !== undefined ? note && <div className="px-3 pt-0.5">{note}</div> : (
           <p className="flex items-center gap-2 px-3 pt-1 text-[10px] font-semibold" data-testid="workflow-stack-counts">
             <span className="text-emerald-400">{total - disabled} enabled</span>
             <span className={disabled ? "text-amber-400" : "text-slate-500"}>{disabled} disabled</span>

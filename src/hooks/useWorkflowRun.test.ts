@@ -29,8 +29,12 @@ it("reads the open run again while it is unfinished", async () => {
 it.each<WorkflowStatus>(["completed", "failed", "cancelled", "rejected"])("stops once it is %s", async (status) => {
   vi.mocked(getWorkflowRun).mockResolvedValue(makeRun("a", {}, { status }));
   renderHook(() => useWorkflowRun("a"), { wrapper });
+  // The wait that began before the answer may still end once.
+  await wait(4_000);
+  const calls = vi.mocked(getWorkflowRun).mock.calls.length;
+  expect(calls).toBeLessThanOrEqual(2);
   await wait(20_000);
-  expect(getWorkflowRun).toHaveBeenCalledTimes(1);
+  expect(getWorkflowRun).toHaveBeenCalledTimes(calls);
 });
 
 it.each([[404, 1], [502, 2]])("after a %i asks again only if that can help", async (status, least) => {

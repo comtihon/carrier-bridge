@@ -81,7 +81,7 @@ export function RunsPanel({ selectedId, hiddenIds, systemFilter, waitingForPerso
           </p>
         )}
         {grouped
-          ? <WorkflowGroups workflows={shown} byTeam selectedId={selectedId} renderWorkflow={card} stackNote={(inStack) => counted && <Counts counts={sum(inStack)} />} />
+          ? <WorkflowGroups workflows={shown} byTeam selectedId={selectedId} renderWorkflow={card} stackNote={(inStack) => (counted ? <Counts counts={sum(inStack)} /> : null)} />
           : shown.map(card)}
         {loading && rows.length === 0 && <Loader2 className="w-4 h-4 mx-auto my-4 text-slate-600 animate-spin motion-reduce:animate-none" aria-label="Loading" />}
         {!loading && error === undefined && shown.length === 0 && (

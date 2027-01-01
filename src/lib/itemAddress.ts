@@ -11,8 +11,11 @@ export interface AddressedItem {
 
 const KINDS: readonly AddressedKind[] = ["session", "workflow-runs"];
 
-/** Dots too: workflows from a definition repository may have them in their id. */
-const ID = /^[A-Za-z0-9_.-]{1,128}$/;
+/**
+ * Dots too: workflows from a definition repository may have them in their id.
+ * But `.` and `..` would lead a request to another path.
+ */
+const ID = /^(?!\.{1,2}$)[A-Za-z0-9_.-]{1,128}$/;
 
 export const itemHash = ({ kind, id }: AddressedItem) => `#${kind}=${id}`;
 

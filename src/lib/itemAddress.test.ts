@@ -8,7 +8,7 @@ it("names what is open, and reads it back", () => {
 });
 
 it("ignores other links and broken ids", () => {
-  for (const hash of ["", "#run=a", "#workflow-runs=", "#workflow-runs=a/b", "#workflow-runs=%3Cb%3E", "#workflow=a"]) {
+  for (const hash of ["", "#run=a", "#workflow-runs=", "#workflow-runs=a/b", "#workflow-runs=.", "#workflow-runs=..", "#workflow-runs=%3Cb%3E", "#workflow=a"]) {
     expect(itemFromHash(hash)).toBeNull();
   }
 });
