@@ -11,11 +11,11 @@ interface PlanPanelProps {
 
 export function PlanPanel({ plan, onShow }: PlanPanelProps) {
   const [openItem, setOpenItem] = useState<string | null>(null);
-  const ids = new Set(plan.items.map((item) => item.id));
+  const tops = topItems(plan.items);
 
   const list = (parent: string | null): ReactNode => {
     const items = plan.items.filter((item) =>
-      parent === null ? item.parent === null || !ids.has(item.parent) : item.parent === parent,
+      parent === null ? tops.has(item.id) : item.parent === parent && !tops.has(item.id),
     );
     if (items.length === 0) return null;
     return (
@@ -44,6 +44,23 @@ export function PlanPanel({ plan, onShow }: PlanPanelProps) {
 
   if (plan.items.length === 0) return <p className="cc-meta">No plan yet.</p>;
   return list(null);
+}
+
+/** Where the lists begin: items without a parent here, and one of each circle, so that every item is drawn. */
+function topItems(items: readonly PlanItem[]): Set<string> {
+  const parents = new Map(items.map(({ id, parent }) => [id, parent]));
+  const tops = new Set<string>();
+  for (const { id } of items) {
+    const passed = new Set<string>();
+    let top = id;
+    while (!tops.has(top)) {
+      passed.add(top);
+      const parent = parents.get(top) ?? null;
+      if (parent === null || !parents.has(parent) || passed.has(parent)) tops.add(top);
+      else top = parent;
+    }
+  }
+  return tops;
 }
 
 function Details({ item, onShow }: { item: PlanItem; onShow: (pos: number) => void }) {

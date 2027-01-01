@@ -201,6 +201,20 @@ test("after going to the question and answering it, the reply is shown", async (
   expect(screen.queryByRole("button", { name: /Down/ })).not.toBeInTheDocument();
 });
 
+test("items of the plan are drawn once, also without their parent or in a circle", async () => {
+  const items = [
+    makeItem("1", "Top"),
+    makeItem("2", "Orphan", { parent: "gone" }),
+    makeItem("3", "Own parent", { parent: "3" }),
+    makeItem("4", "Below the circle", { parent: "5" }),
+    makeItem("5", "Circle a", { parent: "6" }),
+    makeItem("6", "Circle b", { parent: "5" }),
+  ];
+  await show(new FakeServer({ plan: makePlan("", items), entries: [] }));
+  const plan = screen.getByRole("complementary", { name: "Plan" });
+  for (const { title } of items) expect(within(plan).getAllByText(title)).toHaveLength(1);
+});
+
 test("a message waits for the turn or interrupts it", async () => {
   const server = withEntries(agent("hi"));
   server.setState("working");
