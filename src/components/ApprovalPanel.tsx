@@ -7,6 +7,7 @@ import { approveGate, rejectGate, approveWorkflowRun, rejectWorkflowRun } from "
 import type { WorkflowRun, ApprovalGate } from "@/lib/types";
 import { Markdown } from "./Markdown";
 import { DatasourceApprovalPanel } from "./DatasourceApprovalPanel";
+import { StuckApprovalPanel } from "./StuckApprovalPanel";
 
 function AutoTextarea({
   value,
@@ -305,18 +306,24 @@ export function ApprovalPanel({ run, onUpdate }: Props) {
       </p>
     );
   }
+  // Another request is another card: what was filled in, typed or sent belongs to
+  // the one before, and must not go out under the id of the new one.
+  const request = run.approval_request ?? JSON.stringify(run.interrupt_payload);
   // A destructive data_source step pauses with its own payload: the generic
   // correction-fields card would render the row count as one more editable
   // string, which is exactly the wrong shape for the one number that decides
   // the answer.
   if (run.interrupt_payload?.type === "datasource_approval") {
-    return <DatasourceApprovalPanel run={run} onUpdate={onUpdate} />;
+    return <DatasourceApprovalPanel key={request} run={run} onUpdate={onUpdate} />;
+  }
+  if (run.interrupt_payload?.type === "stuck") {
+    return <StuckApprovalPanel run={run} onUpdate={onUpdate} />;
   }
   // waiting_agent interrupt — agent is running, no approval needed
   if (run.interrupt_payload?.type === "waiting_agent") {
     return null;
   }
-  return <CorrectionApprovalPanel run={run} onUpdate={onUpdate} />;
+  return <CorrectionApprovalPanel key={request} run={run} onUpdate={onUpdate} />;
 }
 
 // The generic approve/reject card. Its own component so its hooks are not
@@ -355,6 +362,7 @@ function CorrectionApprovalPanel({ run, onUpdate }: Props) {
     try {
       const updated = await approveWorkflowRun(run.id, {
         corrections: interruptFields.length > 0 ? corrections : undefined,
+        request: run.approval_request,
       });
       onUpdate(updated);
     } catch (err) {
@@ -369,7 +377,7 @@ function CorrectionApprovalPanel({ run, onUpdate }: Props) {
     setLoading("reject");
     setSubmitted("reject");
     try {
-      const updated = await rejectWorkflowRun(run.id, {});
+      const updated = await rejectWorkflowRun(run.id, { request: run.approval_request });
       onUpdate(updated);
     } catch (err) {
       setSubmitted(null);

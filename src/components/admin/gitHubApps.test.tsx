@@ -109,7 +109,8 @@ describe("use an existing App", () => {
     click("Add App");
     await screen.findByTestId("github-app-workflows");
     expect(api.saveGitHubApp).toHaveBeenCalledWith("workflows", { app_id: "123", kms_key_version: "", private_key: { value: PEM } });
-    expect(screen.queryByRole("group", { name: "Use an existing App" })).toBeNull();
+    // The form closes after the list has the App.
+    await waitFor(() => expect(screen.queryByRole("group", { name: "Use an existing App" })).toBeNull());
     expect(container.innerHTML).not.toContain("BEGIN KEY");
   });
 

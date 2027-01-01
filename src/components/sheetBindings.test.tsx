@@ -437,7 +437,8 @@ describe("preview", () => {
   it("edits an existing binding through the update endpoint", async () => {
     await openStoredBinding();
 
-    fireEvent.change(screen.getByLabelText("notes value kind"), { target: { value: "literal" } });
+    // The columns come with the probe, after the tab.
+    fireEvent.change(await screen.findByLabelText("notes value kind"), { target: { value: "literal" } });
     fireEvent.change(screen.getByLabelText("notes literal"), { target: { value: "done" } });
     fireEvent.click(screen.getByRole("button", { name: /Save binding/i }));
 
