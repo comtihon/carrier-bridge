@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { demoSession, FakeServer, longSession, type Content } from "../fake";
-import { ChatStore, newCount, textOf, WINDOW } from ".";
+import { ChatStore, newCount, textOf, WINDOW, type Host } from ".";
 import { SILENCE } from "./sse";
 
 const note = (text: string): Content => ({ kind: "notice", level: "info", text });
@@ -15,8 +15,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function open(server: FakeServer): Promise<void> {
-  store = new ChatStore({ baseUrl: "http://fake/chat", getToken: () => "secret", fetch: server.fetch }, "demo");
+async function open(server: FakeServer, host: Partial<Host> = {}): Promise<void> {
+  const fake = { baseUrl: "http://fake/chat", getToken: () => "secret", fetch: server.fetch };
+  store = new ChatStore({ ...fake, ...host }, "demo");
   store.start();
   await vi.waitFor(() => {
     expect(store.getState().connection).toBe("live");
@@ -208,6 +209,85 @@ test("a reset loads the session again and keeps the reading place", async () => 
     expect(store.getState().entries.find((entry) => entry.pos === 300)?.plan_item).toBe("changed");
   });
   expect(range()).toEqual([251, 400]);
+});
+
+/** Reads 251 to 400 while entry 300 changes unheard and the server restarts. */
+async function restartWhileReading(server: FakeServer): Promise<void> {
+  await open(server);
+  store.leaveEnd();
+  await store.loadOlder();
+  await store.loadOlder();
+  server.skip(() => {
+    server.change("e300", (entry) => ({ ...entry, plan_item: "changed" }));
+  });
+  server.restart();
+}
+const planItemOf300 = () => store.getState().entries.find((entry) => entry.pos === 300)?.plan_item;
+
+test("after a reset it tries again until the reading place is loaded", async () => {
+  const server = new FakeServer(longSession(400));
+  server.beforeAnswer = () => {
+    if (server.requests.at(-1) !== "" || server.requests.length === 1) return;
+    server.beforeAnswer = null;
+    server.failures.push(503);
+  };
+  await restartWhileReading(server);
+  await vi.waitFor(() => {
+    expect(store.getState()).toMatchObject({ connection: "offline", error: "failed with 503" });
+  });
+  expect(range()).toEqual([251, 400]);
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(store.getState()).toMatchObject({ connection: "live", error: null });
+  expect(planItemOf300()).toBe("changed");
+  expect(range()).toEqual([251, 400]);
+});
+
+test("a jump while the reading place is loaded again does not stop that", async () => {
+  const server = new FakeServer(longSession(400));
+  const jumps: Promise<boolean>[] = [];
+  server.beforeAnswer = () => {
+    if (server.requests.at(-1) !== "/entries?after=250&limit=100") return;
+    server.beforeAnswer = null;
+    server.failures.push(503);
+    jumps.push(store.jumpTo(10));
+  };
+  await restartWhileReading(server);
+  await vi.waitFor(() => {
+    expect(planItemOf300()).toBe("changed");
+  });
+  expect(await Promise.all(jumps)).toEqual([false]);
+  expect(store.getState().connection).toBe("live");
+});
+
+test("a page asked for before a reset is loaded again as well", async () => {
+  const server = new FakeServer(longSession(400));
+  const held: (() => void)[] = [];
+  const slow: typeof fetch = async (input, init) => {
+    const response = await server.fetch(input, init);
+    if (server.requests.at(-1) === "/entries?before=351&limit=50")
+      await new Promise<void>((resolve) => held.push(resolve));
+    return response;
+  };
+  await open(server, { fetch: slow });
+  store.leaveEnd();
+  const older = store.loadOlder();
+  await vi.waitFor(() => {
+    expect(held).toHaveLength(1);
+  });
+  server.skip(() => {
+    server.change("e320", (entry) => ({ ...entry, plan_item: "changed" }));
+  });
+  server.restart();
+  await vi.waitFor(() => {
+    expect(server.requests.filter((path) => path === "")).toHaveLength(2);
+  });
+  await vi.advanceTimersByTimeAsync(100);
+  held[0]?.();
+  await older;
+  await vi.waitFor(() => {
+    expect(store.getState().entries.find((entry) => entry.pos === 320)?.plan_item).toBe("changed");
+  });
+  expect(range()).toEqual([301, 400]);
 });
 
 test("a session that is not there is not asked for again", async () => {

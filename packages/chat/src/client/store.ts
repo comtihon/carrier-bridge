@@ -16,6 +16,8 @@ export class ChatStore {
   private running: AbortController | null = null;
   /** The page load in progress; there is one at a time. */
   private page: AbortController | null = null;
+  /** Its request, or that of the last one. */
+  private pageLoad: Promise<void> | null = null;
   private readonly reloading = new Set<string>();
   /**
    * Live changes since each request for entries was sent. The answer can be
@@ -162,8 +164,14 @@ export class ChatStore {
     const isReading = !this.state.following && this.state.entries.length > 0;
     this.set({ session, plan, newest });
     if (isReading) {
-      // Keep the place, but load it again: changes to it may have been missed.
-      await this.load("jump", (page) => this.sameWindow(page), (state, again) => ({ ...state, entries: again }));
+      // Keep the place, but load it again: changes to it may have been missed,
+      // also by a page that was asked for before the snapshot.
+      await Promise.allSettled([this.pageLoad]);
+      // Without the new entries the cursor is not taken either, so `follow` tries again.
+      const again = await this.sameWindow(signal);
+      signal.throwIfAborted();
+      // Not put in place of the window: the user may have moved it meanwhile.
+      this.receive(again.map((data) => ({ event: "entry", data })));
     } else {
       this.page?.abort();
       this.set({ entries: entries.slice(-WINDOW), seenTo: newest });
@@ -234,13 +242,14 @@ export class ChatStore {
     this.set({ loading, error: null });
     let isDone = false;
     try {
-      await this.withMissed(
+      this.pageLoad = this.withMissed(
         () => request(page.signal),
         (entries) => {
           page.signal.throwIfAborted();
           this.set(join(this.state, entries));
         },
       );
+      await this.pageLoad;
       isDone = true;
     } catch (error) {
       if (!page.signal.aborted) this.set({ error: messageOf(error) });
