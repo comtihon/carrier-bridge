@@ -182,6 +182,25 @@ test("an answer that begins like an option is sent as it was typed", async () =>
   });
 });
 
+test("after going to the question and answering it, the reply is shown", async () => {
+  const server = played();
+  await show(server);
+  fireEvent.click(await screen.findByRole("button", { name: "Go to the question" }));
+  await waitFor(() => {
+    expect(document.activeElement).toHaveAttribute("aria-posinset", "10");
+  });
+  fireEvent.click(screen.getByRole("radio", { name: "Running" }));
+  fireEvent.click(screen.getByRole("button", { name: "Answer" }));
+  await waitFor(() => {
+    expect(server.posts).toHaveLength(1);
+  });
+  act(() => {
+    server.add(agent("Running it is."));
+  });
+  expect(await screen.findByText("Running it is.")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Down/ })).not.toBeInTheDocument();
+});
+
 test("a message waits for the turn or interrupts it", async () => {
   const server = withEntries(agent("hi"));
   server.setState("working");

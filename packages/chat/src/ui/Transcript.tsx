@@ -85,9 +85,11 @@ export function Transcript({ state, target }: TranscriptProps) {
       align: "start",
       onSettled: () => {
         scroller.current?.querySelector<HTMLElement>(`[data-index="${index}"]`)?.focus({ preventScroll: true });
+        // No scrolling by the user says so when the place is at the end.
+        if (scroller.current && toEnd(scroller.current) <= AT_END) store.reachEnd();
       },
     });
-  }, [rows, target, virtualizer]);
+  }, [rows, store, target, virtualizer]);
 
   const onScroll = () => {
     const element = scroller.current;
