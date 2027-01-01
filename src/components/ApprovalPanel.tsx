@@ -306,12 +306,15 @@ export function ApprovalPanel({ run, onUpdate }: Props) {
       </p>
     );
   }
+  // Another request is another card: what was filled in, typed or sent belongs to
+  // the one before, and must not go out under the id of the new one.
+  const request = run.approval_request ?? JSON.stringify(run.interrupt_payload);
   // A destructive data_source step pauses with its own payload: the generic
   // correction-fields card would render the row count as one more editable
   // string, which is exactly the wrong shape for the one number that decides
   // the answer.
   if (run.interrupt_payload?.type === "datasource_approval") {
-    return <DatasourceApprovalPanel run={run} onUpdate={onUpdate} />;
+    return <DatasourceApprovalPanel key={request} run={run} onUpdate={onUpdate} />;
   }
   if (run.interrupt_payload?.type === "stuck") {
     return <StuckApprovalPanel run={run} onUpdate={onUpdate} />;
@@ -320,7 +323,7 @@ export function ApprovalPanel({ run, onUpdate }: Props) {
   if (run.interrupt_payload?.type === "waiting_agent") {
     return null;
   }
-  return <CorrectionApprovalPanel run={run} onUpdate={onUpdate} />;
+  return <CorrectionApprovalPanel key={request} run={run} onUpdate={onUpdate} />;
 }
 
 // The generic approve/reject card. Its own component so its hooks are not

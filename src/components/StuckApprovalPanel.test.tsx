@@ -124,3 +124,32 @@ describe("a dynamic step that is stuck", () => {
     expect(screen.queryByRole("button", { name: "Apply" })).toBeNull();
   });
 });
+
+describe("another request while the panel is open", () => {
+  it("shows and sends the new content of the generic card", async () => {
+    const at = (request: string, plan: string) => <ApprovalPanel run={run({ plan }, { approval_request: request })} onUpdate={vi.fn()} />;
+    const { rerender } = render(at("r1", "OLD plan"));
+    expect(screen.getByText("OLD plan")).toBeTruthy();
+    rerender(at("r2", "NEW plan"));
+    expect(screen.queryByText("OLD plan")).toBeNull();
+    expect(screen.getByText("NEW plan")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Approve/ }));
+    await waitFor(() => expect(approveWorkflowRun).toHaveBeenCalledWith("run-1", { corrections: { plan: "NEW plan" }, request: "r2" }));
+  });
+
+  it("drops what was typed into the dynamic step's panel", async () => {
+    const at = (request: string, feedback: string) => {
+      const state = {
+        step_id: "repair", status: "waiting_approval", jobs: [], events: [], replans: 0, delegations: 0, expanded: false, usage: {},
+        decisions: [{ id: request, kind: "handback", summary: "test → code", created_at: "", resolved: false, payload: { by: "test", targets: ["code"], feedback } }],
+      } as unknown as DynamicRunState;
+      return <DynamicDecisionPanel run={run({}, { approval_request: request })} state={state} onUpdate={vi.fn()} />;
+    };
+    const { rerender } = render(at("r1", "first"));
+    fireEvent.change(screen.getByDisplayValue("first"), { target: { value: "typed for the first" } });
+    rerender(at("r2", "second"));
+    expect(screen.getByDisplayValue("second")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(approveWorkflowRun).toHaveBeenCalledWith("run-1", { request: "r2" }));
+  });
+});

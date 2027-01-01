@@ -80,13 +80,21 @@ function PlanTable({ jobs }: { jobs: PlanJob[] }) {
   );
 }
 
-export function DynamicDecisionPanel({ run, state, onUpdate, onClose }: {
+interface Props {
   run: WorkflowRun;
   state: DynamicRunState;
   onUpdate: (run: WorkflowRun) => void;
   onClose?: () => void;
-}) {
+}
+
+export function DynamicDecisionPanel(props: Props) {
+  const { run, state } = props;
   const open = useMemo(() => state.decisions.filter((d) => !d.resolved), [state.decisions]);
+  // Another request starts afresh: edits and answers belong to the one before.
+  return <Decision key={run.approval_request ?? open.map((d) => d.id).join()} open={open} {...props} />;
+}
+
+function Decision({ run, state, open, onUpdate, onClose }: Props & { open: DynamicDecision[] }) {
   const plan = open.find((d) => d.kind === "plan");
   const planJobs = (plan?.payload.jobs as PlanJob[] | undefined) ?? [];
   const questions = open.filter((d) => d.kind === "question").flatMap((d) => (d.payload.questions as string[] | undefined) ?? []);
