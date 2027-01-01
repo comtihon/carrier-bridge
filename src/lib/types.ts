@@ -294,6 +294,8 @@ export interface WorkflowRun {
    * How a finished run went, beyond its status (absent on older backends):
    * a run can be `completed` with outcome `completed_with_errors` when a step
    * failed under `ignore_errors` and the run carried on. Null while running.
+   * The backend does not store it but derives it from the status: `failed` comes
+   * with the status `failed` only, so counts and filters by status miss none.
    */
   outcome?: RunOutcome | null;
   /** Ids of the steps whose status is `failed` (absent on older backends). */

@@ -30,6 +30,14 @@ describe("workflowRows", () => {
     expect(row.counts).toMatchObject({ running: 0, waiting: 1 });
   });
 
+  it("asks for no decision on a run that ended meanwhile", () => {
+    const [row] = workflowRows({
+      workflows: [workflow("wf")], groups: [group("wf", { completed: 1, failed: 0, running: 0 })], limits: null,
+      waiting: [makeRun("p", {}, { status: "waiting_approval" })],
+    });
+    expect(row.counts).toMatchObject({ running: 0, waiting: 0, decision: 0, succeeded: 1 });
+  });
+
   it("counts what the backend has in the total only as stopped", () => {
     const stopped = { ...group("wf", { completed: 1, failed: 1, running: 1 }), total: 5 };
     const [row] = workflowRows({ workflows: [workflow("wf")], groups: [stopped], waiting: [], limits: null });

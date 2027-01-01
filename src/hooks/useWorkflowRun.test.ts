@@ -3,9 +3,9 @@ import { act, renderHook } from "@testing-library/react";
 import { createElement, type ReactNode } from "react";
 import { SWRConfig } from "swr";
 
-vi.mock("@/lib/api", () => ({ getWorkflowRun: vi.fn() }));
+vi.mock("@/lib/api", async (original) => ({ ...(await original<typeof import("@/lib/api")>()), getWorkflowRun: vi.fn() }));
 
-import { getWorkflowRun } from "@/lib/api";
+import { ApiError, getWorkflowRun } from "@/lib/api";
 import { makeRun } from "@/test/factoryFixtures";
 import type { WorkflowStatus } from "@/lib/types";
 import { useWorkflowRun } from "./useWorkflowRun";
@@ -31,6 +31,14 @@ it.each<WorkflowStatus>(["completed", "failed", "cancelled", "rejected"])("stops
   renderHook(() => useWorkflowRun("a"), { wrapper });
   await wait(20_000);
   expect(getWorkflowRun).toHaveBeenCalledTimes(1);
+});
+
+it.each([[404, 1], [502, 2]])("after a %i asks again only if that can help", async (status, least) => {
+  vi.mocked(getWorkflowRun).mockRejectedValue(new ApiError(status, "no"));
+  renderHook(() => useWorkflowRun("a"), { wrapper });
+  await wait(60_000);
+  const calls = vi.mocked(getWorkflowRun).mock.calls.length;
+  expect(status === 404 ? calls === least : calls >= least, `${calls} calls`).toBe(true);
 });
 
 it("asks for nothing without a run", async () => {

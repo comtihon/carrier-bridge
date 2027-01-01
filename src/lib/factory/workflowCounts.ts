@@ -53,8 +53,8 @@ export function workflowRows({ workflows, groups, waiting, limits }: {
     const stopped = Math.max(0, (group?.total ?? 0) - completed - failed - unfinished);
     // The two answers are of different moments: never more than there are.
     const waits = Math.min(unfinished, waitingIds.get(id)?.size ?? 0);
-    const decision = waiting.filter((run) => run.workflow_id === id && needsDecision(run)).length;
-    return { running: unfinished - waits, waiting: Math.max(0, waits - decision), decision, succeeded: completed, failed, stopped };
+    const decision = Math.min(waits, waiting.filter((run) => run.workflow_id === id && needsDecision(run)).length);
+    return { running: unfinished - waits, waiting: waits - decision, decision, succeeded: completed, failed, stopped };
   };
   const known = new Set(workflows.map((workflow) => workflow.id));
   const gone = groups.filter((group) => !known.has(group.workflow_id)).map((group): WorkflowRow => ({
