@@ -3,7 +3,8 @@
 Web UI for building, running and supervising agent workflows on a
 carrier backend: a workflow editor and canvas,
 agents, scripts, datasources (REST, GraphQL, Google Sheets, Pub/Sub), events,
-run history, approvals, and a chat panel.
+run history, approvals, a chat panel, and agent sessions: long work with one
+agent on a connected machine (`packages/chat`), shown when the backend offers it.
 
 Built with Next.js (static export), React and Tailwind.
 

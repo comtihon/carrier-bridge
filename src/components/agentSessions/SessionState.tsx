@@ -1,0 +1,35 @@
+import { clsx } from "clsx";
+import type { SessionState, SessionView } from "@/lib/agentSessionsApi";
+
+const STATES: Record<SessionState, { label: string; dot: string; text: string }> = {
+  idle: { label: "Idle", dot: "bg-slate-500", text: "text-slate-400" },
+  working: { label: "Working", dot: "bg-yellow-400 motion-safe:animate-pulse", text: "text-yellow-300" },
+  needs_you: { label: "Needs you", dot: "bg-orange-400", text: "text-orange-300" },
+  out_of_quota: { label: "Out of quota", dot: "bg-red-400", text: "text-red-300" },
+  failed: { label: "Failed", dot: "bg-red-400", text: "text-red-300" },
+  closed: { label: "Closed", dot: "bg-slate-600", text: "text-slate-500" },
+};
+
+export function SessionStateBadge({ state }: { state: SessionState }) {
+  // A state this version does not know is not worth a crash.
+  const { label, dot, text } = STATES[state] ?? { ...STATES.idle, label: String(state) };
+  return (
+    <span className={clsx("inline-flex shrink-0 items-center gap-1 text-[11px] font-medium", text)}>
+      <span aria-hidden className={clsx("h-2 w-2 rounded-full", dot)} />{label}
+    </span>
+  );
+}
+
+/** What the session needs from the person, or null. */
+export function neededFrom({ state, open_entries, plan_summary: { current } }: SessionView): string | null {
+  switch (state) {
+    case "needs_you": {
+      const what = open_entries.length > 1 ? `${open_entries.length} answers` : "An answer";
+      return `${what} from you${current?.status === "needs_human" ? `: ${current.title}` : ""}`;
+    }
+    // Both wait until the person writes again.
+    case "out_of_quota": return "A message from you, once there is quota again";
+    case "failed": return "A message from you to go on";
+    default: return null;
+  }
+}

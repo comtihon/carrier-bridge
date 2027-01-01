@@ -5,8 +5,11 @@ import type { Append, Entry, LiveEvent, Plan, SessionView } from "./types";
 export const WINDOW = 200;
 
 export interface ChatState {
-  /** `failed`: this session cannot be opened, trying again by itself is of no use. */
-  connection: "connecting" | "live" | "offline" | "failed";
+  /**
+   * `failed`: this session cannot be opened, trying again by itself is of no
+   * use. `missing`: there is no such session, or it is somebody else's.
+   */
+  connection: "connecting" | "live" | "offline" | "failed" | "missing";
   /** What went wrong last, for the user. */
   error: string | null;
   session: SessionView | null;
@@ -20,6 +23,8 @@ export interface ChatState {
   /** `newest` when the user was at the end last. */
   seenTo: number;
   loading: "older" | "newer" | "jump" | null;
+  /** The server had nothing that joins before this position. Only the user asks for it again. */
+  stuckAt: number | null;
 }
 
 export const INITIAL: ChatState = {
@@ -32,6 +37,7 @@ export const INITIAL: ChatState = {
   following: true,
   seenTo: 0,
   loading: null,
+  stuckAt: null,
 };
 
 export const firstPos = (state: ChatState): number => state.entries[0]?.pos ?? 0;

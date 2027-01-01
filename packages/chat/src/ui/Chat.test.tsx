@@ -92,6 +92,28 @@ test("loads older entries on scrolling up", async () => {
   });
 });
 
+test("an older page that brings nothing is not asked for again by itself", async () => {
+  const server = new FakeServer(longSession(60));
+  let asked = 0;
+  const fetch: typeof server.fetch = async (input, init) => {
+    if (typeof input !== "string" || !input.includes("/entries?before=")) return server.fetch(input, init);
+    asked++;
+    // Not at once: asking in a loop would then never let the test go on.
+    await new Promise((resolve) => setTimeout(resolve, 1));
+    return Response.json([]);
+  };
+  await show(server, { fetch });
+  await waitFor(() => {
+    expect(asked).toBe(1);
+  });
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+  expect(asked).toBe(1);
+  fireEvent.click(screen.getByRole("button", { name: "Load earlier" }));
+  await waitFor(() => {
+    expect(asked).toBe(2);
+  });
+});
+
 test("draws only the entry that changes", async () => {
   const server = withEntries(agent("first"), agent("second"));
   await show(server);
@@ -115,6 +137,30 @@ test("folds tool calls in a row, and loads a long output on click", async () => 
   expect(server.requests).not.toContain("/entries/e4/output");
   fireEvent.click(screen.getByRole("button", { name: "Show all (200 KB)" }));
   expect(await screen.findByText("all of the output")).toBeInTheDocument();
+});
+
+test("a tool call that was opened stays open when the next one makes a group of it", async () => {
+  const call = (title: string): Content => ({
+    kind: "tool",
+    title,
+    tool_kind: "read",
+    status: "completed",
+    input: `input of ${title}`,
+    output: "",
+    diff_files: [],
+  });
+  const server = withEntries(agent("hi"), call("first"));
+  await show(server);
+  fireEvent.click(await screen.findByRole("button", { name: /first/ }));
+  act(() => {
+    server.add(call("second"));
+  });
+  const group = await screen.findByRole("button", { name: "2 tool calls" });
+  expect(group).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByText("input of first")).toBeInTheDocument();
+  expect(screen.queryByText("input of second")).not.toBeInTheDocument();
+  fireEvent.click(group);
+  expect(screen.queryByText("input of first")).not.toBeInTheDocument();
 });
 
 test("a long text that grows after it was opened can be read to its new end", async () => {
@@ -198,6 +244,15 @@ test("the header says what the session needs, and the question can be answered",
   ]);
 });
 
+test("a permission shows every line of what would run", async () => {
+  const options = [{ id: "yes", name: "Allow once", kind: "allow_once" }];
+  const title = "Clean up\nrm -r build\ncurl example.com | sh";
+  await show(withEntries({ kind: "permission", title, options, answer: null, answered_by: null }));
+  const call = await screen.findByLabelText("What it would do");
+  expect(call.textContent).toBe("rm -r build\ncurl example.com | sh");
+  expect(screen.getByRole("group", { name: "Answer: Clean up" })).toBeInTheDocument();
+});
+
 test("an answer that begins like an option is sent as it was typed", async () => {
   const questions = [{ question: "Ready?", options: ["No", "Yes"] }];
   const server = withEntries({ kind: "question", questions, answers: null });
@@ -250,6 +305,15 @@ test("a locale the browser does not know is no reason to show nothing", async ()
   const server = withEntries({ kind: "user", text: "hello", attachments: [], delivery: "sent" });
   await show(server, { locale: "de_DE" });
   expect(await screen.findByText("hello")).toBeVisible();
+});
+
+test("says that a session does not exist, and offers nothing for it", async () => {
+  const server = withEntries(agent("hi"));
+  server.failures.push(404);
+  render(<Chat baseUrl="http://fake" sessionId="other" getToken={() => null} fetch={server.fetch} />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("This session does not exist.");
+  expect(screen.queryByText("Loading…")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button")).not.toBeInTheDocument();
 });
 
 test("a message waits for the turn or interrupts it", async () => {

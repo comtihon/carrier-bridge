@@ -5,6 +5,8 @@ const { version } = require("./package.json");
 const nextConfig = {
   output: "export",
   reactStrictMode: true,
+  // TypeScript sources of the workspace package.
+  transpilePackages: ["carrier-chat"],
   images: { unoptimized: true },
   // Release name for error reports; the release job writes the
   // version it publishes into package.json before it builds.

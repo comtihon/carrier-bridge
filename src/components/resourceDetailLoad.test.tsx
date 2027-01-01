@@ -9,6 +9,11 @@ class ResizeObserverStub {
 }
 vi.stubGlobal("ResizeObserver", ResizeObserverStub);
 
+// A backend without agent sessions.
+vi.mock("@/lib/agentSessionsApi", async () => ({
+  ...await vi.importActual<typeof import("@/lib/agentSessionsApi")>("@/lib/agentSessionsApi"),
+  getSessionFeatures: vi.fn(async () => []),
+}));
 vi.mock("@/lib/api", async () => {
   const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");
   return {

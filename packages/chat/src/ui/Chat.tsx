@@ -94,6 +94,7 @@ function OpenChat({ sessionId, theme = "light", locale, ...props }: ChatProps) {
   return (
     <ChatContext value={context}>
       <section className="carrier-chat" data-theme={theme} aria-label={session?.title ?? "Chat"}>
+        {state.connection === "missing" && <p role="alert">This session does not exist.</p>}
         {state.connection === "offline" && <p role="alert">No connection, trying again. {state.error}</p>}
         {state.connection === "failed" && (
           <p role="alert">
@@ -129,7 +130,7 @@ function OpenChat({ sessionId, theme = "light", locale, ...props }: ChatProps) {
             <Composer state={session.state} />
           </>
         ) : (
-          state.connection !== "failed" && <p role="status">Loading…</p>
+          state.connection !== "failed" && state.connection !== "missing" && <p role="status">Loading…</p>
         )}
       </section>
     </ChatContext>

@@ -9,6 +9,22 @@ export interface AgentChoice {
   effort: string | null;
 }
 
+/** An agent a session can be started with. */
+export interface AgentOffer {
+  id: string;
+  name: string;
+  /** Empty until the agent worked for carrier once. */
+  models: ModelOffer[];
+  can_start: boolean;
+  /** Why it cannot. */
+  reason: string | null;
+}
+
+export interface ModelOffer {
+  id: string;
+  name: string;
+}
+
 /** How far a user has read. */
 export interface Seen {
   pos: number;
@@ -23,6 +39,8 @@ export interface SessionView {
   state: SessionState;
   /** By user id. */
   last_seen: Record<string, Seen>;
+  /** Ids of the permissions and questions that wait for the user. */
+  open_entries: string[];
   created_at: string;
   updated_at: string;
   /** Grows with the session and with its plan. */
@@ -56,6 +74,8 @@ export interface Plan {
   rev: number;
   items: PlanItem[];
   history: PlanChange[];
+  /** How many older changes `history` does not have any more. */
+  history_dropped?: number;
 }
 
 export interface PlanItem {

@@ -347,13 +347,16 @@ test("a request with an expired token is repeated once with a new one", async ()
   expect(sent).toHaveLength(3);
 });
 
-test("a session that is not there is not asked for again", async () => {
+test.each([
+  [404, "missing"],
+  [403, "failed"],
+])("a session that cannot be opened (%i) is not asked for again", async (status, connection) => {
   const server = new FakeServer(longSession(3));
-  server.failures.push(404);
+  server.failures.push(status);
   store = new ChatStore({ baseUrl: "http://fake", getToken: () => null, fetch: server.fetch }, "demo");
   store.start();
   await vi.waitFor(() => {
-    expect(store.getState()).toMatchObject({ connection: "failed", error: "failed with 404" });
+    expect(store.getState()).toMatchObject({ connection, error: `failed with ${status}` });
   });
   await vi.advanceTimersByTimeAsync(60_000);
   expect(server.requests).toHaveLength(1);
