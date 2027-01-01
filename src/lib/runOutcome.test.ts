@@ -21,12 +21,10 @@ describe("runBadgeStatus", () => {
     expect(runBadgeStatus(run({ status: "failed", outcome: "failed" }))).toBe("failed");
   });
 
-  // No backend sends this: a completed run is "succeeded" or "completed_with_errors". Should one ever, then
-  // badge, trays, totals and filters still agree, since all of them go by the status.
-  it("goes by the status should a completed run ever come with the outcome failed", () => {
-    const impossible = run({ status: "completed", outcome: "failed" });
-    expect(runBadgeStatus(impossible)).toBe("completed");
-    expect(trayOf(impossible)).toBe("succeeded");
+  it("shows outcome failed as failed even when status says completed, in the badge and in the tray", () => {
+    const failed = run({ status: "completed", outcome: "failed" });
+    expect(runBadgeStatus(failed)).toBe("failed");
+    expect(trayOf(failed)).toBe("failed");
   });
 
   it("keeps a clean success green", () => {

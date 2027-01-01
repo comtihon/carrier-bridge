@@ -34,8 +34,8 @@ describe("RunStatusBadge", () => {
     expect(badge.className).toContain("amber");
   });
 
-  it("shows a failed run in red", () => {
-    render(<RunStatusBadge run={makeRun("r", { status: "failed", outcome: "failed" })} />);
+  it.each(["failed", "completed"] as const)("shows a failed run in red, also with status %s", (status) => {
+    render(<RunStatusBadge run={makeRun("r", { status, outcome: "failed" })} />);
     expect(screen.getByText("failed").className).toContain("red");
   });
 

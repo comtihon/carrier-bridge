@@ -224,11 +224,11 @@ export type FinishTray = "succeeded" | "failed";
 
 /**
  * The tray at Finish; a stopped run (cancelled, rejected) lies with the failed
- * ones. By status, like the totals and the filters of the backend: a run that
- * is `completed` has reached its end, at worst `completed_with_errors`.
+ * ones. A run that failed never lies with the succeeded ones, whatever its
+ * status says; one that is `completed_with_errors` has reached its end.
  */
-export function trayOf(run: Pick<WorkflowRun, "status">): FinishTray {
-  return run.status === "completed" ? "succeeded" : "failed";
+export function trayOf(run: Pick<WorkflowRun, "status" | "outcome">): FinishTray {
+  return run.status === "completed" && run.outcome !== "failed" ? "succeeded" : "failed";
 }
 
 /** How many of the given runs failed at each step. */

@@ -5,6 +5,7 @@ import { clsx } from "clsx";
 import { Check, CircleAlert, Hourglass, Play, X } from "lucide-react";
 import { spanSince } from "@/lib/concurrencyStages";
 import { CHIP_HEIGHT, CHIP_WIDTH, type MoreChip, type PlacedChip } from "@/lib/factory/factoryLayout";
+import { runBadgeStatus } from "@/lib/runOutcome";
 import { runTitle, trayOf, type RunSpot, type SpotState } from "@/lib/factory/runPlaces";
 import { formatAgo } from "@/lib/runners";
 import type { WorkflowRun } from "@/lib/types";
@@ -26,7 +27,7 @@ function spotNote(spot: RunSpot, now: number): string | null {
 }
 
 /** What a finished run ended as, where the tray alone does not say it. */
-const endedAs = (run: WorkflowRun) => (trayOf(run) === "succeeded" ? "succeeded" : run.status);
+const endedAs = (run: WorkflowRun) => (trayOf(run) === "succeeded" ? "succeeded" : runBadgeStatus(run));
 
 /**
  * The runs on the factory. One layer above the stations rather than parts of them,
