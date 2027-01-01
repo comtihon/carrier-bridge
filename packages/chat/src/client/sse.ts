@@ -3,6 +3,9 @@ export interface SseMessage {
   data: string;
 }
 
+/** The server sends at least a comment every 15 seconds. */
+export const SILENCE = 45_000;
+
 /**
  * The messages of a server-sent event stream, all that came together at once.
  * EventSource is no option: it cannot send the authorization header.
@@ -15,7 +18,7 @@ export async function* readSse(body: ReadableStream<Uint8Array>): AsyncGenerator
   let data: string[] = [];
   try {
     for (;;) {
-      const chunk = await reader.read();
+      const chunk = await inTime(reader.read());
       // An unfinished message at the end is incomplete, and comes again.
       if (chunk.done) return;
       const lines = (rest + decoder.decode(chunk.value, { stream: true })).split("\n");
@@ -39,5 +42,20 @@ export async function* readSse(body: ReadableStream<Uint8Array>): AsyncGenerator
   } finally {
     // Also when the consumer stops early: frees the connection.
     await reader.cancel().catch(() => undefined);
+  }
+}
+
+/** A connection can die without an error, as when a laptop was asleep. */
+async function inTime<T>(read: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const silence = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error("The server has gone silent"));
+    }, SILENCE);
+  });
+  try {
+    return await Promise.race([read, silence]);
+  } finally {
+    clearTimeout(timer);
   }
 }

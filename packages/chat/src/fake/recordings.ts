@@ -82,8 +82,8 @@ function demoSteps(plan: Plan, length: number): Recording["steps"] {
   const answer = makeEntry(length + 1, { kind: "agent", text: "", is_open: true }, "2");
   const words = "The filter is in place. Before I go on I need one decision from you.".split(/(?<= )/);
   let offset = 0;
-  const writing = words.map((text) => {
-    const event: LiveEvent = { event: "append", data: { entry: answer.id, offset, text } };
+  const writing = words.map((text, n) => {
+    const event: LiveEvent = { event: "append", data: { entry: answer.id, rev: answer.rev + n + 1, offset, text } };
     offset += text.length;
     return { wait: 60, event };
   });

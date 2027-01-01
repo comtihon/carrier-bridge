@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { demoSession, FakeServer, longSession, type Content } from "../fake";
 import { ChatStore, newCount, textOf, WINDOW } from ".";
+import { SILENCE } from "./sse";
 
 const note = (text: string): Content => ({ kind: "notice", level: "info", text });
 const writing: Content = { kind: "agent", text: "", is_open: true };
@@ -97,7 +98,9 @@ test("text is added at its offset, and a repeated or older event changes nothing
   const known = before.entries.at(-1);
   if (!known) throw new Error("no entry");
   // Straight to the clients: the server's own state stays as it is.
-  server.replay({ event: "append", data: { entry: id, offset: 0, text: "Grüße" } });
+  server.replay({ event: "append", data: { entry: id, rev: 2, offset: 0, text: "Grüße" } });
+  // It would fit by its length.
+  server.replay({ event: "append", data: { entry: id, rev: 2, offset: textOf(known)?.length ?? 0, text: "late" } });
   server.replay({ event: "entry", data: known });
   server.replay({ event: "entry", data: { ...known, rev: 1, kind: "agent", text: "old", is_open: true } });
   server.replay({ event: "session", data: { ...server.session, rev: 0, title: "old" } });
@@ -171,6 +174,21 @@ test("after a broken connection it goes on from the cursor", async () => {
   expect(store.getState().connection).toBe("live");
   expect(server.requests.filter((path) => path === "")).toHaveLength(1);
   expect(server.requests.at(-1)).toBe("/events?cursor=1.1");
+});
+
+test("a connection that only looks alive is replaced", async () => {
+  const server = new FakeServer(longSession(3));
+  await open(server);
+  const streams = () => server.requests.filter((path) => path.startsWith("/events")).length;
+  await vi.advanceTimersByTimeAsync(120_000);
+  expect(streams()).toBe(1);
+  server.isDead = true;
+  server.add(note("unheard"));
+  await vi.advanceTimersByTimeAsync(SILENCE + 1_000);
+  await vi.waitFor(() => {
+    expect(lastText()).toBe("unheard");
+  });
+  expect(streams()).toBe(2);
 });
 
 test("a reset loads the session again and keeps the reading place", async () => {

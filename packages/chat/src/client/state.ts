@@ -78,16 +78,14 @@ function applyEntry(state: ChatState, entry: Entry): Applied {
   return { state: { ...seen, entries: [...state.entries, entry].slice(-WINDOW) } };
 }
 
-function applyAppend(state: ChatState, { entry: id, offset, text }: Append): Applied {
+function applyAppend(state: ChatState, { entry: id, rev, offset, text }: Append): Applied {
   const at = state.entries.findLastIndex((known) => known.id === id);
   const entry = state.entries[at];
   const now = entry ? textOf(entry) : null;
   // With a blob the entry has only the beginning; what is added is not shown.
-  if (!entry || now === null || entry.blob) return { state };
-  if (now.length >= offset + text.length) return { state };
-  const known = now.length - offset;
-  if (known < 0 || now.slice(offset) !== text.slice(0, known)) return { state, reload: entry };
-  return { state: { ...state, entries: state.entries.with(at, withText(entry, now + text.slice(known))) } };
+  if (!entry || now === null || entry.blob || rev <= entry.rev) return { state };
+  if (rev !== entry.rev + 1 || offset !== now.length) return { state, reload: entry };
+  return { state: { ...state, entries: state.entries.with(at, { ...withText(entry, now + text), rev }) } };
 }
 
 /** Put a page before the window; what is too much is dropped at the end. */

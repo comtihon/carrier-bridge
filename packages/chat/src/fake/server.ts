@@ -16,6 +16,7 @@ export interface Post {
 
 const NEWEST = 50;
 const MAX_PAGE = 100;
+const PING = new TextEncoder().encode(": ping\n\n");
 
 /**
  * The server side of the protocol for one session, behind a `fetch`. The client
@@ -35,6 +36,9 @@ export class FakeServer {
   readonly failures: (number | "offline" | "after")[] = [];
   /** Called once for each new `op_id`. */
   onMessage: ((text: string, mode: MessageMode) => void) | null = null;
+
+  /** The connections stay, but nothing comes any more. */
+  isDead = false;
 
   /** Called when a GET was answered, before the answer arrives. */
   beforeAnswer: (() => void) | null = null;
@@ -81,6 +85,7 @@ export class FakeServer {
   replay(event: LiveEvent): void {
     this.log.push(event);
     const message = this.message(this.log.length, event);
+    if (this.isDead) return;
     for (const stream of this.streams) stream.enqueue(message);
   }
 
@@ -99,7 +104,7 @@ export class FakeServer {
 
   append(id: string, text: string): void {
     const entry = this.entry(id);
-    this.publish({ event: "append", data: { entry: id, offset: textOf(entry)?.length ?? 0, text } });
+    this.publish({ event: "append", data: { entry: id, rev: entry.rev + 1, offset: textOf(entry)?.length ?? 0, text } });
   }
 
   /** Change an entry; the event carries all of it. */
@@ -155,7 +160,7 @@ export class FakeServer {
       case "append": {
         const entry = this.entry(event.data.entry);
         const text = (textOf(entry) ?? "") + event.data.text;
-        this.entries[entry.pos - 1] = { ...withText(entry, text), rev: entry.rev + 1 };
+        this.entries[entry.pos - 1] = { ...withText(entry, text), rev: event.data.rev };
         break;
       }
       case "session":
@@ -228,6 +233,10 @@ export class FakeServer {
   private stream(cursor: string, signal: AbortSignal | null): Response {
     const [epoch, seq] = cursor.split(".").map(Number);
     let controller: ReadableStreamDefaultController<Uint8Array>;
+    const ping = setInterval(() => {
+      if (!this.streams.has(controller)) clearInterval(ping);
+      else if (!this.isDead) controller.enqueue(PING);
+    }, 15_000);
     const body = new ReadableStream<Uint8Array>({
       start: (created) => {
         controller = created;

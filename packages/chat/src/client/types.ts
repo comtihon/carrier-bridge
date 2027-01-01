@@ -199,6 +199,8 @@ export type Entry =
 export interface Append {
   /** The id of the entry. */
   entry: string;
+  /** The `rev` of the entry with `text`. */
+  rev: number;
   /** Where `text` belongs, in UTF-16 units: what `length` of a string counts. */
   offset: number;
   text: string;
