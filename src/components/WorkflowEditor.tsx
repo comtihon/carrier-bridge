@@ -85,6 +85,8 @@ import { defaultDynamicConfig, isDynamicWorkflow, pickDynamicConfig } from "./dy
 import { DynamicStepFields } from "./dynamic/DynamicStepFields";
 import { GithubStepFields, PassthroughStepFields } from "./GithubStepFields";
 import { GithubTriggerFields } from "./GithubTriggerFields";
+import { IgnoreErrorsFields } from "./IgnoreErrorsFields";
+import { canIgnoreErrors, readIgnoreErrors } from "@/lib/ignoreErrors";
 import { EndRouteField } from "./EndRouteField";
 import { DanglingRoutesField } from "./DanglingRoutesField";
 import { type ApiRoute, edgePlaces, pickDanglingRoutes, pickEndRoutes, withEndRoutes } from "@/lib/endRoutes";
@@ -374,6 +376,7 @@ function serializeStep(config: EditableNodeConfig, strict = true): Record<string
       if (config.headers && Object.keys(config.headers).length) step.headers = config.headers;
       if (config.body    && Object.keys(config.body).length)    step.body    = config.body;
       if (config.output_key)                step.output_key = config.output_key;
+      if (config.ignore_http_errors)        step.ignore_http_errors = true;
       break;
     case "python":
       if (config.script_id)  step.script_id  = config.script_id;
@@ -512,6 +515,7 @@ function serializeStep(config: EditableNodeConfig, strict = true): Record<string
       if (config.passthrough) Object.assign(step, config.passthrough);
       break;
   }
+  if (canIgnoreErrors(config.type) && config.ignore_errors) step.ignore_errors = true;
   if (config.when) step.when = config.when;
   if (config.approvers?.length) step.approvers = config.approvers;
   if (config.max_loops !== undefined) step.max_loops = config.max_loops;
@@ -626,7 +630,8 @@ export function apiStepToConfig(step: Record<string, unknown>): EditableNodeConf
     limit:                step.limit as number | undefined,
     items:                step.items as string | undefined,
     skip_if_replied:      step.skip_if_replied as boolean | undefined,
-    ignore_errors:        step.ignore_errors as boolean | undefined,
+    ignore_errors:        readIgnoreErrors(step),
+    ignore_http_errors:   step.ignore_http_errors as boolean | undefined,
     sentry_actions:       step.type === "sentry_trigger" ? listOf(step.actions) : undefined,
     sentry_projects:      step.type === "sentry_trigger" ? listOf(step.projects) : undefined,
     sentry_levels:        step.type === "sentry_trigger" ? listOf(step.levels) : undefined,
@@ -3450,6 +3455,10 @@ function NodePropertiesPanel({ node, onChange, onDelete, readonly, pinned, onTog
         )}
         {config.type !== "github" && config.type !== "github_trigger" && isPassthroughStepType(config.type) && !isAddonNodeType(config.type) && (
           <PassthroughStepFields value={config.passthrough ?? {}} />
+        )}
+
+        {canIgnoreErrors(config.type) && (
+          <IgnoreErrorsFields config={config} disabled={readonly} onChange={(patch) => onChange(node.id, patch)} />
         )}
 
         {/* ── Slack add-on ───────────────────────────────────────────── */}

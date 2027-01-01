@@ -1209,6 +1209,8 @@ export interface EditableNodeConfig {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   headers?: Record<string, string>;
   body?: Record<string, string>;
+  /** An answer of 400 and above is a result {status, body} like any other. */
+  ignore_http_errors?: boolean;
   // ── python ────────────────────────────────────────────────────────────────
   code?: string;
   /** Library script to run instead of the inline `code` above. */
@@ -1280,7 +1282,7 @@ export interface EditableNodeConfig {
   items?: string;
   /** Do not post a reply whose exact text is already in the thread. */
   skip_if_replied?: boolean;
-  /** Capture provider errors under output_key instead of failing the run. */
+  /** Store an error under output_key and go on instead of failing the run. */
   ignore_errors?: boolean;
   // ── sentry_trigger (Sentry webhook trigger; needs the Sentry integration) ──
   /** Issue actions that start a run: created, unresolved (regression), resolved, assigned, ignored, triggered (alert rule). */
