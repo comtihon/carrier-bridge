@@ -38,8 +38,11 @@ export function Transcript({ state, target }: TranscriptProps) {
   const [builder] = useState(() => new RowBuilder());
   const rows = useMemo(() => builder.build(entries, open), [builder, entries, open]);
 
-  const toggle = useCallback((key: string) => {
-    setOpen((now) => (now.has(key) ? new Set([...now].filter((other) => other !== key)) : new Set([...now, key])));
+  const toggle = useCallback((id: string, row: string) => {
+    setOpen((now) => {
+      const keys = new Set([id, row]);
+      return now.has(id) ? new Set([...now].filter((key) => !keys.has(key))) : new Set([...now, ...keys]);
+    });
   }, []);
   const setDraft = useCallback((entry: string, draft: Given[]) => {
     setDrafts((now) => new Map([...now, [entry, draft]]));
@@ -170,7 +173,11 @@ export function Transcript({ state, target }: TranscriptProps) {
 interface RowViewProps {
   row: Row;
   isOpen: boolean;
-  onToggle: (key: string) => void;
+  /**
+   * With the key of the row: that of a single tool call becomes the key of the
+   * group when the next call comes, which then is as open as the call was.
+   */
+  onToggle: (id: string, row: string) => void;
   draft: readonly Given[];
   onDraft: (entry: string, draft: Given[]) => void;
 }
@@ -183,7 +190,7 @@ const RowView = memo(function RowView({ row, isOpen, onToggle, draft, onDraft }:
         entries={row.entries}
         isOpen={isOpen}
         onToggle={() => {
-          onToggle(row.key);
+          onToggle(row.key, row.key);
         }}
       />
     );
@@ -195,7 +202,7 @@ const RowView = memo(function RowView({ row, isOpen, onToggle, draft, onDraft }:
         entry={entry}
         isOpen={isOpen}
         onToggle={() => {
-          onToggle(entry.id);
+          onToggle(entry.id, row.key);
         }}
         draft={draft}
         onDraft={(changed) => {

@@ -139,6 +139,30 @@ test("folds tool calls in a row, and loads a long output on click", async () => 
   expect(await screen.findByText("all of the output")).toBeInTheDocument();
 });
 
+test("a tool call that was opened stays open when the next one makes a group of it", async () => {
+  const call = (title: string): Content => ({
+    kind: "tool",
+    title,
+    tool_kind: "read",
+    status: "completed",
+    input: `input of ${title}`,
+    output: "",
+    diff_files: [],
+  });
+  const server = withEntries(agent("hi"), call("first"));
+  await show(server);
+  fireEvent.click(await screen.findByRole("button", { name: /first/ }));
+  act(() => {
+    server.add(call("second"));
+  });
+  const group = await screen.findByRole("button", { name: "2 tool calls" });
+  expect(group).toHaveAttribute("aria-expanded", "true");
+  expect(screen.getByText("input of first")).toBeInTheDocument();
+  expect(screen.queryByText("input of second")).not.toBeInTheDocument();
+  fireEvent.click(group);
+  expect(screen.queryByText("input of first")).not.toBeInTheDocument();
+});
+
 test("a long text that grows after it was opened can be read to its new end", async () => {
   const server = withEntries({ kind: "agent", text: "beginning", is_open: true });
   const grow = (size: number, text: string) => {
