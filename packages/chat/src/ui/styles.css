@@ -1,0 +1,392 @@
+/* Everything is inside .carrier-chat and prefixed, so that it can live in the
+   page of a host; the web component puts it into a shadow root as well. */
+
+.carrier-chat {
+  --cc-bg: #ffffff;
+  --cc-raised: #f1f5f9;
+  --cc-text: #0f172a;
+  --cc-muted: #475569;
+  --cc-line: #cbd5e1;
+  --cc-accent: #0369a1;
+  --cc-on-accent: #ffffff;
+
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--cc-bg);
+  color: var(--cc-text);
+  font: 14px/1.5 system-ui, sans-serif;
+}
+
+.carrier-chat[data-theme="dark"] {
+  --cc-bg: #0f172a;
+  --cc-raised: #1e293b;
+  --cc-text: #e2e8f0;
+  --cc-muted: #94a3b8;
+  --cc-line: #334155;
+  --cc-accent: #7dd3fc;
+  --cc-on-accent: #0f172a;
+  color-scheme: dark;
+}
+
+/* The colours of the plan, used wherever a status is shown. */
+.carrier-chat [data-status] {
+  --cc-status: #cbd5e1;
+}
+.carrier-chat [data-status="in_progress"] {
+  --cc-status: #fde047;
+}
+.carrier-chat [data-status="done"] {
+  --cc-status: #86efac;
+}
+.carrier-chat [data-status="cancelled"] {
+  --cc-status: #fca5a5;
+}
+.carrier-chat [data-status="needs_human"] {
+  --cc-status: #fb923c;
+}
+
+.carrier-chat *,
+.carrier-chat *::before {
+  box-sizing: border-box;
+}
+.carrier-chat :is(h2, h4, p, ul, dl, dd, fieldset) {
+  margin: 0;
+}
+.carrier-chat :is(button, input, textarea) {
+  border: 1px solid var(--cc-line);
+  border-radius: 6px;
+  background: var(--cc-bg);
+  color: inherit;
+  font: inherit;
+}
+.carrier-chat button {
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.carrier-chat button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.carrier-chat :is(button, input, textarea, a, .cc-scroller, .cc-row):focus-visible {
+  outline: 2px solid var(--cc-accent);
+  outline-offset: -2px;
+}
+.carrier-chat a {
+  color: var(--cc-accent);
+}
+.carrier-chat [role="alert"] {
+  padding: 6px 12px;
+  border-left: 4px solid #dc2626;
+  background: var(--cc-raised);
+}
+
+.cc-status {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--cc-status);
+  color: #0f172a;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.cc-status[data-status="needs_human"] {
+  animation: cc-blink 1.2s ease-in-out infinite;
+}
+@keyframes cc-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cc-status[data-status="needs_human"] {
+    animation: none;
+    outline: 3px solid #c2410c;
+    outline-offset: 1px;
+  }
+}
+
+.cc-header {
+  display: grid;
+  gap: 2px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--cc-line);
+  overflow-wrap: anywhere;
+}
+.cc-title,
+.cc-progress,
+.cc-needs,
+.cc-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.cc-title h2 {
+  font-size: 16px;
+}
+.cc-needs {
+  font-weight: 600;
+}
+.cc-segments {
+  display: flex;
+  flex: 1 1 80px;
+  max-width: 320px;
+  gap: 2px;
+}
+.cc-segments > span {
+  flex: 1;
+  height: 6px;
+  border-radius: 2px;
+  background: var(--cc-status);
+}
+
+.cc-body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.cc-transcript {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.cc-scroller {
+  height: 100%;
+  overflow-y: auto;
+  /* The virtualizer keeps the place; the browser must not do it a second time. */
+  overflow-anchor: none;
+}
+.cc-sizer {
+  position: relative;
+}
+.cc-top {
+  position: absolute;
+  inset: 0 0 auto;
+  display: grid;
+  place-items: center;
+  height: 44px;
+}
+.cc-row {
+  position: absolute;
+  inset: 0 0 auto;
+  padding: 4px 12px;
+  overflow-wrap: anywhere;
+}
+.cc-down {
+  position: absolute;
+  right: 16px;
+  bottom: 12px;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.3);
+}
+
+.cc-user {
+  margin-left: 15%;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--cc-raised);
+}
+.cc-plain {
+  white-space: pre-wrap;
+}
+.cc-meta {
+  color: var(--cc-muted);
+  font-size: 12px;
+}
+.cc-fold {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+}
+.cc-fold::before {
+  content: "▸";
+  color: var(--cc-muted);
+}
+.cc-fold[aria-expanded="true"]::before {
+  content: "▾";
+}
+.cc-fold > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.cc-thought .cc-fold {
+  border-color: transparent;
+  color: var(--cc-muted);
+}
+.cc-tool-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cc-tool-body {
+  padding: 4px 12px 8px;
+  border-left: 2px solid var(--cc-line);
+}
+.cc-tool-body h4 {
+  color: var(--cc-muted);
+  font-size: 12px;
+}
+.cc-grouped {
+  margin-left: 16px;
+}
+.cc-output {
+  max-height: 320px;
+  margin: 0;
+  padding: 6px 8px;
+  overflow: auto;
+  border-radius: 6px;
+  background: var(--cc-raised);
+  font: 12px/1.5 ui-monospace, monospace;
+  white-space: pre-wrap;
+}
+.cc-asked {
+  display: grid;
+  gap: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--cc-line);
+  border-radius: 8px;
+}
+.cc-asked[data-open] {
+  border: 2px solid #ea580c;
+}
+.cc-asked fieldset {
+  display: grid;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+}
+.cc-asked input[type="text"] {
+  padding: 4px 8px;
+}
+.cc-asked legend,
+.cc-asked dt {
+  font-weight: 600;
+}
+.cc-option {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.cc-notice {
+  padding: 4px 12px;
+  border-left: 3px solid var(--cc-line);
+}
+.cc-notice[data-level="warning"] {
+  border-color: #d97706;
+}
+.cc-notice[data-level="error"] {
+  border-color: #dc2626;
+}
+.cc-markdown > :first-child {
+  margin-top: 0;
+}
+.cc-markdown > :last-child {
+  margin-bottom: 0;
+}
+.cc-markdown :is(p, ul, ol, pre, table) {
+  margin: 6px 0;
+}
+.cc-markdown :is(pre, code) {
+  border-radius: 4px;
+  background: var(--cc-raised);
+  font: 12px/1.5 ui-monospace, monospace;
+}
+.cc-markdown pre {
+  padding: 8px;
+  overflow-x: auto;
+}
+.cc-markdown :is(th, td) {
+  padding: 2px 8px;
+  border: 1px solid var(--cc-line);
+}
+.cc-markdown table {
+  border-collapse: collapse;
+}
+.cc-scroll-x {
+  overflow-x: auto;
+}
+
+.cc-plan {
+  width: 320px;
+  padding: 8px 12px;
+  overflow-y: auto;
+  border-left: 1px solid var(--cc-line);
+  background: var(--cc-bg);
+  overflow-wrap: anywhere;
+}
+.cc-plan ul {
+  display: grid;
+  gap: 4px;
+  padding: 0;
+  list-style: none;
+}
+.cc-plan ul ul {
+  margin-top: 4px;
+  padding-left: 12px;
+}
+.carrier-chat .cc-item {
+  border-left: 4px solid var(--cc-status);
+}
+.cc-details {
+  display: grid;
+  gap: 8px;
+  padding: 8px 12px;
+}
+.cc-details dl {
+  display: grid;
+  gap: 6px;
+}
+.cc-details dt {
+  color: var(--cc-muted);
+  font-size: 12px;
+}
+.cc-plan-toggle {
+  display: none;
+}
+
+/* By the width of the chat, not of the page: a host may show it in a panel. */
+@container (max-width: 720px) {
+  .cc-plan-toggle {
+    display: block;
+  }
+  .cc-plan {
+    display: none;
+  }
+  .cc-plan[data-open] {
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    display: block;
+    width: 100%;
+    border: 0;
+  }
+  .cc-user {
+    margin-left: 5%;
+  }
+}
+
+.cc-composer {
+  display: grid;
+  gap: 6px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--cc-line);
+}
+.cc-composer textarea {
+  width: 100%;
+  padding: 6px 10px;
+  resize: vertical;
+  /* Smaller, and iOS zooms the page in. */
+  font-size: 16px;
+}
+.carrier-chat .cc-primary {
+  border-color: var(--cc-accent);
+  background: var(--cc-accent);
+  color: var(--cc-on-accent);
+}

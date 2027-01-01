@@ -1,0 +1,78 @@
+import { createElement } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import type { GetToken, SessionView } from "../client";
+import { Chat } from "../ui";
+import styles from "../ui/styles.css?inline";
+
+/**
+ * `<carrier-chat base-url session-id theme locale>` with the property
+ * `getToken`. Events: `open-link` (`{ href }`; `preventDefault()` when the host
+ * opens it itself), `session-changed` and `needs-you` (the session).
+ */
+export class CarrierChat extends HTMLElement {
+  static readonly observedAttributes = ["base-url", "session-id", "theme", "locale"];
+
+  private root: Root | null = null;
+  private token: GetToken = () => null;
+  private send: typeof fetch | null = null;
+
+  get getToken(): GetToken {
+    return this.token;
+  }
+  set getToken(getToken: GetToken) {
+    this.token = getToken;
+    this.render();
+  }
+
+  /** Instead of the browser's, for the fake server. */
+  set fetch(send: typeof fetch) {
+    this.send = send;
+    this.render();
+  }
+
+  connectedCallback(): void {
+    const shadow = this.shadowRoot ?? this.attachShadow({ mode: "open" });
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(`:host { display: block; } ${styles}`);
+    shadow.adoptedStyleSheets = [sheet];
+    this.root = createRoot(shadow);
+    this.render();
+  }
+
+  disconnectedCallback(): void {
+    this.root?.unmount();
+    this.root = null;
+  }
+
+  attributeChangedCallback(): void {
+    this.render();
+  }
+
+  private render(): void {
+    const baseUrl = this.getAttribute("base-url");
+    const sessionId = this.getAttribute("session-id");
+    const locale = this.getAttribute("locale");
+    if (baseUrl === null || sessionId === null) {
+      this.root?.render(null);
+      return;
+    }
+    this.root?.render(
+      createElement(Chat, {
+        baseUrl,
+        sessionId,
+        getToken: this.token,
+        theme: this.getAttribute("theme") === "dark" ? "dark" : "light",
+        ...(locale !== null && { locale }),
+        ...(this.send && { fetch: this.send }),
+        onOpenLink: (href) => !this.emit("open-link", { href }),
+        onSessionChanged: (session: SessionView) => this.emit("session-changed", session),
+        onNeedsYou: (session: SessionView) => this.emit("needs-you", session),
+      }),
+    );
+  }
+
+  /** `false` when a listener called `preventDefault`. */
+  private emit(name: string, detail: unknown): boolean {
+    return this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, cancelable: true }));
+  }
+}

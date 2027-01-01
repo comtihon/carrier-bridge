@@ -1,0 +1,271 @@
+import { ApiError, SessionApi, sleep, type Host } from "./api";
+import { applyEvent, firstPos, hasNewer, hasOlder, INITIAL, joinNewer, joinOlder, lastPos, WINDOW } from "./state";
+import type { ChatState } from "./state";
+import type { Answer, Entry, LiveEvent, MessageMode } from "./types";
+
+const PAGE = 50;
+/** The most the server gives at once. */
+const MAX_PAGE = 100;
+const MAX_WAIT = 15_000;
+
+/** One open session: follows its live changes and holds a window of its transcript. */
+export class ChatStore {
+  private state: ChatState = INITIAL;
+  private readonly listeners = new Set<() => void>();
+  private readonly api: SessionApi;
+  private running: AbortController | null = null;
+  /** The page load in progress; there is one at a time. */
+  private page: AbortController | null = null;
+  private readonly reloading = new Set<string>();
+  /**
+   * Live changes since each request for entries was sent. The answer can be
+   * older than they are, so they are applied to it again.
+   */
+  private readonly since = new Set<LiveEvent[]>();
+  private cursor: string | null = null;
+
+  constructor(host: Host, session: string) {
+    this.api = new SessionApi(host, session);
+  }
+
+  readonly getState = (): ChatState => this.state;
+
+  readonly subscribe = (listener: () => void): (() => void) => {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  };
+
+  setHost(host: Host): void {
+    this.api.setHost(host);
+  }
+
+  /** Load the session and follow it until `stop`. */
+  start(): void {
+    this.running?.abort();
+    this.running = new AbortController();
+    this.set({ connection: "connecting", error: null });
+    void this.follow(this.running.signal);
+  }
+
+  stop(): void {
+    this.running?.abort();
+    this.page?.abort();
+  }
+
+  sendMessage(text: string, mode: MessageMode): Promise<void> {
+    return this.api.sendMessage(text, mode);
+  }
+
+  answer(entry: string, answer: Answer): Promise<void> {
+    return this.api.answer(entry, answer);
+  }
+
+  interrupt(): Promise<void> {
+    return this.api.interrupt();
+  }
+
+  wholeText(entry: string, signal?: AbortSignal): Promise<string> {
+    return this.api.wholeText(entry, signal);
+  }
+
+  /** The user looks at the end of what is loaded. */
+  reachEnd(): void {
+    if (hasNewer(this.state)) void this.loadNewer();
+    else if (!this.state.following) this.set({ following: true, seenTo: this.state.newest });
+  }
+
+  leaveEnd(): void {
+    if (this.state.following) this.set({ following: false, seenTo: this.state.newest });
+  }
+
+  async loadOlder(): Promise<void> {
+    if (this.page || !hasOlder(this.state)) return;
+    const first = firstPos(this.state);
+    await this.load("older", (signal) => this.api.entries("before", first, PAGE, signal), joinOlder);
+  }
+
+  async loadNewer(): Promise<void> {
+    if (this.page || !hasNewer(this.state)) return;
+    const last = lastPos(this.state);
+    await this.load("newer", (signal) => this.api.entries("after", last, PAGE, signal), joinNewer);
+    // More may have come meanwhile, and nobody scrolls at the end.
+    if (this.state.following && lastPos(this.state) > last) await this.loadNewer();
+  }
+
+  /** Back to the newest entries, wherever the window is. */
+  async jumpToEnd(): Promise<void> {
+    if (hasNewer(this.state)) {
+      const end = this.state.newest + 1;
+      const isDone = await this.load(
+        "jump",
+        (signal) => this.api.entries("before", end, MAX_PAGE, signal),
+        (state, entries) => ({ ...state, entries, following: true, seenTo: state.newest }),
+      );
+      if (!isDone) return;
+    }
+    this.reachEnd();
+  }
+
+  /** Make `pos` part of the window. `false` when it could not be loaded. */
+  async jumpTo(pos: number): Promise<boolean> {
+    this.leaveEnd();
+    if (pos >= firstPos(this.state) && pos <= lastPos(this.state)) return true;
+    const after = Math.max(0, pos - PAGE / 2);
+    return this.load(
+      "jump",
+      (signal) => this.api.entries("after", after, MAX_PAGE, signal),
+      (state, entries) => (entries.length > 0 ? { ...state, entries } : state),
+    );
+  }
+
+  private set(change: Partial<ChatState>): void {
+    this.state = { ...this.state, ...change };
+    for (const listener of this.listeners) listener();
+  }
+
+  private async follow(signal: AbortSignal): Promise<void> {
+    // Connections in a row that brought nothing.
+    let failures = 0;
+    const isStopped = () => signal.aborted;
+    while (!isStopped()) {
+      try {
+        const cursor = this.cursor ?? (await this.loadSnapshot(signal));
+        for await (const batch of this.api.events(cursor, signal)) {
+          if (isStopped()) return;
+          if (batch.events.some((event) => event.event === "reset")) {
+            this.cursor = null;
+            break;
+          }
+          if (this.state.connection !== "live") this.set({ connection: "live", error: null });
+          if (batch.events.length > 0) failures = 0;
+          this.receive(batch.events);
+          this.cursor = batch.cursor ?? this.cursor;
+        }
+      } catch (error) {
+        if (isStopped()) return;
+        if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
+          this.set({ connection: "failed", error: error.message });
+          return;
+        }
+        this.set({ connection: "offline", error: messageOf(error) });
+      }
+      failures++;
+      // The first time at once: a restart or a reset is no reason to wait.
+      if (failures > 1) await sleep(Math.min(250 * 2 ** failures, MAX_WAIT) * (0.75 + Math.random() / 2), signal);
+    }
+  }
+
+  private async loadSnapshot(signal: AbortSignal): Promise<string> {
+    const { session, plan, entries, cursor } = await this.api.snapshot(signal);
+    signal.throwIfAborted();
+    const newest = entries.at(-1)?.pos ?? 0;
+    const isReading = !this.state.following && this.state.entries.length > 0;
+    this.set({ session, plan, newest });
+    if (isReading) {
+      // Keep the place, but load it again: changes to it may have been missed.
+      await this.load("jump", (page) => this.sameWindow(page), (state, again) => ({ ...state, entries: again }));
+    } else {
+      this.page?.abort();
+      this.set({ entries: entries.slice(-WINDOW), seenTo: newest });
+    }
+    signal.throwIfAborted();
+    this.cursor = cursor;
+    return cursor;
+  }
+
+  private async sameWindow(signal: AbortSignal): Promise<Entry[]> {
+    const last = lastPos(this.state);
+    const entries: Entry[] = [];
+    let after = firstPos(this.state) - 1;
+    while (after < last) {
+      const page = await this.api.entries("after", after, Math.min(last - after, MAX_PAGE), signal);
+      entries.push(...page);
+      const reached = page.at(-1)?.pos;
+      if (reached === undefined) break;
+      after = reached;
+    }
+    return entries;
+  }
+
+  private receive(events: LiveEvent[]): void {
+    if (events.length === 0) return;
+    for (const missed of this.since) missed.push(...events);
+    let next = this.state;
+    const reload: Entry[] = [];
+    let isIncomplete = false;
+    for (const event of events) {
+      const applied = applyEvent(next, event);
+      next = applied.state;
+      if (applied.reload) reload.push(applied.reload);
+      isIncomplete ||= applied.hole ?? false;
+    }
+    // One change for all of them, so that they are drawn once.
+    if (next !== this.state) this.set(next);
+    for (const entry of reload) void this.reload(entry);
+    if (isIncomplete) void this.loadNewer();
+  }
+
+  /** Text of `entry` is missing. */
+  private async reload({ id, pos }: Entry): Promise<void> {
+    if (this.reloading.has(id)) return;
+    this.reloading.add(id);
+    try {
+      await this.withMissed(
+        () => this.api.entries("after", pos - 1, 1, this.running?.signal),
+        (entries) => {
+          this.receive(entries.map((data) => ({ event: "entry", data })));
+        },
+      );
+    } catch (error) {
+      if (!this.running?.signal.aborted) this.set({ error: messageOf(error) });
+    } finally {
+      this.reloading.delete(id);
+    }
+  }
+
+  private async load(
+    loading: NonNullable<ChatState["loading"]>,
+    request: (signal: AbortSignal) => Promise<Entry[]>,
+    join: (state: ChatState, entries: Entry[]) => ChatState,
+  ): Promise<boolean> {
+    this.page?.abort();
+    const page = new AbortController();
+    this.page = page;
+    this.set({ loading, error: null });
+    let isDone = false;
+    try {
+      await this.withMissed(
+        () => request(page.signal),
+        (entries) => {
+          page.signal.throwIfAborted();
+          this.set(join(this.state, entries));
+        },
+      );
+      isDone = true;
+    } catch (error) {
+      if (!page.signal.aborted) this.set({ error: messageOf(error) });
+    }
+    if (this.page === page) {
+      this.page = null;
+      this.set({ loading: null });
+    }
+    return isDone;
+  }
+
+  private async withMissed(request: () => Promise<Entry[]>, take: (entries: Entry[]) => void): Promise<void> {
+    const missed: LiveEvent[] = [];
+    this.since.add(missed);
+    try {
+      const entries = await request();
+      this.since.delete(missed);
+      take(entries);
+      this.receive(missed);
+    } finally {
+      this.since.delete(missed);
+    }
+  }
+}
+
+function messageOf(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

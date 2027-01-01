@@ -4,6 +4,7 @@ node_modules/
 # build output
 .next/
 out/
+packages/*/dist/
 
 # env files (keep example, ignore actual secrets)
 .env
