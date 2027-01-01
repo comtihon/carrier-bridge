@@ -117,6 +117,26 @@ test("folds tool calls in a row, and loads a long output on click", async () => 
   expect(await screen.findByText("all of the output")).toBeInTheDocument();
 });
 
+test("a long text that grows after it was opened can be read to its new end", async () => {
+  const server = withEntries({ kind: "agent", text: "beginning", is_open: true });
+  const grow = (size: number, text: string) => {
+    server.wholeTexts.set("e1", text);
+    server.change("e1", (entry) => ({ ...entry, blob: { key: "k", size } }));
+  };
+  grow(70_000, "first part");
+  await show(server);
+  fireEvent.click(await screen.findByRole("button", { name: "Show all (69 KB)" }));
+  await screen.findByText("first part");
+  expect(screen.queryByRole("button", { name: /^Show/ })).not.toBeInTheDocument();
+  act(() => {
+    grow(90_000, "first part, second part");
+  });
+  const more = await screen.findByRole("button", { name: "Show what was added" });
+  expect(screen.getByText("first part")).toBeInTheDocument();
+  fireEvent.click(more);
+  expect(await screen.findByText("first part, second part")).toBeInTheDocument();
+});
+
 test("the plan shows every status as a word, and the details of an item on click", async () => {
   await show(played());
   const plan = screen.getByRole("complementary", { name: "Plan" });

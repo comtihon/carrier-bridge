@@ -121,16 +121,34 @@ export class SessionApi {
       if (token !== null) headers.set("Authorization", `Bearer ${token}`);
       return send(url, { ...init, headers });
     };
-    const token = await getToken();
+    const { signal } = init;
+    const token = await unlessAborted(getToken(), signal);
     let response = await sendWith(token);
     if (response.status === 401) {
       // It may have expired on the way. The same one again would be of no use.
-      const renewed = await getToken();
+      const renewed = await unlessAborted(getToken(), signal);
       if (renewed !== token) response = await sendWith(renewed);
     }
     if (!response.ok) throw new ApiError(response.status, await errorText(response));
     return response;
   }
+}
+
+/** The host's `getToken` knows no signal, and may wait for its user. */
+async function unlessAborted<T>(work: T | Promise<T>, signal: AbortSignal | null | undefined): Promise<T> {
+  if (!signal) return work;
+  signal.throwIfAborted();
+  return new Promise((resolve, reject) => {
+    const stop = () => {
+      reject(signal.reason as Error);
+    };
+    signal.addEventListener("abort", stop, { once: true });
+    void Promise.resolve(work)
+      .then(resolve, reject)
+      .finally(() => {
+        signal.removeEventListener("abort", stop);
+      });
+  });
 }
 
 async function errorText(response: Response): Promise<string> {

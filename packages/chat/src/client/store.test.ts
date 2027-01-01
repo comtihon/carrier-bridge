@@ -193,6 +193,29 @@ test("a connection that only looks alive is replaced", async () => {
   expect(streams()).toBe(2);
 });
 
+test("a proxy that ends quiet connections again and again causes no longer waits", async () => {
+  const server = new FakeServer(longSession(3));
+  await open(server);
+  const streams = () => server.requests.filter((path) => path.startsWith("/events")).length;
+  for (let n = 2; n < 9; n++) {
+    await vi.advanceTimersByTimeAsync(30_000);
+    server.hangUp();
+    await vi.advanceTimersByTimeAsync(200);
+    expect(streams()).toBe(n);
+  }
+});
+
+test("a page whose token never comes does not block the chat for ever", async () => {
+  let isStuck = false;
+  const getToken = () => (isStuck ? new Promise<null>(() => undefined) : null);
+  await open(new FakeServer(longSession(300)), { getToken });
+  isStuck = true;
+  const loading = store.loadOlder();
+  store.stop();
+  await loading;
+  expect(store.getState().loading).toBeNull();
+});
+
 test("a reset loads the session again and keeps the reading place", async () => {
   const server = new FakeServer(longSession(400));
   await open(server);

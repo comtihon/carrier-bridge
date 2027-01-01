@@ -89,6 +89,12 @@ export class FakeServer {
     for (const stream of this.streams) stream.enqueue(message);
   }
 
+  /** End every event stream without an error, as a proxy does with idle ones. */
+  hangUp(): void {
+    for (const stream of this.streams) stream.close();
+    this.streams.clear();
+  }
+
   /** What `change` publishes is stored, but no client hears of it. */
   skip(change: () => void): void {
     this.isSkipping = true;

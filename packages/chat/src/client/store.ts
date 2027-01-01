@@ -126,10 +126,11 @@ export class ChatStore {
   }
 
   private async follow(signal: AbortSignal): Promise<void> {
-    // Connections in a row that brought nothing.
+    // Connections in a row that brought nothing and did not last.
     let failures = 0;
     const isStopped = () => signal.aborted;
     while (!isStopped()) {
+      const began = Date.now();
       try {
         const cursor = this.cursor ?? (await this.loadSnapshot(signal));
         for await (const batch of this.api.events(cursor, signal)) {
@@ -151,6 +152,7 @@ export class ChatStore {
         }
         this.set({ connection: "offline", error: messageOf(error) });
       }
+      if (Date.now() - began > MAX_WAIT) failures = 0;
       failures++;
       // The first time at once: a restart or a reset is no reason to wait.
       if (failures > 1) await sleep(Math.min(250 * 2 ** failures, MAX_WAIT) * (0.75 + Math.random() / 2), signal);
