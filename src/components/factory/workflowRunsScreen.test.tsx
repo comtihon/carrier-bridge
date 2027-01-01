@@ -189,6 +189,20 @@ describe("pressing", () => {
     expect(await screen.findByRole("dialog", { name: "Request r0" })).toBeInTheDocument();
   });
 
+  it("a step opened again has the runs that came since", async () => {
+    runs = [makeRun("old", { tests: "finished" }, { status: "completed" })];
+    show();
+    for (const [name, all] of [["Request old", 1], ["Request new", 2]] as const) {
+      fireEvent.click(await run("Tests: runs that passed it"));
+      const dialog = await screen.findByRole("dialog", { name: "Runs that passed Tests" });
+      expect(await within(dialog).findByRole("button", { name })).toBeInTheDocument();
+      expect(await within(dialog).findByText(`Searched all ${all} runs of this workflow.`)).toBeInTheDocument();
+      fireEvent.keyDown(document, { key: "Escape" });
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+      runs.push(makeRun("new", { tests: "finished" }, { status: "completed" }));
+    }
+  });
+
   it("a step of a workflow with many runs says that only a part was searched, until asked for more", async () => {
     runs = Array.from({ length: 250 }, (_, i) => makeRun(`r${i}`, { plan: "finished", tests: i === 240 ? "finished" : "pending" }, { status: "completed" }));
     show();

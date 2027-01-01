@@ -159,8 +159,7 @@ describe("finished runs", () => {
   });
 
   it("lie in the tray of how they ended", () => {
-    expect(trayOf({ status: "completed", outcome: "completed_with_errors" })).toBe("succeeded");
-    expect(trayOf({ status: "completed", outcome: "failed" })).toBe("failed");
+    expect(trayOf({ status: "completed" })).toBe("succeeded");
     for (const status of ["failed", "cancelled", "rejected"] as const) expect(trayOf({ status })).toBe("failed");
   });
 

@@ -222,9 +222,13 @@ export function keepKeys(before: readonly RunSpot[], now: readonly RunSpot[]): R
 
 export type FinishTray = "succeeded" | "failed";
 
-/** The tray at Finish; a stopped run (cancelled, rejected) lies with the failed ones. */
-export function trayOf(run: Pick<WorkflowRun, "status" | "outcome">): FinishTray {
-  return run.status === "completed" && run.outcome !== "failed" ? "succeeded" : "failed";
+/**
+ * The tray at Finish; a stopped run (cancelled, rejected) lies with the failed
+ * ones. By status, like the totals and the filters of the backend: a run that
+ * is `completed` has reached its end, at worst `completed_with_errors`.
+ */
+export function trayOf(run: Pick<WorkflowRun, "status">): FinishTray {
+  return run.status === "completed" ? "succeeded" : "failed";
 }
 
 /** How many of the given runs failed at each step. */

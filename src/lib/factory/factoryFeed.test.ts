@@ -102,10 +102,10 @@ describe("readFactory", () => {
     expect([ids(next.unfinished), ids(next.finished.failed)]).toEqual([["a"], []]);
   });
 
-  it("sorts by how a run ended, not by its status alone", async () => {
-    stored = [makeRun("a", {}, { status: "completed", outcome: "failed" }), makeRun("b", {}, { status: "completed", outcome: "completed_with_errors" })];
+  it("has a run that carried on past a failed step among the succeeded ones, where it is counted", async () => {
+    stored = [makeRun("b", {}, { status: "completed", outcome: "completed_with_errors" })];
     const { finished } = await readFactory("wf");
-    expect([ids(finished.succeeded), ids(finished.failed)]).toEqual([["b"], ["a"]]);
+    expect([ids(finished.succeeded), ids(finished.failed), finished.totals.completed]).toEqual([["b"], [], 1]);
   });
 
   it("leaves a run where it was while nobody knows what became of it, and lets a deleted one go", async () => {

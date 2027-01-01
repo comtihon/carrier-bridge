@@ -39,14 +39,15 @@ export function useRunPage({ workflowId, page, pageSize, status, search }: {
 /**
  * The newest runs of a workflow for a search in the browser, more of them on
  * request, and with them what the backend finds by input in all runs: no single
- * question to it covers date, name, input and step. Read once, when asked for.
+ * question to it covers date, name, input and step. Read each time the list is opened.
  */
 export function useRecentRuns(workflowId: string, search: string) {
   const asked = useSettled(search.trim());
   const recent = useSWRInfinite<PaginatedRunsResponse, unknown>(
     (index, before) => (before && (before as PaginatedRunsResponse).runs.length < PAGE ? null : ["workflow-recent-runs", workflowId, index]),
     ([, , index]: [string, string, number]) => listWorkflowRuns(PAGE, index * PAGE, workflowId),
-    { revalidateOnFocus: false, revalidateFirstPage: false },
+    // Looking further back reads only the new page, opening the list again reads all of them.
+    { revalidateOnFocus: false, revalidateFirstPage: false, revalidateOnMount: true },
   );
   const byInput = useSWR<PaginatedRunsResponse, unknown>(
     asked ? ["workflow-runs-by-input", workflowId, asked] : null,

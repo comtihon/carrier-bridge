@@ -26,7 +26,7 @@ function spotNote(spot: RunSpot, now: number): string | null {
 }
 
 /** What a finished run ended as, where the tray alone does not say it. */
-const endedAs = (run: WorkflowRun) => (trayOf(run) === "succeeded" ? "succeeded" : run.status === "completed" ? "failed" : run.status);
+const endedAs = (run: WorkflowRun) => (trayOf(run) === "succeeded" ? "succeeded" : run.status);
 
 /**
  * The runs on the factory. One layer above the stations rather than parts of them,
