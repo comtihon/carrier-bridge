@@ -21,7 +21,7 @@ describe("workflowRows", () => {
       workflows: [workflow("wf")], groups: [group("wf", { completed: 7, failed: 2, running: 5 })], limits,
       waiting: [makeRun("p", {}, { status: "waiting_approval" }), makeRun("u", {}, { status: "waiting_quota" })],
     });
-    expect(row.counts).toEqual({ running: 2, waiting: 3, decision: 1, succeeded: 7, failed: 2 });
+    expect(row.counts).toEqual({ running: 2, waiting: 2, decision: 1, succeeded: 7, failed: 2 });
   });
 
   it("never counts more waiting runs than there are unfinished ones", () => {

@@ -4,17 +4,15 @@ import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronsDown, ChevronUp, X } from "lucide-react";
 import { clsx } from "clsx";
 import { RunDecision } from "./RunDecision";
+import { RunFields, RunValue, shownFields } from "./RunValue";
 import { StepChange } from "./StepChange";
 import { StepStatusReason } from "./StepStatusReason";
 import { StepWaitNotice } from "./StepWaitNotice";
-import { StoredOutputRef } from "./StoredOutputRef";
 import { TracePanel } from "./TracePanel";
-import { MarkdownView } from "./Markdown";
 import { CombinedPartsList } from "./workflow-canvas/nodes/CombinedPartsList";
 import type { useRunTrace } from "@/hooks/useRunTrace";
 import { restartFromStep } from "@/lib/api";
 import { formatTokensK } from "@/lib/formatTokens";
-import { isOutputRef } from "@/lib/outputRef";
 import { needsDecision, type EditableNodeConfig, type WorkflowRun } from "@/lib/types";
 
 const STEP_TYPE_LABELS: Record<string, string> = {
@@ -98,25 +96,15 @@ function LiveProgressView({ progress, title = "Full context" }: { progress: stri
 }
 
 /** What the step was given. Folded: it is often long, and the output is what people look for first. */
-function StepInput({ input, renderValue }: {
-  input: Record<string, unknown> | null | undefined;
-  renderValue: (value: unknown) => React.ReactNode;
-}) {
-  const entries = Object.entries(input ?? {}).filter(([key, value]) => !key.startsWith("_") && value !== null && value !== "");
-  if (entries.length === 0) return null;
+function StepInput({ input }: { input: Record<string, unknown> | null | undefined }) {
+  const fields = shownFields(input);
+  if (fields.length === 0) return null;
   return (
-    <details className="group">
+    <details>
       <summary className="cursor-pointer text-[10px] text-slate-500 hover:text-slate-300 uppercase font-medium tracking-wide">
-        Input ({entries.length} {entries.length === 1 ? "field" : "fields"})
+        Input ({fields.length} {fields.length === 1 ? "field" : "fields"})
       </summary>
-      <div className="mt-2 space-y-2">
-        {entries.map(([key, value]) => (
-          <div key={key}>
-            <p className="text-[10px] text-slate-500 font-mono mb-0.5">{key}</p>
-            {renderValue(value)}
-          </div>
-        ))}
-      </div>
+      <div className="mt-2"><RunFields fields={fields} /></div>
     </details>
   );
 }
@@ -196,20 +184,6 @@ export function StepDetail({
   const agentProgress = step.type === "agent"
     ? (run.intermediate_outputs as Record<string, unknown> | undefined)?.[`_agent_progress_${step.id}`] as string[] | undefined
     : undefined;
-
-  const renderValue = (value: unknown) => {
-    if (isOutputRef(value)) {
-      return <StoredOutputRef value={value} />;
-    }
-    if (typeof value === "string") {
-      return <MarkdownView text={value} />;
-    }
-    return (
-      <pre className="text-xs text-slate-200 whitespace-pre-wrap wrap-break-word bg-slate-800/60 rounded-lg px-3 py-2 max-h-64 overflow-y-auto">
-        {JSON.stringify(value, null, 2)}
-      </pre>
-    );
-  };
 
   return (
     <div className="rounded-xl border border-slate-700 bg-slate-900/80">
@@ -295,7 +269,7 @@ export function StepDetail({
         {step.type === "agent" && !["finished", "failed", "skipped"].includes(step.status ?? "") && (
           <StepWaitNotice state={run.intermediate_outputs} stepId={step.id} />
         )}
-        <StepInput input={step.input} renderValue={renderValue} />
+        <StepInput input={step.input} />
         {step.status === "running" && (() => {
           const progress = (run.intermediate_outputs as Record<string, unknown>)?.[`_agent_progress_${step.id}`] as string[] | undefined;
           const liveTokens = (run.intermediate_outputs as Record<string, unknown>)?.[`_live_token_usage_${step.id}`] as { input_tokens?: number; output_tokens?: number; total_tokens?: number } | undefined;
@@ -376,7 +350,7 @@ export function StepDetail({
                     <p className="text-[10px] text-slate-500 font-mono mb-1">{displayKey}</p>
                   )}
                   <StepChange value={value} />
-                  {renderValue(value)}
+                  <RunValue value={value} />
                 </div>
               );
             })}
@@ -400,14 +374,7 @@ export function StepDetail({
               {showAll ? "Hide" : "Show"} full context ({allEntries.length} fields)
             </button>
             {showAll && (
-              <div className="mt-2 space-y-2">
-                {allEntries.map(([k, v]) => (
-                  <div key={k}>
-                    <p className="text-[10px] text-slate-500 font-mono mb-0.5">{k}</p>
-                    {renderValue(v)}
-                  </div>
-                ))}
-              </div>
+              <div className="mt-2"><RunFields fields={allEntries} /></div>
             )}
           </div>
         )}

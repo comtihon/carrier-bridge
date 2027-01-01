@@ -30,7 +30,7 @@ type Route = ConcurrencyLimit[];
 const isBlocked = (limit: ConcurrencyLimit) => limit.used >= limit.limit || limit.queue.length > 0;
 
 /** Who waits and holds, in words; `workflowId` is the workflow on screen. */
-export function loadWords(limit: ConcurrencyLimit, workflowId: string): string {
+function loadWords(limit: ConcurrencyLimit, workflowId: string): string {
   const parts = [`${limit.used} of ${limit.limit} in use`];
   if (limit.queue.length > 0) parts.push(`${limit.queue.length} waiting`);
   const hidden = limit.queue.filter((waiter) => waiter.hidden).length;
@@ -40,7 +40,7 @@ export function loadWords(limit: ConcurrencyLimit, workflowId: string): string {
   return parts.join(", ");
 }
 
-export function limitLoad(limit: ConcurrencyLimit, workflowId: string): StepLoad {
+function limitLoad(limit: ConcurrencyLimit, workflowId: string): StepLoad {
   return {
     level: limit.queue.length > 0 ? "jammed" : isBlocked(limit) ? "full" : "free",
     words: loadWords(limit, workflowId),

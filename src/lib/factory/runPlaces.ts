@@ -94,7 +94,7 @@ function lastVisited(run: WorkflowRun): string | null {
 }
 
 /** "Needs you", unless the backend says that the decision is somebody else's. */
-export function decisionWords(run: Pick<WorkflowRun, "can_approve">): string {
+function decisionWords(run: Pick<WorkflowRun, "can_approve">): string {
   return run.can_approve === false ? "Needs approval" : "Needs you";
 }
 

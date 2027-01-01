@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { makeLimit, makeNode, makeRun, makeWorkflow, waiter } from "@/test/factoryFixtures";
 import type { EditableNodeConfig } from "@/lib/types";
-import { finishStation, placeChips, planFactory, visibleSpots, STATION_WIDTH, type FactoryPlan } from "./factoryLayout";
+import { finishStation, firstViewport, placeChips, planFactory, visibleSpots, STATION_WIDTH, type FactoryPlan } from "./factoryLayout";
 import { ELSEWHERE, START, placeRuns } from "./runPlaces";
 
 const at = (plan: FactoryPlan, id: string) => plan.stations.find((s) => s.id === id)!;
@@ -50,6 +50,47 @@ describe("planFactory", () => {
     expect(at(plan, "a").x).toBeLessThan(at(plan, "b").x);
     expect(at(plan, "b").y).toBeLessThan(at(plan, "a").y);
     expect(at(plan, "c").y).toBeGreaterThan(at(plan, "a").y);
+  });
+
+  it("puts steps nobody arranged in stages, parallel ones below each other", () => {
+    const plan = planFactory(makeWorkflow(["a", "b", "c", "d"], ["a>b", "a>c", "b>d", "c>d", "d>a"]));
+    expectNoOverlap(plan);
+    const xs = ["a", "b", "c", "d"].map((id) => at(plan, id).x);
+    expect(xs[0]).toBeLessThan(xs[1]);
+    expect(xs[1]).toBe(xs[2]);
+    expect(xs[2]).toBeLessThan(xs[3]);
+    expect(at(plan, "a").y).toBe(at(plan, "d").y);
+  });
+
+  it("leads ways back below the stations they pass, each on its own height", () => {
+    const plan = planFactory(makeWorkflow(["a", "b", "c"], ["a>b", "b>c", "c>a", "b>a"]));
+    const below = (id: string) => plan.belts.find((b) => b.id === id)?.below;
+    const bottom = at(plan, "b").y + at(plan, "b").height;
+    expect(below("a>b")).toBeUndefined();
+    expect(below("c>a")).toBeGreaterThan(bottom);
+    expect(below("b>a")).toBeGreaterThan(bottom);
+    expect(below("b>a")).not.toBe(below("c>a"));
+  });
+});
+
+describe("firstViewport", () => {
+  const short = planFactory(makeWorkflow(["a"]));
+  const long = planFactory(makeWorkflow(["a", "b", "c", "d", "e", "f"], ["a>b", "b>c", "c>d", "d>e", "e>f"]));
+
+  it("shows all of a small factory, in the middle and never enlarged", () => {
+    const { x, zoom } = firstViewport(short, new Set(), 1600, 900);
+    expect(zoom).toBe(1);
+    const left = at(short, START).x * zoom + x;
+    const right = (at(short, finishStation("failed")).x + STATION_WIDTH) * zoom + x;
+    expect(left).toBeCloseTo(1600 - right);
+  });
+
+  it("begins at Start, readable, where not all of it fits", () => {
+    const { x, y, zoom } = firstViewport(long, new Set(), 375, 600);
+    expect(zoom).toBeGreaterThanOrEqual(0.65);
+    const start = at(long, START);
+    expect(start.x * zoom + x).toBeCloseTo(24);
+    expect(start.y * zoom + y).toBeGreaterThanOrEqual(0);
   });
 });
 
