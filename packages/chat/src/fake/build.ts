@@ -61,6 +61,7 @@ export function makeSession(plan: Plan, more: Partial<SessionView> = {}): Sessio
     agent: { id: "claude", model: null, effort: null },
     state: "idle",
     last_seen: {},
+    open_entries: [],
     created_at: at,
     updated_at: at,
     rev: 1 + plan.rev,

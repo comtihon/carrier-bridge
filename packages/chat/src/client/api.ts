@@ -162,8 +162,8 @@ async function errorText(response: Response): Promise<string> {
   return `The server answered ${response.status}`;
 }
 
-/** Not `randomUUID`: that exists only on https pages, and carrier may be on a LAN without it. */
-function newOpId(): string {
+/** An id for one operation, however often it is sent. Not `randomUUID`: that exists only on https pages, and carrier may be on a LAN without it. */
+export function newOpId(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 

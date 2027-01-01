@@ -147,7 +147,7 @@ export class ChatStore {
       } catch (error) {
         if (isStopped()) return;
         if (error instanceof ApiError && (error.status === 403 || error.status === 404)) {
-          this.set({ connection: "failed", error: error.message });
+          this.set({ connection: error.status === 404 ? "missing" : "failed", error: error.message });
           return;
         }
         this.set({ connection: "offline", error: messageOf(error) });

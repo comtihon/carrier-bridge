@@ -261,6 +261,15 @@ test("a locale the browser does not know is no reason to show nothing", async ()
   expect(await screen.findByText("hello")).toBeVisible();
 });
 
+test("says that a session does not exist, and offers nothing for it", async () => {
+  const server = withEntries(agent("hi"));
+  server.failures.push(404);
+  render(<Chat baseUrl="http://fake" sessionId="other" getToken={() => null} fetch={server.fetch} />);
+  expect(await screen.findByRole("alert")).toHaveTextContent("This session does not exist.");
+  expect(screen.queryByText("Loading…")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button")).not.toBeInTheDocument();
+});
+
 test("a message waits for the turn or interrupts it", async () => {
   const server = withEntries(agent("hi"));
   server.setState("working");
