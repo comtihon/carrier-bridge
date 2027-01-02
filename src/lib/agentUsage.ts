@@ -100,6 +100,13 @@ export function isConfigurableBuiltin(a: { builtin?: boolean; managed_by?: strin
   return a?.builtin === true && !!a.managed_by;
 }
 
+/** What the list says about a built-in agent when the pointer rests on it. */
+export function builtinHint(a: { builtin?: boolean; managed_by?: string | null }): string {
+  return isConfigurableBuiltin(a)
+    ? "Built into carrier. Its name, description, roles and prompt are updated with carrier; machine, model and additional instructions are yours to set."
+    : "Built into carrier: any provider and model, on the workflow owner's runtime or inside carrier. Auto-workflows fall back to it when no pool agent fits. Read-only.";
+}
+
 /** Users' agents first (in the order given), the built-in one last. */
 export function builtinLast<T extends { id: string; builtin?: boolean }>(agents: T[]): T[] {
   return [...agents.filter((a) => !isBuiltinAgent(a)), ...agents.filter(isBuiltinAgent)];
