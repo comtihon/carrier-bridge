@@ -1,9 +1,12 @@
 "use client";
 
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { getUserManager, login, returnHash } from "@/lib/oidc";
+import {
+  getSignInStatus, getUserManager, keepSignedIn, login, resumeSignIn, returnHash, subscribeSignIn,
+} from "@/lib/oidc";
 import { AUTH_ENABLED } from "@/lib/config";
 import { initSentry } from "@/lib/sentry";
+import { SignedOut, SignInEnded } from "./SignInNotice";
 
 type AuthState = "loading" | "authenticated" | "redirecting";
 
@@ -17,6 +20,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
   // The prerendered page knows nothing of config.js, so it cannot tell whether
   // sign-in is on. The first render in the browser has to match it: empty.
   const hydrated = useSyncExternalStore(noSubscription, () => true, () => false);
+
+  const signIn = useSyncExternalStore(subscribeSignIn, getSignInStatus, getSignInStatus);
 
   // Error reporting starts before auth so login failures are reported too.
   // No-op (and no SDK download) unless config.js sets a Sentry DSN.
@@ -40,8 +45,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      const user = await getUserManager().getUser();
-      if (user && !user.expired) {
+      if (await resumeSignIn()) {
         setAuthState("authenticated");
       } else {
         setAuthState("redirecting");
@@ -52,9 +56,19 @@ export function Providers({ children }: { children: React.ReactNode }) {
     initAuth();
   }, []);
 
+  useEffect(() => {
+    if (AUTH_ENABLED && authState === "authenticated") return keepSignedIn();
+  }, [authState]);
+
   if (!hydrated || authState === "loading" || authState === "redirecting") {
     return null;
   }
 
-  return <>{children}</>;
+  if (signIn === "signed-out") return <SignedOut />;
+  return (
+    <>
+      {signIn === "ended" && <SignInEnded />}
+      {children}
+    </>
+  );
 }

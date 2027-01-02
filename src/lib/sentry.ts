@@ -28,6 +28,7 @@ const SECRET_PARAMS = [
   "session_state",
   "access_token",
   "id_token",
+  "id_token_hint",
   "refresh_token",
   "token",
   "client_secret",
@@ -35,11 +36,14 @@ const SECRET_PARAMS = [
 ];
 
 const SECRET_PARAM_RE = new RegExp(`([?&#](?:${SECRET_PARAMS.join("|")})=)[^&#\\s"']*`, "gi");
+/** The same in JSON, as in a token response quoted by an error message. */
+const SECRET_JSON_RE = /("(?:access_token|id_token|refresh_token|code_verifier|client_secret)"\s*:\s*")[^"]*/gi;
 const BEARER_RE = /\b(Bearer\s+)[A-Za-z0-9\-._~+/]+=*/gi;
 
 /** Replace OIDC codes/tokens in URLs or free text (query, fragment, bearer). */
 export function scrubText(text: string): string {
-  return text.replace(SECRET_PARAM_RE, `$1${FILTERED}`).replace(BEARER_RE, `$1${FILTERED}`);
+  return text.replace(SECRET_PARAM_RE, `$1${FILTERED}`).replace(SECRET_JSON_RE, `$1${FILTERED}`)
+    .replace(BEARER_RE, `$1${FILTERED}`);
 }
 
 function scrubMaybe<T>(value: T): T {

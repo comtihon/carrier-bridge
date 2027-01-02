@@ -55,6 +55,7 @@ import { ResourceGrants } from "./ResourceGrants";
 import { TeamsPanel } from "./panels/TeamsPanel";
 import { AdminView, type AdminTab } from "./admin/AdminView";
 import { AdminDockButton } from "./admin/AdminDockButton";
+import { SignOutButton } from "./SignOutButton";
 import { useGitHubSetupDeepLink } from "./admin/GitHubAdmin";
 import type { GitHubSetupStatus } from "@/lib/githubIntegration";
 import { BrainsView } from "./admin/BrainsView";
@@ -1258,8 +1259,11 @@ function DashboardShell() {
           </div>
         }
         end={
-          <AdminDockButton me={me} active={center === "admin"}
-            onOpen={() => (toggledCenter<CenterViewName, AdminTab>(center, "admin") === null ? goHome() : openAdmin(adminTab))} />
+          <>
+            <AdminDockButton me={me} active={center === "admin"}
+              onOpen={() => (toggledCenter<CenterViewName, AdminTab>(center, "admin") === null ? goHome() : openAdmin(adminTab))} />
+            <SignOutButton />
+          </>
         }
       />
 

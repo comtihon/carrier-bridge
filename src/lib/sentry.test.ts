@@ -107,6 +107,12 @@ describe("scrubbing", () => {
     );
     expect(scrubText("/#/runs/42?tab=trace")).toBe("/#/runs/42?tab=trace");
     expect(scrubText("401 for Bearer eyJhbGciOi.payload.sig")).toBe("401 for Bearer [Filtered]");
+    expect(scrubText("https://id.example/end?id_token_hint=eyJ.a.b&client_id=c")).toBe(
+      "https://id.example/end?id_token_hint=[Filtered]&client_id=c",
+    );
+    expect(scrubText('Bad answer: {"refresh_token": "r1","expires_in":1}')).toBe(
+      'Bad answer: {"refresh_token": "[Filtered]","expires_in":1}',
+    );
   });
 
   it("drops credential headers case-insensitively", () => {

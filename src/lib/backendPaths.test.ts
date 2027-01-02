@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { getAutocleanSettings, saveAutocleanSettings, type AutocleanSettings } from "./autocleanApi";
 import { getStatistics } from "./statisticsApi";
 
+vi.mock("./oidc", () => ({ getAccessToken: vi.fn(async () => undefined) }));
+
 /** Requests as they leave the browser: screens are tested with these functions mocked. */
 function requests(answer: unknown = {}) {
   const fetched = vi.fn(async (_url: string, _init?: RequestInit) =>

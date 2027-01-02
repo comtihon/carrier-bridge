@@ -411,6 +411,35 @@ test("a request with an expired token is repeated once with a new one", async ()
   expect(sent).toHaveLength(3);
 });
 
+test("a message the host has no token for is not sent, and goes out as the same one later", async () => {
+  const server = new FakeServer(longSession(3));
+  let isSignedIn = true;
+  const getToken = () => (isSignedIn ? "token" : Promise.reject(new Error("Your sign-in has ended")));
+  await open(server, { getToken });
+  isSignedIn = false;
+  await expect(store.sendMessage("hello", "queue")).rejects.toThrow("Your sign-in has ended");
+  expect(server.posts).toHaveLength(0);
+  isSignedIn = true;
+  await store.sendMessage("hello", "queue");
+  expect(server.posts).toHaveLength(1);
+});
+
+test("live changes are followed again with the new token", async () => {
+  const server = new FakeServer(longSession(3));
+  let token = "old";
+  const sent: (string | null)[] = [];
+  const recorded: typeof fetch = (input, init) => {
+    if ((input as string).includes("/events")) sent.push(new Headers(init?.headers).get("Authorization"));
+    return server.fetch(input, init);
+  };
+  await open(server, { getToken: () => token, fetch: recorded });
+  token = "new";
+  server.disconnect();
+  await vi.waitFor(() => {
+    expect(sent).toEqual(["Bearer old", "Bearer new"]);
+  });
+});
+
 test.each([
   [404, "missing"],
   [403, "failed"],
