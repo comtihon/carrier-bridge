@@ -5,7 +5,7 @@ import { Loader2 } from "lucide-react";
 import { ReactFlowProvider, useReactFlow } from "@xyflow/react";
 import { useFactoryFeed, useRuntimeDirectory, useWorkflowGraph } from "@/hooks/useWorkflowFactory";
 import { isApiStatus } from "@/lib/api";
-import { finishStation, planFactory, stepNodes, STATION_WIDTH, type FactoryPlan } from "@/lib/factory/factoryLayout";
+import { countVisits, finishStation, planFactory, stepNodes, STATION_WIDTH, type FactoryPlan } from "@/lib/factory/factoryLayout";
 import { FAILED_LOOKED_AT, type FactorySnapshot } from "@/lib/factory/factoryFeed";
 import { ELSEWHERE, START, failuresByStep, keepKeys, placeRuns, type RunSpot } from "@/lib/factory/runPlaces";
 import { stepLoad, workflowLoad } from "@/lib/factory/stepLimits";
@@ -84,7 +84,9 @@ function Factory({ workflowId, workflow, snapshot, gone, notices, onChanged, onO
   const { limits, finished } = snapshot;
   const { totals } = finished;
   const flow = useReactFlow();
-  const plan = useMemo(() => planFactory(workflow), [workflow]);
+  // The way work goes when all is well: a jam must not bend it. Read once, as later runs must not move the stations.
+  const [visits] = useState(() => countVisits(finished.succeeded));
+  const plan = useMemo(() => planFactory(workflow, visits), [workflow, visits]);
   const nodes = useMemo(() => new Map(stepNodes(workflow).map((node) => [node.id, node])), [workflow]);
   const spots = useSpots(workflowId, plan, snapshot);
   const directory = useRuntimeDirectory(!!limits && limits.agents.length + limits.runtimes.length > 0);

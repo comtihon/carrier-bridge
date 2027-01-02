@@ -54,3 +54,64 @@ export function makeWorkflow(
     ...over,
   };
 }
+
+/** Steps of a large workflow, each with those it can lead to: many checks, loops, and side ways that tell somebody and end. */
+const CROWDED = `
+  order: open_order
+  open_order: check_address
+  check_address: price
+  price: priced
+  priced: correct, correct, stock
+  stock: in_stock
+  in_stock: tell_customer, price, count_again, bake, price, tell_sold_out
+  count_again: counted
+  counted: stock, tell_customer, price, tell_storage, correct, ask_supplier
+  second_count: still_missing
+  still_missing: price, price, tell_storage, tell_buyer, reorder, ask
+  tell_storage: desk
+  ask_supplier: answered
+  answered: stock, reorder, tell_customer, price, stock, correct
+  reorder: ordered
+  ordered: tell_later, tell_customer, price, tell_buyer, tell_supplier
+  tell_later: later
+  later:
+  bake: taste, correct, ask
+  correct: check_recipe, taste, second_count
+  check_recipe: checked
+  checked: recipe_review, price, correct, tell_baker
+  recipe_review: new_recipe, correct, tell_reviewer
+  new_recipe: stored
+  stored: price, tell_archive
+  taste: tasted
+  tasted: price, price, tell_customer, pack, tell_sold_out
+  pack: send
+  send: sent
+  sent: price, tell_driver
+  tell_driver: desk
+  tell_customer: desk
+  tell_supplier: desk
+  tell_buyer: desk
+  tell_baker: desk
+  tell_archive: desk
+  tell_reviewer: desk
+  tell_sold_out: desk
+  ask: desk
+  desk:`.trim().split("\n").map((line) => {
+  const [id, targets] = line.trim().split(":");
+  return { id, targets: targets.split(",").map((target) => target.trim()).filter(Boolean) };
+});
+
+/** The way most runs of it take. */
+export const CROWDED_MAIN = [
+  "order", "open_order", "check_address", "price", "priced", "stock", "in_stock", "bake", "taste", "tasted", "pack", "send", "sent",
+];
+
+/** A workflow that outgrew its places in the editor: rows of six, and some steps on top of others. */
+export function makeCrowdedWorkflow(): EditableWorkflowDefinition {
+  const place = (i: number) => ({ x: 20 + (i % 6) * 185, y: 60 + Math.floor(i / 6) * 120 });
+  return makeWorkflow(
+    CROWDED.map(({ id }) => makeNode(id, id === "sent" ? { end_routes: [{ index: 0 }] } : {})),
+    CROWDED.flatMap(({ id, targets }) => targets.map((target) => `${id}>${target}`)),
+    { layout: Object.fromEntries(CROWDED.map(({ id }, i) => [id, place(i < 24 ? i : i - 12)])) },
+  );
+}

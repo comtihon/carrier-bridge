@@ -4,9 +4,13 @@
  */
 import { ELSEWHERE, START, type FinishTray, type RunSpot } from "./runPlaces";
 import { isAddonNodeType, snakePosition } from "@/components/workflow-canvas/utils/nodeUtils";
+import { runsThrough, straightened, type Point } from "./beltWays";
+import { findLoops, layeredLayout, wayKey, type Way } from "./layeredLayout";
 import type { EditableNodeConfig, EditableWorkflowDefinition, WorkflowRun } from "@/lib/types";
 
 export const STATION_WIDTH = 216;
+/** Height at which belts reach a station: beside its name, whatever lies below. */
+export const BELT_Y = 20;
 /** Name and limit of a station, above its runs. */
 const STATION_HEAD = 66;
 export const CHIP_HEIGHT = 24;
@@ -27,8 +31,8 @@ export const finishStation = (tray: FinishTray) => ` ${tray}`;
 /** Lines for runs on a station; the last one says how many more there are. */
 const ROWS = { step: 3, operator: 1, start: 8, tray: 4, elsewhere: 4 } as const;
 export type StationKind = keyof typeof ROWS;
-/** From a step to the one that runs beside it. */
-const STAGE_ROW = STATION_HEAD + ROWS.step * CHIP_STEP + PADDING + GAP_Y;
+/** How far a belt goes straight on before it turns beside a station. */
+const TURN = 20;
 
 export interface Station {
   id: string;
@@ -43,8 +47,8 @@ export interface Belt {
   id: string;
   source: string;
   target: string;
-  /** For a way back: the height at which it passes below the stations between. */
-  below?: number;
+  /** Its corners, from the right side of the one station to the left side of the other. */
+  points: Point[];
 }
 
 export interface FactoryPlan {
@@ -81,94 +85,145 @@ function spreadOut(stations: Station[]): Station[] {
   const height = Math.max(0, ...stations.map((s) => s.height));
   const scaleX = spread(across, STATION_WIDTH + GAP_X);
   const scaleY = spread(down, height + GAP_Y);
-  const placed: Station[] = [];
-  for (const s of stations.map((one) => ({ ...one, x: one.x * scaleX, y: one.y * scaleY })).sort((a, b) => a.y - b.y || a.x - b.x)) {
-    // Still one on another: the later one goes below.
-    for (let hit = overlapping(s, placed); hit; hit = overlapping(s, placed)) s.y = hit.y + hit.height + GAP_Y;
-    placed.push(s);
-  }
-  return placed;
+  return stations.map((one) => ({ ...one, x: one.x * scaleX, y: one.y * scaleY }));
 }
 
-const overlapping = (s: Station, placed: Station[]) => placed.find((other) =>
-  Math.abs(other.x - s.x) < STATION_WIDTH + GAP_X / 4 && s.y < other.y + other.height + GAP_Y / 2 && other.y < s.y + s.height + GAP_Y / 2);
+const box = ({ x, y, height }: Station) => ({ x, y, width: STATION_WIDTH, height });
+
+const overlap = (a: Station, b: Station) =>
+  Math.abs(a.x - b.x) < STATION_WIDTH && a.y < b.y + b.height && b.y < a.y + a.height;
 
 /**
- * For a workflow nobody arranged in the editor (one from a repository or the chat):
- * a column per stage, parallel steps below each other. `forward` leads only to later nodes.
+ * The belts between stations that stand where somebody put them, null if one
+ * would have to run through a station. Loops go below the stations they pass, each
+ * on its own height: across them they would look like ways on.
  */
-function inStages(nodes: EditableNodeConfig[], forward: { source: string; target: string }[]): Map<string, { x: number; y: number }> {
-  const stage = new Map<string, number>();
-  const columns: string[][] = [];
-  for (const { id } of nodes) {
-    const column = Math.max(0, ...forward.filter((e) => e.target === id).map((e) => (stage.get(e.source) ?? 0) + 1));
-    stage.set(id, column);
-    (columns[column] ??= []).push(id);
-  }
-  return new Map(columns.flatMap((ids, column) => ids.map((id, row) =>
-    [id, { x: column * (STATION_WIDTH + GAP_X), y: (row - (ids.length - 1) / 2) * STAGE_ROW }] as const)));
-}
-
-/** Ways back go around the stations they pass, each on its own height: across them they would look like ways on. */
-function waysBack(belts: Belt[], stations: Station[]): Belt[] {
+function beltsBetween(stations: Station[], ways: Way[], loops: Way[]): Map<string, Point[]> | null {
   const at = new Map(stations.map((s) => [s.id, s]));
-  let ways = 0;
-  return belts.map((belt) => {
-    const from = at.get(belt.source);
-    const to = at.get(belt.target);
-    if (!from || !to || to.x > from.x) return belt;
-    const passed = stations.filter((s) => s.x >= to.x && s.x <= from.x);
-    return { ...belt, below: Math.max(...passed.map((s) => s.y + s.height)) + GAP_Y / 2 + 16 * ways++ };
-  });
+  const belts = new Map<string, Point[]>();
+  let below = 0;
+  for (const way of [...ways, ...loops]) {
+    const from = at.get(way.source);
+    const to = at.get(way.target);
+    if (!from || !to) continue;
+    const begin = { x: from.x + STATION_WIDTH, y: from.y + BELT_Y };
+    const end = { x: to.x, y: to.y + BELT_Y };
+    const upright = (x: number) => [begin, { x, y: begin.y }, { x, y: end.y }, end];
+    const around = (y: number) => [
+      begin, { x: begin.x + TURN, y: begin.y }, { x: begin.x + TURN, y }, { x: end.x - TURN, y }, { x: end.x - TURN, y: end.y }, end,
+    ];
+    const tries: Point[][] = [];
+    if (end.x - begin.x >= 2 * TURN) {
+      // Turning beside one of the two stations often finds a way where the middle does not.
+      tries.push(upright((begin.x + end.x) / 2), upright(end.x - GAP_X / 2), upright(begin.x + GAP_X / 2));
+    } else {
+      const [upper, lower] = from.y < to.y ? [from, to] : [to, from];
+      const gap = (upper.y + upper.height + lower.y) / 2;
+      if (!loops.includes(way) && gap > upper.y + upper.height) tries.push(around(gap));
+      const passed = stations.filter((s) => s.x >= to.x && s.x <= from.x);
+      tries.push(around(Math.max(...[from, to, ...passed].map((s) => s.y + s.height)) + GAP_Y / 2 + 16 * below++));
+    }
+    const free = tries.find((points) => !stations.some((s) => runsThrough(points, box(s))));
+    if (!free) return null;
+    belts.set(wayKey(way), straightened(free));
+  }
+  return belts;
 }
 
 const middle = (stations: Station[]) =>
   stations.reduce((sum, s) => sum + s.y + s.height / 2, 0) / Math.max(1, stations.length);
 
-/** Start, the steps, Finish with its two trays, and the belts between them. */
-export function planFactory(workflow: EditableWorkflowDefinition | null | undefined): FactoryPlan {
+const ends = () => ({
+  start: station(START, "start"),
+  succeeded: station(finishStation("succeeded"), "tray"),
+  failed: station(finishStation("failed"), "tray"),
+  elsewhere: station(ELSEWHERE, "elsewhere"),
+});
+
+/**
+ * The steps with both ends: the trays below each other, and below Start, beside
+ * nothing else, a place that can come and go without moving anything.
+ */
+function between({ start, succeeded, failed, elsewhere }: ReturnType<typeof ends>, steps: Station[]): Station[] {
+  Object.assign(failed, { x: succeeded.x, y: succeeded.y + succeeded.height + GAP_Y });
+  Object.assign(elsewhere, { x: start.x, y: start.y + start.height + GAP_Y });
+  return [start, ...steps, succeeded, failed, elsewhere];
+}
+
+/** As arranged in the editor, null where that does not work: stations overlap, or a belt would run through one. */
+function asArranged(placed: Station[], ways: Way[], loops: Way[]) {
+  const steps = spreadOut(placed);
+  if (steps.some((a, i) => steps.slice(i + 1).some((b) => overlap(a, b)))) return null;
+  const beside = (way: (w: Way) => string | false) => steps.filter((s) => ways.some((w) => way(w) === s.id));
+  const four = ends();
+  const { start, succeeded } = four;
+  start.x = Math.min(...steps.map((s) => s.x)) - STATION_WIDTH - GAP_X;
+  start.y = middle(beside((w) => w.source === START && w.target)) - start.height / 2;
+  succeeded.x = Math.max(...steps.map((s) => s.x)) + STATION_WIDTH + GAP_X;
+  succeeded.y = middle(beside((w) => w.target === succeeded.id && w.source)) - succeeded.height - GAP_Y / 2;
+  const stations = between(four, steps);
+  const belts = beltsBetween(stations, ways, loops);
+  return belts && { stations, belts };
+}
+
+/** From left to right along the work, see `layeredLayout`. */
+function inLayers(steps: Station[], ways: Way[], loops: Way[], visits: ReadonlyMap<string, number>) {
+  const four = ends();
+  const { start, succeeded, failed } = four;
+  const { at, ways: belts } = layeredLayout({
+    boxes: [start, ...steps, { id: succeeded.id, height: succeeded.height + GAP_Y + failed.height }],
+    ways, loops, start: start.id, finish: succeeded.id, visits, width: STATION_WIDTH, port: BELT_Y, gap: { x: GAP_X, y: GAP_Y },
+  });
+  [start, ...steps, succeeded].forEach((s) => Object.assign(s, at.get(s.id)));
+  return { stations: between(four, steps), belts };
+}
+
+/** How many of the runs were at each step. */
+export function countVisits(runs: readonly WorkflowRun[]): Map<string, number> {
+  const visits = new Map<string, number>();
+  for (const { id, status } of runs.flatMap((run) => run.steps)) {
+    if (status && status !== "pending" && status !== "skipped") visits.set(id, (visits.get(id) ?? 0) + 1);
+  }
+  return visits;
+}
+
+/**
+ * Start, the steps, Finish with its two trays, and the belts between them. The
+ * places from the editor are kept where they work here too; otherwise, and where
+ * nobody arranged the steps, the factory has its own layout.
+ */
+export function planFactory(
+  workflow: EditableWorkflowDefinition | null | undefined, visits: ReadonlyMap<string, number> = new Map(),
+): FactoryPlan {
   const nodes = stepNodes(workflow);
   const all = workflow?.nodes ?? [];
-  const known = new Set(nodes.map((node) => node.id));
-  const order = new Map(nodes.map((node, i) => [node.id, i]));
-  const edges = (workflow?.edges ?? []).filter((e) => known.has(e.source) && known.has(e.target));
+  const ids = nodes.map((node) => node.id);
+  // Several routes to the same step are one belt.
+  const edges = [...new Map((workflow?.edges ?? [])
+    .filter((e) => ids.includes(e.source) && ids.includes(e.target))
+    .map(({ id, source, target }) => [wayKey({ source, target }), { id, source, target }])).values()];
+  const loops = findLoops(ids, edges);
   // A loop back to the first step does not make it less of a first step.
-  const forward = edges.filter((e) => (order.get(e.source) ?? 0) < (order.get(e.target) ?? 0));
-  const entered = new Set(forward.map((e) => e.target));
-  const left = new Set(edges.map((e) => e.source));
-  const first = nodes.filter((node) => !entered.has(node.id)).map((node) => node.id);
+  const forward = edges.filter((e) => !loops.includes(e));
+  const first = ids.filter((id) => !forward.some((e) => e.target === id));
   const last = nodes
-    .filter((node) => !left.has(node.id) || !!node.end_routes?.length || !!node.dangling_routes?.length)
+    .filter((node) => !edges.some((e) => e.source === node.id) || !!node.end_routes?.length || !!node.dangling_routes?.length)
     .map((node) => node.id);
+  const finish = finishStation("succeeded");
+  const toSteps = first.map((target) => ({ id: `start>${target}`, source: START, target }));
+  const toFinish = (ids.length ? last : [START]).map((source) => ({ id: `${source}>finish`, source, target: finish }));
+  const ways = [...toSteps, ...forward, ...toFinish];
 
   const saved = workflow?.layout ?? {};
-  const stages = forward.length > 0 && !nodes.some((node) => saved[node.id]) ? inStages(nodes, forward) : null;
-  const steps = spreadOut(nodes.map((node) => {
-    const { x, y } = stages?.get(node.id) ?? saved[node.id] ?? snakePosition(all.indexOf(node));
+  const steps = nodes.map((node) => {
+    const { x, y } = saved[node.id] ?? snakePosition(all.indexOf(node));
     return station(node.id, OPERATORS.has(node.type) ? "operator" : "step", x, y);
-  }));
-
-  const byId = (ids: string[]) => steps.filter((s) => ids.includes(s.id));
-  const minX = Math.min(0, ...steps.map((s) => s.x));
-  const maxX = Math.max(0, ...steps.map((s) => s.x));
-  const start = station(START, "start", (steps.length ? Math.min(...steps.map((s) => s.x)) : minX) - STATION_WIDTH - GAP_X);
-  start.y = middle(byId(first)) - start.height / 2;
-  const finishX = steps.length ? maxX + STATION_WIDTH + GAP_X : 0;
-  const succeeded = station(finishStation("succeeded"), "tray", finishX);
-  const failed = station(finishStation("failed"), "tray", finishX);
-  succeeded.y = middle(byId(last)) - succeeded.height - GAP_Y / 2;
-  failed.y = succeeded.y + succeeded.height + GAP_Y;
-  // Beside nothing else, so that it can come and go without moving anything.
-  const elsewhere = station(ELSEWHERE, "elsewhere", start.x, start.y + start.height + GAP_Y);
-
-  const toFinish = (source: string): Belt => ({ id: `${source}>finish`, source, target: succeeded.id });
+  });
+  const arranged = nodes.some((node) => saved[node.id]) ? asArranged(steps, ways, loops) : null;
+  const { stations, belts } = arranged ?? inLayers(steps, ways, loops, visits);
   return {
-    stations: [start, ...steps, succeeded, failed, elsewhere],
-    belts: [
-      ...first.map((target) => ({ id: `start>${target}`, source: START, target })),
-      ...waysBack(edges.map(({ id, source, target }) => ({ id, source, target })), steps),
-      ...(nodes.length ? last : [START]).map(toFinish),
-    ],
+    stations,
+    belts: [...toSteps, ...edges, ...toFinish].map((belt) => ({ ...belt, points: belts.get(wayKey(belt)) ?? [] })),
   };
 }
 
@@ -178,19 +233,29 @@ const MIN_ZOOM = 0.65;
 /** Where not all of it fits anyway, a part that is easy to read. */
 const PART_ZOOM = 0.85;
 
-/**
- * What to show first: the whole factory where it can still be read, and otherwise
- * its beginning at Start. `occupied` leaves out the place for unknown steps while it is empty.
- */
+/** All there is to see, belts too. `occupied` leaves out the place for unknown steps while it is empty. */
+function bounds({ stations, belts }: FactoryPlan, occupied: ReadonlySet<string>) {
+  const boxes = stations.filter((s) => s.id !== ELSEWHERE || occupied.has(ELSEWHERE)).map(box);
+  const points = [...boxes.flatMap(({ x, y, width, height }) => [{ x, y }, { x: x + width, y: y + height }]), ...belts.flatMap((b) => b.points)];
+  const xs = points.map((p) => p.x);
+  const ys = points.map((p) => p.y);
+  return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
+}
+
+/** The whole factory in the middle, never enlarged. */
+export function wholeViewport(plan: FactoryPlan, occupied: ReadonlySet<string>, width: number, height: number) {
+  const { left, right, top, bottom } = bounds(plan, occupied);
+  const zoom = Math.min(1, (width - 2 * MARGIN) / (right - left), (height - 2 * MARGIN) / (bottom - top));
+  return { x: (width - (left + right) * zoom) / 2, y: (height - (top + bottom) * zoom) / 2, zoom };
+}
+
+/** What to show first: the whole factory where it can still be read, and otherwise its beginning at Start. */
 export function firstViewport(plan: FactoryPlan, occupied: ReadonlySet<string>, width: number, height: number) {
-  const shown = plan.stations.filter((s) => s.id !== ELSEWHERE || occupied.has(ELSEWHERE));
-  const start = shown.find((s) => s.id === START);
-  const left = Math.min(...shown.map((s) => s.x));
-  const right = Math.max(...shown.map((s) => s.x + STATION_WIDTH));
-  const top = Math.min(...shown.map((s) => s.y));
-  const bottom = Math.max(...shown.map((s) => s.y + s.height));
-  const fits = Math.min((width - 2 * MARGIN) / (right - left), (height - 2 * MARGIN) / (bottom - top));
-  const zoom = fits < MIN_ZOOM ? PART_ZOOM : Math.min(1, fits);
+  const whole = wholeViewport(plan, occupied, width, height);
+  if (whole.zoom >= MIN_ZOOM) return whole;
+  const { left, right, top, bottom } = bounds(plan, occupied);
+  const start = plan.stations.find((s) => s.id === START);
+  const zoom = PART_ZOOM;
   const wide = (right - left) * zoom > width - 2 * MARGIN;
   const high = (bottom - top) * zoom > height - 2 * MARGIN;
   const middleY = high && start ? start.y + start.height / 2 : (top + bottom) / 2;
