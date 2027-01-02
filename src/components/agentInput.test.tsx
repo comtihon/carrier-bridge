@@ -60,6 +60,39 @@ describe("saving an agent keeps what the form does not show", () => {
     expect((await saved({ default_runtime: "k8s", helm_values })).helm_values).toEqual(helm_values);
   });
 
+  const extra = () => screen.getByPlaceholderText('{"max_steps": 100}');
+
+  it("shows the options without a field as extra config and saves them where carrier reads them", async () => {
+    const agent_input = { system_prompt: "Review.", model: "sonnet", acp_session_mode: "plan" };
+    const payload = await saved({ agent_input }, () => {
+      expect(JSON.parse((extra() as HTMLTextAreaElement).value)).toEqual({ acp_session_mode: "plan" });
+      fireEvent.change(extra(), { target: { value: '{"acp_config_options": {"effort": "medium"}}' } });
+    });
+    expect(payload.agent_input).toEqual({
+      system_prompt: "Review.", model: "sonnet", acp_config_options: { effort: "medium" },
+    });
+  });
+
+  it("says that options stored inside `extra` have no effect", async () => {
+    const agent_input = { extra: { max_steps: 5 } };
+    const payload = await saved({ agent_input }, () => {
+      expect(screen.getByText(/have no effect/)).toBeInTheDocument();
+      fireEvent.change(extra(), { target: { value: '{"max_steps": 5}' } });
+    });
+    expect(payload.agent_input).toEqual({ max_steps: 5 });
+  });
+
+  it.each([
+    ['["a"]', /must be a JSON object/],
+    ['{"system_prompt": "x"}', /must not contain "system_prompt"/],
+  ])("refuses the extra config %s", async (value, message) => {
+    render(<AgentModal agent={agent} onSave={vi.fn()} onClose={vi.fn()} />);
+    fireEvent.change(extra(), { target: { value } });
+    fireEvent.click(screen.getByRole("button", { name: "Save Changes" }));
+    expect(await screen.findByText(message)).toBeInTheDocument();
+    expect(api.updateAgent).not.toHaveBeenCalled();
+  });
+
   it("refuses extra config that is not JSON instead of dropping it", async () => {
     render(<AgentModal agent={agent} onSave={vi.fn()} onClose={vi.fn()} />);
     fireEvent.change(screen.getByPlaceholderText('{"max_steps": 100}'), { target: { value: "{oops" } });
