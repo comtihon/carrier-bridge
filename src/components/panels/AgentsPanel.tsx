@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Bot, Loader2, Plus, Trash2 } from "lucide-react";
 import { clsx } from "clsx";
 import { deleteAgent, listAgentSummaries, type AgentSummary } from "@/lib/api";
-import { builtinLast, isBuiltinAgent, roleAgents } from "@/lib/agentUsage";
+import { builtinHint, builtinLast, isBuiltinAgent, roleAgents } from "@/lib/agentUsage";
 import { PanelShell } from "./dock";
 import { PrivateBadge, canEdit } from "../Visibility";
 import { accessLabel } from "../ResourceGrants";
@@ -103,7 +103,7 @@ export function AgentsPanel({
             <div key={a.id}
               data-testid={`agent-${a.id}`}
               onClick={() => onOpen(a.id)}
-              title={builtin ? "Built into carrier: any provider and model, on the workflow owner's runtime or inside carrier. Auto-workflows fall back to it when no pool agent fits. Read-only." : undefined}
+              title={builtin ? builtinHint(a) : undefined}
               className={clsx(
                 "group rounded-xl border px-3 py-2.5 cursor-pointer transition-all",
                 selectedId === a.id

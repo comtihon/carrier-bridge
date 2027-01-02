@@ -37,6 +37,18 @@ describe("the built-in default agent", () => {
     expect(within(screen.getByTestId("agent-coder")).getByTitle("Delete")).toBeInTheDocument();
   });
 
+  it("is called read-only, unlike a built-in agent with settings of its own", async () => {
+    const validator: AgentSummary = {
+      ...builtin, id: "carrier-validator", name: "Validator", can_edit: true, managed_by: "integration:git",
+    };
+    vi.mocked(api.listAgentSummaries).mockResolvedValue([builtin, validator]);
+    render(<AgentsPanel onClose={() => {}} onOpen={() => {}} onNew={() => {}} />);
+    expect((await screen.findByTestId("agent-carrier-default")).title).toMatch(/Read-only/);
+    const title = screen.getByTestId("agent-carrier-validator").title;
+    expect(title).toMatch(/additional instructions are yours to set/);
+    expect(title).not.toMatch(/Read-only/);
+  });
+
   it("is recognised by its flag or, from older summaries, by its id", () => {
     expect(isBuiltinAgent({ id: "x", builtin: true })).toBe(true);
     expect(isBuiltinAgent({ id: "carrier-default" })).toBe(true);
