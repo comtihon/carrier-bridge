@@ -8,6 +8,7 @@ import {
   type AgentAddonEntry, type AgentDefinition, type AgentRuntime, type Runner, type RuntimePool,
 } from "@/lib/api";
 import { effectiveModel, helmValuesText, modelReader, parseHelmValues, withKey, withModel } from "@/lib/agentInput";
+import { isConfigurableBuiltin } from "@/lib/agentUsage";
 import { poolStatus, runnerAgentStatus, runnerStatus } from "@/lib/availability";
 import { sourceSaveErrorMessage } from "@/lib/definitionRepos";
 import { integrationLabel, integrationOf } from "@/lib/integrationWorkflows";
@@ -40,12 +41,18 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
   const isEdit = agent !== null;
   const access = useVisibilityDraft(agent, !isEdit);
   const shippedBy = integrationOf(agent);
+  // Carrier refuses another name, description, role or prompt for these.
+  const isBuiltin = isConfigurableBuiltin(agent);
   const readOnly = isEdit && !canEdit(agent);
   const [id, setId]                         = useState(agent?.id ?? "");
   const [name, setName]                     = useState(agent?.name ?? "");
   const [description, setDescription]       = useState(agent?.description ?? "");
   const [agentInput, setAgentInput]         = useState<string>(() => {
     const v = agent?.agent_input?.system_prompt;
+    return typeof v === "string" ? v : "";
+  });
+  const [ownRules, setOwnRules]             = useState<string>(() => {
+    const v = agent?.agent_input?.additional_instructions;
     return typeof v === "string" ? v : "";
   });
   // null = as stored; what that is depends on the agent that reads it.
@@ -126,7 +133,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
   const [error, setError]   = useState<string | null>(null);
 
   const unsaved = useUnsavedChanges(() => [
-    id, name, description, agentInput, chosenModel === storedModel ? null : chosenModel, agentProvider, agentExtra,
+    id, name, description, agentInput, ownRules, chosenModel === storedModel ? null : chosenModel, agentProvider, agentExtra,
     defaultRuntime, image, healthTimeout, protocol, acpAgent, runnerId, brainAccess, addons, maxConcurrency, roles,
     proxyAutoUpdate, poolId, helmChart, helmLines, access.visibility, access.teamId,
   ], !readOnly);
@@ -161,14 +168,17 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
     setError(null);
     try {
       // On top of what is stored: the form shows only some of its keys.
-      let input = withKey(agent?.agent_input ?? {}, "system_prompt", agentInput.trim());
+      const stored = agent?.agent_input ?? {};
+      let input = isBuiltin
+        ? withKey(stored, "additional_instructions", ownRules.trim())
+        : withKey(stored, "system_prompt", agentInput.trim());
       input = withKey(input, "llm_provider", agentProvider.trim());
       if (agentExtra !== storedExtra) input = withKey(input, "extra", extra);
       input = withModel(input, agentModel.trim(), reader, agentModel.trim() !== storedModel || reader !== storedReader);
 
       const payload = {
-        name: name.trim(),
-        description: description.trim() || null,
+        name: isBuiltin ? name : name.trim(),
+        description: isBuiltin ? description : description.trim() || null,
         ...target,
         agent_input: input,
         image: image.trim() || null,
@@ -186,11 +196,11 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
       if (onRunner && runner && autoUpdate !== autoUpdateOf(runner)) {
         await updateRunner(runner.id, { proxy_auto_update: autoUpdate });
       }
-      const stored = isEdit
+      const saved = isEdit
         ? await updateAgent(agent.id, payload)
         : await createAgent({ id: id.trim(), ...payload });
       markSaved();
-      onSave(stored);
+      onSave(saved);
     } catch (err) {
       // A read-write repository's agent is committed first: say why git refused.
       setError(sourceSaveErrorMessage(err, agent?.source, "Failed to save agent"));
@@ -230,9 +240,23 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
           <textarea
             id="agent-prompt"
             value={agentInput} onChange={(e) => setAgentInput(e.target.value)}
+            readOnly={isBuiltin}
             placeholder="Write the agent's system prompt here…"
-            className="flex-1 min-h-0 w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 font-mono resize-none focus:outline-hidden focus:border-sky-500"
+            className="flex-1 min-h-0 w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 font-mono resize-none focus:outline-hidden focus:border-sky-500 read-only:text-slate-400 read-only:bg-slate-900"
           />
+          {isBuiltin && (
+            <>
+              <label htmlFor="agent-own-rules" className="mt-3 mb-1.5 text-xs font-medium text-slate-400">
+                Additional instructions <span className="text-slate-500 font-normal">— your own rules, added after the prompt</span>
+              </label>
+              <textarea
+                id="agent-own-rules"
+                value={ownRules} onChange={(e) => setOwnRules(e.target.value)}
+                placeholder="What holds for your repositories and machines"
+                className="flex-1 min-h-32 w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 font-mono resize-none focus:outline-hidden focus:border-sky-500"
+              />
+            </>
+          )}
         </>
       }
       footer={
@@ -264,12 +288,19 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
           />
         </div>
       )}
+      {isBuiltin && (
+        <p className="text-[11px] text-slate-500">
+          Name, description, roles and prompt belong to carrier and are updated with it. Everything else is yours.
+        </p>
+      )}
       <div className="space-y-1.5">
-        <label className="text-xs font-medium text-slate-400">Name</label>
+        <label htmlFor="agent-name" className="text-xs font-medium text-slate-400">Name</label>
         <input
+          id="agent-name"
+          disabled={isBuiltin}
           value={name} onChange={(e) => setName(e.target.value)}
           placeholder="My Agent"
-          className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-hidden focus:border-sky-500"
+          className="disabled:opacity-60 w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 focus:outline-hidden focus:border-sky-500"
         />
       </div>
       <DescriptionField
@@ -278,6 +309,7 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
         onChange={setDescription}
         hint="(human-readable only)"
         placeholder="What does this agent do?"
+        disabled={isBuiltin}
       />
       <div className="space-y-1.5">
         <label htmlFor="agent-runtime" className="text-xs font-medium text-slate-400">
@@ -492,13 +524,13 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
           className="w-full bg-slate-800 border border-slate-700 rounded-lg px-3 py-2.5 text-sm text-slate-200 placeholder-slate-500 font-mono focus:outline-hidden focus:border-sky-500"
         />
       </div>
-      <RolesField value={roles} onChange={setRoles} disabled={readOnly} />
+      <RolesField value={roles} onChange={setRoles} disabled={readOnly || isBuiltin} />
       <div className="space-y-1.5">
         <label className="text-xs font-medium text-slate-400">Brain access</label>
         <BrainAccessSelect
           value={brainAccess}
           onChange={setBrainAccess}
-          hint="Shared Airteam memory (gbrain). Capped by the workflow's setting."
+          hint="Shared memory (gbrain). Capped by the workflow's setting."
           className={dsFieldCls}
         />
       </div>
