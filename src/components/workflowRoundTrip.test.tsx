@@ -71,6 +71,7 @@ const STEPS: Record<ApiStepType, Fields> = {
   gbrain_next_item: { items: "{plan.items}" },
   github: { operation: "comment", text: "t" },
   github_trigger: { skip_if_pr_closed: false },
+  git: { operation: "read_change", max_chars: "{limit}", skip_diffs: { add: ["docs/**"] } },
 };
 
 /** What a step of these types needs to be saved at all. */

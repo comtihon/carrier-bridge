@@ -2,7 +2,7 @@ import { ROUTING_KEYS } from "./loadedDefinition";
 
 /**
  * Step types the canvas editor has dedicated fields for. Any other type
- * (github, github_trigger, dynamic_gate, or one a newer backend adds) keeps
+ * (github, github_trigger, git, dynamic_gate, or one a newer backend adds) keeps
  * its fields in `EditableNodeConfig.passthrough`, so opening and saving a
  * workflow in the designer does not strip them.
  */
