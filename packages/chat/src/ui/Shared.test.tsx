@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { Chat, type ChatProps } from ".";
 import type { Capabilities, SessionView } from "../client";
@@ -168,6 +168,66 @@ test("what was typed as a note stays one when its writer may talk to the AI agai
   await waitFor(() => {
     expect(server.posts).toMatchObject([{ body: { note: true } }]);
   });
+});
+
+test("a note that was not sent is still one when the chat is opened again", async () => {
+  const server = shared();
+  const kept = vi.fn();
+  const before = await showTo(MIRA, server, { onTextChange: kept });
+  fireEvent.change(before.field(), { target: { value: "Do not tell the AI" } });
+  fireEvent.click(before.skip());
+  expect(kept).toHaveBeenLastCalledWith("Do not tell the AI", true);
+  cleanup();
+
+  const mira = await showTo(MIRA, server, { initialText: "Do not tell the AI", isInitialNote: true, onTextChange: kept });
+  expect(mira.skip()).toBeChecked();
+  fireEvent.keyDown(mira.field(), { key: "Enter" });
+  await waitFor(() => {
+    expect(server.posts).toMatchObject([{ body: { text: "Do not tell the AI", note: true } }]);
+  });
+  await waitFor(() => {
+    expect(kept).toHaveBeenLastCalledWith("", false);
+  });
+});
+
+test("a note does not go to the AI because the chat was made private, only when it is unticked", async () => {
+  const server = shared();
+  const mira = await showTo(MIRA, server);
+  fireEvent.click(mira.skip());
+  fireEvent.change(mira.field(), { target: { value: "Do not tell" } });
+  act(() => {
+    server.update({ visibility: "private" });
+  });
+  await waitFor(() => {
+    expect(mira.field()).toHaveAccessibleDescription(/this chat has no notes now/);
+  });
+  mira.write("Do not tell the AI");
+  expect(mira.getByRole("button", { name: "Add note" })).toBeDisabled();
+  expect(server.posts).toHaveLength(0);
+  fireEvent.click(mira.skip());
+  expect(mira.queryByRole("checkbox")).not.toBeInTheDocument();
+  fireEvent.click(mira.getByRole("button", { name: "Send" }));
+  await waitFor(() => {
+    expect(server.posts).toHaveLength(1);
+  });
+  expect(server.posts[0]?.body).not.toHaveProperty("note");
+});
+
+test("what is typed while a note is on its way is a note as well", async () => {
+  const server = shared();
+  const fetch: typeof server.fetch = async (input, init) => {
+    if (init?.method === "POST") await new Promise((resolve) => setTimeout(resolve, 100));
+    return server.fetch(input, init);
+  };
+  const mira = await showTo(MIRA, server, { fetch });
+  fireEvent.click(mira.skip());
+  mira.write("Lunch?");
+  fireEvent.change(mira.field(), { target: { value: "Lunch? Not for the AI" } });
+  expect(await mira.findByText("Lunch?", { selector: "article *, [role=article] *" })).toBeVisible();
+  await waitFor(() => {
+    expect(mira.getByRole("button", { name: "Add note" })).toBeEnabled();
+  });
+  expect(mira.skip()).toBeChecked();
 });
 
 test("who may only read has no field, but the reason", async () => {

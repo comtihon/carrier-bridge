@@ -152,7 +152,7 @@ test("an example fills the field and is not sent", () => {
   fireEvent.click(example);
   expect(field).toHaveValue(example.textContent);
   expect(field).toHaveFocus();
-  expect(onTextChange).toHaveBeenLastCalledWith(example.textContent);
+  expect(onTextChange).toHaveBeenLastCalledWith(example.textContent, false);
   expect(chats.requests).toHaveLength(0);
   // Nothing that is written can be replaced by one.
   expect(screen.queryByRole("list", { name: "Examples" })).not.toBeInTheDocument();
@@ -217,5 +217,5 @@ test("gives the host what is typed, to have it back later", () => {
   const { field } = show(new FakeChats(), { initialText: "half a", onTextChange });
   expect(field).toHaveValue("half a");
   fireEvent.change(field, { target: { value: "half a message" } });
-  expect(onTextChange).toHaveBeenLastCalledWith("half a message");
+  expect(onTextChange).toHaveBeenLastCalledWith("half a message", false);
 });

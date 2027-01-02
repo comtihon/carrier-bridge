@@ -23,10 +23,11 @@ export function openInBridge(href: string, openRun: (runId: string) => void): bo
 /** What is typed and not sent, kept until the page is reloaded. */
 function useKeptText(key: string) {
   const { screenState } = useShellNav();
-  const kept = screenState.get(key);
+  const kept = screenState.get(key) as { text: string; isNote: boolean } | undefined;
   return {
-    initialText: typeof kept === "string" ? kept : "",
-    onTextChange: (text: string) => { screenState.set(key, text); },
+    initialText: kept?.text,
+    isInitialNote: kept?.isNote,
+    onTextChange: (text: string, isNote: boolean) => { screenState.set(key, { text, isNote }); },
   };
 }
 

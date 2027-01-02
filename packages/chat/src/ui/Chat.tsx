@@ -55,7 +55,7 @@ export function Chat(props: ChatProps) {
 
 function OpenChat({ sessionId, capabilities, theme = "light", locale, ...props }: ChatProps) {
   const { baseUrl, getToken, fetch, onOpenLink, onSessionChanged, onLost, onNeedsYou, onDraft, onSettled, runUrl } = props;
-  const { initialText, onTextChange, hasFocus = false } = props;
+  const { initialText, isInitialNote, onTextChange, hasFocus = false } = props;
   const host = useMemo<Host>(() => ({ baseUrl, getToken, ...(fetch && { fetch }) }), [baseUrl, getToken, fetch]);
   const [store] = useState(() => new ChatStore(host, sessionId));
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
@@ -199,6 +199,7 @@ function OpenChat({ sessionId, capabilities, theme = "light", locale, ...props }
               hasNotes={capabilities?.features.includes("notes") ?? false}
               hasFocus={hasFocus}
               initialText={initialText}
+              isInitialNote={isInitialNote}
               onTextChange={onTextChange}
             />
           </>

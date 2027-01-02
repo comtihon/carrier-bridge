@@ -370,7 +370,7 @@ test("keeps what is typed with the host", async () => {
   expect(field).toHaveValue("half");
   fireEvent.keyDown(field, { key: "Enter" });
   await waitFor(() => {
-    expect(onTextChange).toHaveBeenLastCalledWith("");
+    expect(onTextChange).toHaveBeenLastCalledWith("", false);
   });
 });
 

@@ -104,3 +104,23 @@ it("a chat that was made private is gone from the list, and nothing is offered f
   expect(screen.queryByRole("link", { name: /Nightly import/ })).toBeNull();
   expect(screen.getByRole("button", { name: "All chats" })).toBeInTheDocument();
 });
+
+it("a note that was not sent is still one after a look at another chat", async () => {
+  signedIn.token = "mira";
+  const page = (sessionId: string | null) =>
+    <SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}><Page sessionId={sessionId} /></SWRConfig>;
+  const { rerender } = render(page("import"));
+  const skip = () => screen.findByRole("checkbox", { name: "Skip AI reaction" }, { timeout: 5_000 });
+  const field = () => screen.getByRole("textbox", { name: "Message" });
+  fireEvent.click(await skip());
+  fireEvent.change(field(), { target: { value: "Do not tell the AI" } });
+  rerender(page(null));
+  expect(screen.queryByRole("checkbox")).toBeNull();
+  rerender(page("import"));
+  expect(await skip()).toBeChecked();
+  expect(field()).toHaveValue("Do not tell the AI");
+  fireEvent.keyDown(field(), { key: "Enter" });
+  await waitFor(() => {
+    expect(server.chats.get("import")?.posts).toMatchObject([{ body: { text: "Do not tell the AI", note: true } }]);
+  });
+});

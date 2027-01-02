@@ -3,14 +3,17 @@ import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } fr
 /** Keeps a message that is not sent yet: the chat forgets it when it is closed. */
 export interface TextKeeper {
   initialText?: string | undefined;
-  onTextChange?: ((text: string) => void) | undefined;
+  /** `initialText` was written as a note. Without it the AI would get it. */
+  isInitialNote?: boolean | undefined;
+  /** Keep both: `isNote` says that the AI must not get the text. */
+  onTextChange?: ((text: string, isNote: boolean) => void) | undefined;
 }
 
-export function useText({ initialText = "", onTextChange }: TextKeeper): [string, (text: string) => void] {
+export function useText({ initialText = "", onTextChange }: TextKeeper): [string, (text: string, isNote?: boolean) => void] {
   const [text, setText] = useState(initialText);
-  const change = (next: string) => {
+  const change = (next: string, isNote = false) => {
     setText(next);
-    onTextChange?.(next);
+    onTextChange?.(next, isNote);
   };
   return [text, change];
 }

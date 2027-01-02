@@ -17,27 +17,27 @@ export function Composer({ session, isLost, hasNotes, hasFocus, ...keeper }: Com
   const { store } = useChat();
   const [text, setText] = useText(keeper);
   const typed = useRef(text);
-  const [isTicked, setTicked] = useState(false);
+  const [isTicked, setTicked] = useState(keeper.isInitialNote ?? false);
   const { isBusy, error, run } = useAction();
   const { act: canAct, act_reason, note } = rightsOf(session);
   const canNote = hasNotes && note && isShared(session);
-  const isNote = canNote && (isTicked || !canAct);
   const isRunning = session.state === "working" || session.state === "needs_you";
   const isEmpty = text.trim() === "";
+  // Written as a note it stays one until the user unticks it, also when there are no notes any more.
+  const isNote = canNote ? isTicked || !canAct : isTicked && !isEmpty;
+  const cannotSend = isNote && !canNote;
 
-  const change = (next: string) => {
+  const change = (next: string, willBeNote = isNote) => {
     typed.current = next;
-    setText(next);
-    // Written as a note it stays one, also when the user may talk to the AI again meanwhile.
-    if (isNote) setTicked(true);
+    setText(next, willBeNote);
+    setTicked(willBeNote);
   };
   const send = async (mode: MessageMode) => {
-    if (isEmpty || isBusy) return;
+    if (isEmpty || isBusy || cannotSend) return;
     const message = text.trim();
     // What was not sent stays in the field, and can be sent again.
     if (!(await run(() => (isNote ? store.addNote(message) : store.sendMessage(message, mode))))) return;
-    if (typed.current === text) change("");
-    setTicked(false);
+    if (typed.current === text) change("", false);
     void store.jumpToEnd();
   };
 
@@ -48,6 +48,10 @@ export function Composer({ session, isLost, hasNotes, hasFocus, ...keeper }: Com
   }
   if (session.state === "closed") return <p className="cc-composer cc-meta">This chat is closed.</p>;
   if (!canAct && !canNote) return <p className="cc-composer cc-meta">{act_reason ?? "You can only read this chat."}</p>;
+  const hint = cannotSend
+    ? "You wrote this as a note, and this chat has no notes now. Untick it to send it to the AI."
+    : isShared(session) &&
+      (isNote ? "Only the people in this chat see it. The AI never gets it." : "Everybody in this chat sees the answer.");
   return (
     <MessageField
       text={text}
@@ -55,10 +59,10 @@ export function Composer({ session, isLost, hasNotes, hasFocus, ...keeper }: Com
       onSend={() => void send("queue")}
       hasFocus={hasFocus}
       isNote={isNote}
-      hint={isShared(session) && (isNote ? "Only the people in this chat see it. The AI never gets it." : "Everybody in this chat sees the answer.")}
+      hint={hint}
       error={error}
     >
-      <button type="submit" className="cc-primary" disabled={isEmpty || isBusy}>
+      <button type="submit" className="cc-primary" disabled={isEmpty || isBusy || cannotSend}>
         {isNote ? "Add note" : isRunning ? "Send after this turn" : "Send"}
       </button>
       {isRunning && !isNote && (
@@ -71,14 +75,14 @@ export function Composer({ session, isLost, hasNotes, hasFocus, ...keeper }: Com
           Stop
         </button>
       )}
-      {canNote && (
+      {(canNote || isNote) && (
         <label className="cc-option">
           <input
             type="checkbox"
             checked={isNote}
             disabled={!canAct || isBusy}
             onChange={(event) => {
-              setTicked(event.target.checked);
+              change(text, event.target.checked);
             }}
           />
           Skip AI reaction
