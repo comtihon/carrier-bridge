@@ -150,3 +150,45 @@ describe("the height of the description", () => {
     expect(screen.getByLabelText(/^Description/)).toHaveStyle({ height: "128px" });
   });
 });
+
+describe("a built-in agent with settings of its own", () => {
+  const coder: Partial<AgentDefinition> = {
+    id: "carrier-coder", name: "Coder", description: "Built-in.\n", roles: ["coder"],
+    builtin: true, managed_by: "integration:git", agent_input: { system_prompt: "You repair.\n" },
+  };
+  const rules = () => screen.getByLabelText(/Additional instructions/);
+
+  it("takes own rules and sends carrier's part back exactly as it came", async () => {
+    const payload = await saved(coder, () => {
+      fireEvent.change(rules(), { target: { value: " Never downgrade. " } });
+      fireEvent.change(screen.getByLabelText(/^Model/), { target: { value: "sonnet" } });
+    });
+    expect(payload).toMatchObject({ name: "Coder", description: "Built-in.\n", roles: ["coder"] });
+    expect(payload.agent_input).toMatchObject({
+      system_prompt: "You repair.\n", additional_instructions: "Never downgrade.", model: "sonnet",
+    });
+  });
+
+  it("removes emptied rules", async () => {
+    const agent_input = { ...coder.agent_input, additional_instructions: "Old rule." };
+    const payload = await saved({ ...coder, agent_input }, () => {
+      expect(rules()).toHaveValue("Old rule.");
+      fireEvent.change(rules(), { target: { value: "" } });
+    });
+    expect(payload.agent_input).toEqual(coder.agent_input);
+  });
+
+  it("does not let carrier's part be edited", () => {
+    render(<AgentModal agent={{ ...agent, ...coder }} onSave={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.getByLabelText("Name")).toBeDisabled();
+    expect(screen.getByLabelText(/^Description/)).toBeDisabled();
+    expect(screen.getByLabelText("System prompt")).toHaveAttribute("readonly");
+    expect(rules()).toBeEnabled();
+  });
+
+  it("asks for no such rules for other agents", () => {
+    render(<AgentModal agent={agent} onSave={vi.fn()} onClose={vi.fn()} />);
+    expect(screen.queryByLabelText(/Additional instructions/)).toBeNull();
+    expect(screen.getByLabelText("Name")).toBeEnabled();
+  });
+});

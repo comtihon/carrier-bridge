@@ -734,8 +734,9 @@ export type AgentAddonEntry =
 export interface AgentDefinition extends Ownership, Sharing {
   id: string;
   /**
-   * Carrier's own default agent (`carrier-default`): provider and model
-   * agnostic, read-only, the dispatcher's last resort. Absent on older backends.
+   * An agent of carrier. `carrier-default` is read-only; of one with
+   * `managed_by` only the prompt, the name, the description and the roles are.
+   * Absent on older backends.
    */
   builtin?: boolean;
   name: string;
