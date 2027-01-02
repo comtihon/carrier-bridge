@@ -1,12 +1,13 @@
 "use client";
 
-import { BaseEdge, getSmoothStepPath, type Edge, type EdgeProps } from "@xyflow/react";
+import { BaseEdge, type Edge, type EdgeProps } from "@xyflow/react";
+import { wayPath, type Point } from "@/lib/factory/beltWays";
 
-export type BeltEdgeType = Edge<{ moving: boolean; below?: number }, "belt">;
+export type BeltEdgeType = Edge<{ moving: boolean; points: Point[] }, "belt">;
 
 /** The way between two stations, as a belt; it runs while a run is at the station before it. */
-export function BeltEdge({ id, data, sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition }: EdgeProps<BeltEdgeType>) {
-  const [path] = getSmoothStepPath({ sourceX, sourceY, sourcePosition, targetX, targetY, targetPosition, borderRadius: 14, centerY: data?.below });
+export function BeltEdge({ id, data }: EdgeProps<BeltEdgeType>) {
+  const path = wayPath(data?.points ?? []);
   return (
     <>
       <BaseEdge id={id} path={path} style={{ stroke: "#1e293b", strokeWidth: 10 }} />

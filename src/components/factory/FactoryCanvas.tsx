@@ -2,17 +2,18 @@
 
 import { useMemo, useRef, useState } from "react";
 import {
-  Background, BackgroundVariant, Controls, Position, ReactFlow, ViewportPortal,
+  Background, BackgroundVariant, ControlButton, Controls, Position, ReactFlow, useReactFlow, ViewportPortal,
   type EdgeTypes, type NodeTypes, type Viewport,
 } from "@xyflow/react";
+import { Maximize } from "lucide-react";
 import { useNow } from "@/hooks/useConcurrencyLimits";
-import { firstViewport, placeChips, STATION_WIDTH, type FactoryPlan } from "@/lib/factory/factoryLayout";
+import { BELT_Y, firstViewport, placeChips, STATION_WIDTH, wholeViewport, type FactoryPlan } from "@/lib/factory/factoryLayout";
 import { ELSEWHERE, type FinishTray, type RunSpot } from "@/lib/factory/runPlaces";
 import type { WorkflowRun } from "@/lib/types";
 import { useScreenState } from "../shell/nav";
 import { BeltEdge, type BeltEdgeType } from "./BeltEdge";
 import { RunLayer } from "./RunLayer";
-import { BELT_Y, StationNode, type StationNodeType } from "./StationNode";
+import { StationNode, type StationNodeType } from "./StationNode";
 
 const NODE_TYPES: NodeTypes = { station: StationNode };
 const EDGE_TYPES: EdgeTypes = { belt: BeltEdge };
@@ -36,6 +37,7 @@ export function FactoryCanvas({ workflowId, plan, spots, finished, station, onSp
   onFinished: (run: WorkflowRun) => void;
   onMore: (station: string) => void;
 }) {
+  const flow = useReactFlow();
   const now = useNow(15_000);
   const [viewport, setViewport] = useScreenState<Viewport | null>(`factory.viewport.${workflowId}`, null);
   const paneRef = useRef<HTMLDivElement>(null);
@@ -49,8 +51,14 @@ export function FactoryCanvas({ workflowId, plan, spots, finished, station, onSp
       id, type: "station", position: { x, y }, width: STATION_WIDTH, height, measured: { width: STATION_WIDTH, height }, handles: HANDLES,
       data: { kind, ...station(id) },
     })), [plan, occupied, station]);
-  const edges = useMemo(() => plan.belts.map(({ id, source, target, below }): BeltEdgeType => (
-    { id, source, target, type: "belt", data: { moving: occupied.has(source), below } })), [plan, occupied]);
+  const edges = useMemo(() => plan.belts.map(({ id, source, target, points }): BeltEdgeType => ({
+    id, source, target, type: "belt", data: { moving: occupied.has(source), points },
+    // Where belts come together, one that runs is not to be hidden by one that stands still.
+    zIndex: occupied.has(source) ? 1 : 0,
+  })), [plan, occupied]);
+
+  const look = (viewportOf: typeof firstViewport) =>
+    viewportOf(plan, occupied, paneRef.current?.clientWidth ?? 0, paneRef.current?.clientHeight ?? 0);
 
   return (
     <div ref={paneRef} className="flex-1 min-h-0" role="region" aria-label="Runs on the workflow">
@@ -59,20 +67,22 @@ export function FactoryCanvas({ workflowId, plan, spots, finished, station, onSp
         nodesDraggable={false} nodesConnectable={false} nodesFocusable={false} edgesFocusable={false} elementsSelectable={false}
         // Chosen once; from then on where the user looks is theirs, also after Back.
         defaultViewport={initialViewport ?? undefined}
-        onInit={(flow) => {
-          const { clientWidth = 0, clientHeight = 0 } = paneRef.current ?? {};
-          if (!initialViewport) void flow.setViewport(firstViewport(plan, occupied, clientWidth, clientHeight));
-        }}
+        onInit={(flow) => { if (!initialViewport) void flow.setViewport(look(firstViewport)); }}
         onMoveEnd={(_event, next) => setViewport(next)}
-        forceColorMode="light" panOnScroll minZoom={0.15} maxZoom={2} proOptions={{ hideAttribution: true }}
+        forceColorMode="light" panOnScroll minZoom={0.05} maxZoom={2} proOptions={{ hideAttribution: true }}
       >
         <Background variant={BackgroundVariant.Dots} gap={16} size={1} color="#1e293b" />
         <ViewportPortal>
           <RunLayer chips={chips} more={more} now={now} nameOf={(id) => station(id).name}
             onSpot={onSpot} onFinished={onFinished} onMore={onMore} />
         </ViewportPortal>
-        <Controls showInteractive={false} fitViewOptions={{ maxZoom: 1 }}
-          className="[&>button]:bg-slate-800 [&>button]:border-slate-700 [&>button]:text-slate-300 [&>button:hover]:bg-slate-700" />
+        <Controls showInteractive={false} showFitView={false}
+          className="[&>button]:bg-slate-800 [&>button]:border-slate-700 [&>button]:text-slate-300 [&>button:hover]:bg-slate-700">
+          {/* The one of the library fits the stations, not the belts around them. */}
+          <ControlButton title="Fit View" aria-label="Fit View" onClick={() => void flow.setViewport(look(wholeViewport))}>
+            <Maximize className="fill-none!" aria-hidden />
+          </ControlButton>
+        </Controls>
       </ReactFlow>
     </div>
   );

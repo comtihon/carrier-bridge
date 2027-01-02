@@ -23,9 +23,6 @@ export type StationNodeType = Node<{
   onOpen?: () => void;
 }, "station">;
 
-/** Height at which belts reach a station: beside its name, whatever lies below. */
-export const BELT_Y = 20;
-
 const FRAME: Record<StationKind, string> = {
   step: "border-slate-700 bg-slate-900/80",
   operator: "border-dashed border-slate-700 bg-slate-950/80",

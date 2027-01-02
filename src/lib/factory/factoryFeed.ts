@@ -14,6 +14,8 @@ const MOST_UNFINISHED = 500;
 /** Enough failed runs to say where they fail; of the others the trays show only a few. */
 export const FAILED_LOOKED_AT = 20;
 const FINISHED_SHOWN = 5;
+/** Enough to say which way most runs take, more than the tray shows. */
+const SUCCEEDED_LOOKED_AT = 20;
 const FINISHED_EVERY_MS = 60_000;
 /** Runs asked for by themselves in one poll; the others get their turn in the next. */
 const MOST_ASKED_FOR = 10;
@@ -57,7 +59,7 @@ async function readLimits(before: FactorySnapshot | undefined): Promise<FactoryS
 
 async function readFinished(workflowId: string): Promise<Pick<FinishedRuns, "totals" | "readAt"> & { listed: WorkflowRun[] }> {
   const [completed, failed, cancelled, rejected] = await Promise.all([
-    page(workflowId, "completed", FINISHED_SHOWN), page(workflowId, "failed", FAILED_LOOKED_AT),
+    page(workflowId, "completed", SUCCEEDED_LOOKED_AT), page(workflowId, "failed", FAILED_LOOKED_AT),
     page(workflowId, "cancelled", FINISHED_SHOWN), page(workflowId, "rejected", FINISHED_SHOWN),
   ]);
   return {
