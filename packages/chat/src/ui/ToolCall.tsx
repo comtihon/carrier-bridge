@@ -56,7 +56,7 @@ export function ToolGroup({ entries, isOpen, onToggle }: { entries: readonly Too
       <span className="cc-tool-title">
         {entries.length} tool calls{running && `, now: ${running.title}`}
       </span>
-      {failed > 0 && <Status look={{ icon: TOOL.failed.icon, word: `${failed} failed` }} status="cancelled" />}
+      {failed > 0 && <Status look={{ icon: TOOL.failed.icon, word: `${failed} failed` }} status="failed" />}
     </button>
   );
 }

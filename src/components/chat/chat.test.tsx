@@ -1,9 +1,9 @@
 /** The chat as the user meets it in the Dashboard; the backend is the chat package's fake one behind `fetch`. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { SWRConfig } from "swr";
 import type { Draft, SessionView } from "carrier-chat/client";
-import { ASSISTANT, FakeChats, makeEntry, makeItem, makePlan } from "carrier-chat/fake";
+import { ASSISTANT, FakeChats, makeEntry, makeItem, makeJob, makePlan, makeWork } from "carrier-chat/fake";
 
 class ResizeObserverStub {
   observe() {}
@@ -195,6 +195,21 @@ describe("the list", () => {
     for (const text of ["New chat", "Team"]) expect(within(rows[2]).getByText(text)).toBeInTheDocument();
   });
 
+  it("counts the jobs of its works, not the works besides them", async () => {
+    const agent = { id: "coder", name: "Coder" };
+    added("works", {
+      ...ASSISTANT,
+      work: [{ run_id: "r1", title: "First", status: "completed" }, { run_id: "r2", title: "Second", status: "running" }],
+    }, makePlan("", [
+      makeWork("1", "r1", "First", { status: "done" }), makeJob("2", "1", "r1", "Write", agent, { status: "done" }),
+      makeWork("3", "r2", "Second", { status: "in_progress" }), makeJob("4", "3", "r2", "Draw", agent, { status: "done" }),
+      makeJob("5", "3", "r2", "Test", agent, { status: "in_progress" }),
+    ]));
+    show();
+    const rows = within(await openList()).getAllByRole("link");
+    expect(within(rows[2]).getByText("2 of 3 done")).toBeInTheDocument();
+  });
+
   it("has the earlier chats, which can only be read", async () => {
     threads = [
       { id: "old", title: "Billing", status: "finished", updated_at: "2026-01-01T10:00:00Z" },
@@ -240,6 +255,16 @@ describe("a new chat", () => {
     // The next message can be typed at once.
     expect(screen.getByRole("textbox", { name: "Message" })).toHaveFocus();
     expect(screen.getByRole("textbox", { name: "Message" })).toHaveValue("");
+  });
+
+  it("has an example of work only where the backend can have it done", async () => {
+    await begin();
+    const examples = () => within(screen.getByRole("list", { name: "Examples" })).getAllByRole("button");
+    expect(examples()).toHaveLength(2);
+    cleanup();
+    server.capabilities = { ...server.capabilities, features: [...server.capabilities.features, "work"] };
+    await begin();
+    expect(examples()).toHaveLength(3);
   });
 
   it("asks who can see it where there is a choice", async () => {

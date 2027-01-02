@@ -166,11 +166,21 @@ export interface ModelPrice {
   output: number;
 }
 
+/** What the assistant may have agents do. */
+export interface WorkRules {
+  /** At the same time, in one chat. 0: it starts none. */
+  max_running: number;
+  /** The plan waits until the user approved it. */
+  approve_plan: boolean;
+}
+
 export interface ChatSettings {
   engine: ChatEngine;
   teams: TeamChatSettings[];
   users: UserChatSettings[];
   prices: ModelPrice[];
+  /** Absent on a backend whose chat starts no work. */
+  work?: WorkRules;
 }
 
 export interface ChatSettingsSection {

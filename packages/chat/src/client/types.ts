@@ -111,6 +111,8 @@ export interface PlanItem {
   agent?: { id: string; name: string } | null;
   /** Where it is worked on. */
   run_id?: string | null;
+  /** The job in that run. Without one the item is the run, and its jobs are below it. */
+  job_id?: string | null;
 }
 
 export type Author = "agent" | "carrier" | { user: string };

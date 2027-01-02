@@ -1,5 +1,5 @@
 import type { Entry, LiveEvent, Plan } from "../client";
-import { ASSISTANT, makeEntry, makeItem, makePlan, summarize, makeSession, type Content } from "./build";
+import { ASSISTANT, makeEntry, makeItem, makeJob, makePlan, makeWork, summarize, makeSession, type Content } from "./build";
 import type { Recording } from "./server";
 
 const tool = (n: number, more: Partial<Extract<Content, { kind: "tool" }>> = {}): Content => ({
@@ -128,15 +128,15 @@ function demoSteps(plan: Plan, length: number): Recording["steps"] {
 
 /** Work the assistant gave to agents: a plan with who does what and where, a run, and a draft of a workflow. */
 export function assistantSession(): Recording {
+  const [reader, coder] = [
+    { id: "reader", name: "Code reader" },
+    { id: "coder", name: "Coder" },
+  ];
   const items = [
-    makeItem("1", "Find the slow query", {
-      status: "done",
-      result: "It reads all runs to count them.",
-      agent: { id: "reader", name: "Code reader" },
-      run_id: "run-1",
-    }),
-    makeItem("2", "Make it fast", { status: "in_progress", agent: { id: "coder", name: "Coder" }, run_id: "run-1" }),
-    makeItem("3", "Review the change"),
+    makeWork("1", "run-1", "Make the list of runs fast", { status: "in_progress" }),
+    makeJob("2", "1", "run-1", "Find the slow query", reader, { status: "done", result: "It reads all runs to count them." }),
+    makeJob("3", "1", "run-1", "Make it fast", coder, { status: "in_progress" }),
+    makeJob("4", "1", "run-1", "Review the change", reader),
   ];
   const plan = makePlan("The list of runs opens in under a second", items);
   const contents: Content[] = [
@@ -175,4 +175,97 @@ export function assistantSession(): Recording {
     },
   };
   return { plan, entries, steps: [{ wait: 0, event: { event: "session", data: session } }, { wait: 300, event: draft }] };
+}
+
+/** Several works as carrier tells of them: one each that is done, failed, goes on, asks, and waits for approval. */
+export function workSession(): Recording {
+  const agents = {
+    coder: { id: "coder", name: "Coder" },
+    reviewer: { id: "reviewer", name: "Reviewer" },
+    tester: { id: "tester", name: "Tester" },
+    writer: { id: "writer", name: "Technical writer" },
+  };
+  const question = "Should links that were shared before stay valid for a week, or end at once?";
+  const wanted = [
+    "Move the nightly import to the new API",
+    "",
+    "The plan has three jobs and may take an hour.",
+    "- Map the old fields to the new ones (coder)",
+    "- Change the import and its tests (coder)",
+    "- Run it against last night's data and compare (tester)",
+  ].join("\n");
+  const items = [
+    makeWork("1", "run-1", "Describe the login in the README", {
+      status: "done",
+      result: "The README has a section on the login: https://git.example/shop/pull/41",
+    }),
+    makeJob("2", "1", "run-1", "Write the section", agents.writer, { status: "done", result: "Pull request 41." }),
+    makeWork("3", "run-2", "Update the packages", { status: "cancelled", reason: "The tests fail with the new versions." }),
+    makeJob("4", "3", "run-2", "Raise the versions", agents.coder, { status: "done", result: "12 packages are newer." }),
+    makeJob("5", "3", "run-2", "Run all tests", agents.tester, {
+      status: "cancelled",
+      reason: "failed: 3 of 212 tests fail: date formatting changed in the new version.",
+    }),
+    makeJob("6", "3", "run-2", "Open a pull request", agents.coder, {
+      status: "cancelled",
+      reason: "skipped: another job failed or was removed",
+    }),
+    makeWork("7", "run-3", "Add a page to share a report", { status: "needs_human", question }),
+    makeJob("8", "7", "run-3", "Draw the page", agents.coder, { status: "done", result: "The page is there, without its logic." }),
+    makeJob("9", "7", "run-3", "Make the links expire", agents.coder, { status: "needs_human", question }),
+    makeJob("10", "7", "run-3", "Test it in a browser", agents.tester, { status: "in_progress" }),
+    makeJob("11", "7", "run-3", "Review the change", agents.reviewer),
+    makeWork("12", "run-4", "Move the nightly import to the new API", { status: "needs_human", question: wanted }),
+    makeWork("13", "run-5", "Find out why the search is slow", { status: "in_progress" }),
+  ];
+  const plan = makePlan("", items);
+  const said = (text: string): Content => ({ kind: "agent", text, is_open: false });
+  const asked = (text: string): Content => ({ kind: "user", text, attachments: [], delivery: "sent" });
+  const contents: [Content, string?][] = [
+    [asked("Describe our login in the README, and update the packages.")],
+    [said("I started both.")],
+    [{ kind: "notice", level: "info", text: 'The work "Describe the login in the README" is done.' }, "1"],
+    [said("The README describes the login now, see [pull request 41](https://git.example/shop/pull/41).")],
+    [
+      {
+        kind: "notice",
+        level: "error",
+        text: 'The work "Update the packages" failed: The tests fail with the new versions.',
+      },
+      "3",
+    ],
+    [said("The packages are not updated: three tests fail because dates are formatted differently. Shall I have that fixed?")],
+    [asked("Later. Add a page to share a report, move the nightly import to the new API, and find out why the search is slow.")],
+    [said("Three works go on now. I tell you what comes of them.")],
+    [{ kind: "question", questions: [{ question, options: [] }], answers: null }, "7"],
+    [
+      {
+        kind: "permission",
+        title: wanted,
+        options: [
+          { id: "approve", name: "Approve", kind: "allow_once" },
+          { id: "reject", name: "Reject", kind: "reject_once" },
+        ],
+        answer: null,
+        answered_by: null,
+      },
+      "12",
+    ],
+  ];
+  const entries = contents.map(([content, item], n) => makeEntry(n + 1, content, item));
+  const session = makeSession(plan, {
+    ...ASSISTANT,
+    title: "Login, packages and sharing",
+    state: "needs_you",
+    open_entries: ["e9", "e10"],
+    work: [
+      { run_id: "run-1", title: "Describe the login in the README", status: "completed" },
+      { run_id: "run-2", title: "Update the packages", status: "failed" },
+      { run_id: "run-3", title: "Add a page to share a report", status: "waiting_approval" },
+      { run_id: "run-4", title: "Move the nightly import to the new API", status: "waiting_approval" },
+      { run_id: "run-5", title: "Find out why the search is slow", status: "running" },
+    ],
+    rev: 5,
+  });
+  return { plan, entries, steps: [{ wait: 0, event: { event: "session", data: session } }] };
 }

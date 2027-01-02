@@ -43,6 +43,9 @@
   --cc-status: #86efac;
 }
 .carrier-chat [data-status="cancelled"] {
+  --cc-status: #94a3b8;
+}
+.carrier-chat [data-status="failed"] {
   --cc-status: #fca5a5;
 }
 .carrier-chat [data-status="needs_human"] {
@@ -131,6 +134,13 @@
 }
 .cc-needs {
   font-weight: 600;
+}
+/* A question can be long; all of it is in the conversation. */
+.cc-needed {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
 }
 .cc-segments {
   display: flex;
@@ -246,6 +256,9 @@
   font: 12px/1.5 ui-monospace, monospace;
   white-space: pre-wrap;
 }
+.cc-output.cc-prose {
+  font: inherit;
+}
 .cc-asked {
   display: grid;
   gap: 8px;
@@ -348,6 +361,10 @@
   padding: 0;
   list-style: none;
 }
+/* Works stand apart from each other, their jobs do not. */
+.cc-plan > ul {
+  gap: 12px;
+}
 .cc-plan ul ul {
   margin-top: 4px;
   padding-left: 12px;
@@ -417,6 +434,15 @@
 .cc-welcome h2 {
   font-size: 16px;
   font-weight: 600;
+}
+.carrier-chat .cc-examples {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 0;
+  list-style: none;
 }
 .cc-visibility {
   display: flex;

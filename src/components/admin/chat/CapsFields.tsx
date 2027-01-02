@@ -8,14 +8,14 @@ import { formatClock } from "@/lib/runners";
 import { dsFieldCls } from "../../fieldStyles";
 
 /** A number, or nothing. Keeps what is typed out of the way of "0." and the like. */
-export function NumberField({ label, value, step = 1, onChange }: {
-  label: string; value: number | null; step?: number | "any"; onChange: (value: number | null) => void;
+export function NumberField({ label, value, step = 1, max, required, onChange }: {
+  label: string; value: number | null; step?: number | "any"; max?: number; required?: boolean; onChange: (value: number | null) => void;
 }) {
   const id = useId();
   return (
     <div className="space-y-1 min-w-0">
       <label htmlFor={id} className="block text-[11px] text-slate-400">{label}</label>
-      <input id={id} type="number" min={0} step={step} className={dsFieldCls} defaultValue={value ?? ""}
+      <input id={id} type="number" min={0} max={max} required={required} step={step} className={dsFieldCls} defaultValue={value ?? ""}
         onChange={(e) => onChange(e.target.value === "" || Number.isNaN(e.target.valueAsNumber) ? null : e.target.valueAsNumber)} />
     </div>
   );

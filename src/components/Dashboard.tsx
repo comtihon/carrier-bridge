@@ -90,6 +90,7 @@ import { LibraryPanel } from "./panels/LibraryPanel";
 import { BrainHealthIndicator } from "./BrainAccess";
 import { DuplicateWorkflowDialog, WorkflowIntegrationBar } from "./IntegrationWorkflows";
 import { integrationOf, visibleWorkflows } from "@/lib/integrationWorkflows";
+import { isChatWork } from "@/lib/workflowKind";
 import { SentryHealthIndicator } from "./SentryIntegration";
 import { WorkflowEditor, AgentEditor, DatasourceEditor, apiWorkflowToEditable, editableToApiPayload } from "./WorkflowEditor";
 import {
@@ -526,14 +527,20 @@ function DashboardShell() {
     }
   }
 
+  /** The editor is no place for the workflow of the chat: its runs are what there is to see. */
+  const placeOf = (item: ItemRef): ItemRef =>
+    (item.kind === "workflow" && isChatWork(item.id) ? { kind: "workflow-runs", id: item.id } : item);
+
   /** A row picked in `panel`: replaces what is open, with nothing to go back to. */
-  function selectItem(item: ItemRef, panel: PanelId) {
+  function selectItem(picked: ItemRef, panel: PanelId) {
+    const item = placeOf(picked);
     if (isOpenItem(item)) return;
     show({ view: item.kind, owner: panel }, () => loadItem(item), { dock: (d) => activatePanelIn(d, panel) });
   }
 
   /** Opened from a main screen or from another item: Back returns there. */
-  function openItem(item: ItemRef) {
+  function openItem(picked: ItemRef) {
+    const item = placeOf(picked);
     if (isOpenItem(item)) return;
     show({ view: item.kind, owner: center === null ? active : main.owner }, () => loadItem(item), { way: "joins" });
   }
@@ -890,7 +897,7 @@ function DashboardShell() {
         return (
           <WorkflowsPanel
             key={id}
-            workflows={visibleWorkflows(wfList, me)}
+            workflows={visibleWorkflows(wfList, me).filter((wf) => !isChatWork(wf.id))}
             loading={wfListLoading}
             selectedId={editingWorkflow?.id ?? null}
             openingId={openingWorkflowId}
@@ -1020,7 +1027,7 @@ function DashboardShell() {
       return (
         <WorkflowRunsScreen key={factoryId} workflowId={factoryId}
           onOpenRun={(runId) => openItem({ kind: "run", id: runId })}
-          onEdit={() => switchWorkflowView("workflow", factoryId)}
+          onEdit={isChatWork(factoryId) ? undefined : () => switchWorkflowView("workflow", factoryId)}
           onList={() => openPanelScreen("runs")} />
       );
     }

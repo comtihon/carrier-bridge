@@ -18,6 +18,7 @@ import { EngineFields } from "./EngineFields";
 import { EntryList } from "./EntryList";
 import { PriceFields } from "./PriceFields";
 import { ToolsFields } from "./ToolsFields";
+import { WorkFields } from "./WorkFields";
 
 const DESCRIPTION = "What answers in the chat, what it may use, and how much of it.";
 
@@ -113,6 +114,12 @@ function ChatSettingsForm({ stored, onStored, onReload }: {
       <Part title="For everyone" hint="A team can have its own below.">
         <EngineFields engine={value.engine} onChange={(engine) => engine && set({ engine })} />
       </Part>
+
+      {value.work && (
+        <Part title="Work" hint="Asked to make, change or research something, the chat can have agents do it. They plan the jobs themselves.">
+          <WorkFields work={value.work} onChange={(work) => set({ work })} />
+        </Part>
+      )}
 
       <Part title="Teams" hint="Only teams with a setting of their own are listed. Every other team uses the above, all tools and no limit.">
         <EntryList kind="team"

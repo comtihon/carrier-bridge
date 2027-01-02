@@ -6,6 +6,8 @@ import { useAction } from "./use-action";
 export interface NewChatProps extends Host, TextKeeper {
   /** What the backend allows (`visibility` of its capabilities). One value is no choice. */
   visibilities?: readonly Visibility[] | undefined;
+  /** The assistant can have agents do work (`work` in the features of the capabilities). */
+  canWork?: boolean;
   theme?: "light" | "dark";
   /** The session exists, and its first message is on its way to the assistant. */
   onBegun: (session: SessionView) => void;
@@ -13,8 +15,11 @@ export interface NewChatProps extends Host, TextKeeper {
 
 const WHO: Record<Visibility, string> = { private: "Private", team: "Team", public: "Public" };
 
+const QUESTIONS = ["Which runs failed this week, and why?", "What do my workflows do?"];
+const WORK = "Look into the runs that failed this week and fix what broke them";
+
 /** An empty chat. Its session begins with the first message, not before. */
-export function NewChat({ visibilities = [], theme = "light", onBegun, ...props }: NewChatProps) {
+export function NewChat({ visibilities = [], canWork = false, theme = "light", onBegun, ...props }: NewChatProps) {
   const { baseUrl, getToken, fetch, ...keeper } = props;
   const [text, setText] = useText(keeper);
   const [picked, setPicked] = useState<Visibility | null>(null);
@@ -24,6 +29,7 @@ export function NewChat({ visibilities = [], theme = "light", onBegun, ...props 
   const [begun, setBegun] = useState<{ session: SessionView; api: SessionApi } | null>(null);
   /** It may have begun unheard. Asked for differently, it would begin a second time. */
   const [isUnsure, setUnsure] = useState(false);
+  const field = useRef<HTMLTextAreaElement>(null);
   const isGone = useRef(false);
   useEffect(() => {
     isGone.current = false;
@@ -57,10 +63,38 @@ export function NewChat({ visibilities = [], theme = "light", onBegun, ...props 
       <div className="cc-welcome">
         <h2>What can I do for you?</h2>
         <p className="cc-meta">
-          Ask a question, or say what should be done. For work the assistant finds the agents itself and shows you its plan.
+          {canWork
+            ? "Ask a question, or say what should be done. For work the assistant finds the agents itself and shows you its plan."
+            : "Ask a question, or say what should be done."}
         </p>
+        {/* Gone with the first letter: a click must not replace what somebody wrote. */}
+        {text === "" && (
+          <ul className="cc-examples" aria-label="Examples">
+            {(canWork ? [...QUESTIONS, WORK] : QUESTIONS).map((example) => (
+              <li key={example}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setText(example);
+                    field.current?.focus();
+                  }}
+                >
+                  {example}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
       </div>
-      <MessageField text={text} onChange={setText} onSend={() => void send()} hasFocus isLocked={isBusy} error={error}>
+      <MessageField
+        text={text}
+        onChange={setText}
+        onSend={() => void send()}
+        hasFocus
+        fieldRef={field}
+        isLocked={isBusy}
+        error={error}
+      >
         <button type="submit" className="cc-primary" disabled={isEmpty || isBusy}>
           {isBusy ? "Sending…" : "Send"}
         </button>

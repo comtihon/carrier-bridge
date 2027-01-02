@@ -46,16 +46,17 @@ export class ChatApi {
 
   /** Begin a session with the assistant. Its first message makes its title. */
   async begin(visibility?: Visibility): Promise<SessionView> {
-    const response = await this.post("/sessions", visibility ? { visibility } : {});
-    return ((await response.json()) as Snapshot).session;
+    const read = async (response: Response) => ((await response.json()) as Snapshot).session;
+    return this.post("/sessions", visibility ? { visibility } : {}, read);
   }
 
   /**
    * Repeats a request that got no answer. The `op_id` stays the same until the
    * server has settled it, also when the user tries again later: a request that
-   * did arrive must not be done twice.
+   * did arrive must not be done twice. An answer that breaks off in `read` is
+   * none: what it said is still to be learned.
    */
-  protected async post(path: string, body: object): Promise<Response> {
+  protected async post<T>(path: string, body: object, read: (response: Response) => Promise<T>): Promise<T> {
     const key = path + JSON.stringify(body);
     const asked = this.unsettled.get(key) ?? { op_id: newOpId(), mayBeDone: false };
     this.unsettled.set(key, asked);
@@ -66,9 +67,9 @@ export class ChatApi {
     };
     for (let attempt = 0; ; attempt++) {
       try {
-        const response = await this.request(path, init);
+        const answer = await read(await this.request(path, init));
         this.unsettled.delete(key);
-        return response;
+        return answer;
       } catch (error) {
         if (!(error instanceof ApiError) || error.status >= 500) asked.mayBeDone = true;
         const refused = error instanceof ApiError && error.status < 500 && error.status !== 429;
@@ -142,17 +143,20 @@ export class SessionApi extends ChatApi {
   }
 
   async sendMessage(text: string, mode: MessageMode): Promise<void> {
-    await this.post(`${this.path}/messages`, { text, attachments: [], mode });
+    await this.post(`${this.path}/messages`, { text, attachments: [], mode }, ignore);
   }
 
   async answer(entry: string, answer: Answer): Promise<void> {
-    await this.post(`${this.path}/answers`, { entry, ...answer });
+    await this.post(`${this.path}/answers`, { entry, ...answer }, ignore);
   }
 
   async interrupt(): Promise<void> {
-    await this.post(`${this.path}/interrupt`, {});
+    await this.post(`${this.path}/interrupt`, {}, ignore);
   }
 }
+
+/** For a request whose status says it all. */
+const ignore = (): Promise<void> => Promise.resolve();
 
 /** The host's `getToken` knows no signal, and may wait for its user. */
 async function unlessAborted<T>(work: T | Promise<T>, signal: AbortSignal | null | undefined): Promise<T> {

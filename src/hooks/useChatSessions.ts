@@ -19,6 +19,8 @@ export interface ChatAvailability {
   available: boolean | undefined;
   /** Who a new chat can be open to. */
   visibilities: Visibility[];
+  /** Whether it can have agents do work. */
+  canWork: boolean;
   /** Why it is not known yet, when asking failed. */
   error: string | null;
   retry: () => void;
@@ -36,6 +38,7 @@ export function useChatAvailable(): ChatAvailability {
   return {
     available: data && (data.features ?? []).includes("assistant"),
     visibilities: data?.visibility ?? NONE,
+    canWork: !!data?.features?.includes("work"),
     error: data === undefined && error ? messageOf(error) : null,
     retry: () => void mutate(),
   };

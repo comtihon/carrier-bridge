@@ -10,7 +10,7 @@ import { formatAgo } from "@/lib/runners";
 import { itemHash } from "@/lib/itemAddress";
 import { PanelShell } from "../panels/dock";
 import { earlierTitle } from "./EarlierChatScreen";
-import { chatTitle, neededFrom, SessionStateBadge, SharedWith } from "./SessionState";
+import { chatTitle, jobsDone, neededFrom, SessionStateBadge, SharedWith } from "./SessionState";
 
 /** The caller's chats, in the backend's order: those that need them first. */
 export function ChatsPanel({ selectedId, earlierId, onOpen, onNew, onOpenEarlier, onOpenDraft, onClose }: {
@@ -129,7 +129,8 @@ function SessionRow({ session, isOpen, hasDraft, onOpen }: {
   onOpen: () => void;
 }) {
   const title = chatTitle(session);
-  const { goal, state, updated_at, plan_summary: { current, done, total } } = session;
+  const { goal, state, updated_at, plan_summary: { current } } = session;
+  const { done, total } = jobsDone(session);
   const needed = neededFrom(session);
   return (
     <a href={itemHash({ kind: "session", id: session.id })} aria-current={isOpen ? "page" : undefined}

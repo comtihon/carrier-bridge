@@ -31,6 +31,23 @@ export function makeItem(id: string, title: string, more: Partial<PlanItem> = {}
   };
 }
 
+/** The item of a run the assistant started. */
+export function makeWork(id: string, run_id: string, title: string, more: Partial<PlanItem> = {}): PlanItem {
+  return makeItem(id, title, { run_id, ...more });
+}
+
+/** A job of the work `parent`. */
+export function makeJob(
+  id: string,
+  parent: string,
+  run_id: string,
+  title: string,
+  agent: { id: string; name: string },
+  more: Partial<PlanItem> = {},
+): PlanItem {
+  return makeItem(id, title, { parent, run_id, job_id: `job-${id}`, agent, ...more });
+}
+
 export function makePlan(goal: string, items: PlanItem[]): Plan {
   return { id: "demo", goal, rev: 1, items, history: [] };
 }

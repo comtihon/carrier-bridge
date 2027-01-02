@@ -22,7 +22,8 @@ import { StepRunsDialog } from "./StepRunsDialog";
 interface Props {
   workflowId: string;
   onOpenRun: (runId: string) => void;
-  onEdit: () => void;
+  /** Left out for a workflow nobody edits. */
+  onEdit?: () => void;
   /** To the list of workflows, which a phone has no room for beside this. */
   onList: () => void;
 }

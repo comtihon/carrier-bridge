@@ -14,7 +14,7 @@ import { runBadgeStatus } from "@/lib/runOutcome";
 import { formatCount, PERIOD_LABELS } from "@/lib/statistics";
 import { statName, type RunStats } from "@/lib/statisticsApi";
 import type { WorkflowDefinition } from "@/lib/types";
-import { isAutoWorkflow } from "@/lib/workflowKind";
+import { isAutoWorkflow, isChatWork } from "@/lib/workflowKind";
 import { StatusBadge } from "../StatusBadge";
 import { useCurrentUser } from "../Visibility";
 import { EmptyPanelScreen, type PanelScreenProps } from "../shell/EmptyPanelScreen";
@@ -44,7 +44,8 @@ export function WorkflowsScreen({ panel }: PanelScreenProps) {
 
   if (isLoading || runsLoading) return <Loader2 aria-label="Loading" className="mx-auto mt-16 h-5 w-5 animate-spin text-slate-500" />;
 
-  const workflows = visibleWorkflows(data ?? [], me).filter((w) => withSystem || !(w.system || systemWorkflowLabel(w)));
+  const workflows = visibleWorkflows(data ?? [], me)
+    .filter((w) => !isChatWork(w.id) && (withSystem || !(w.system || systemWorkflowLabel(w))));
   const latest = new Map(groups.map((g) => [g.workflow_id, g.latest]));
   const used = (stats?.tokens_by_workflow ?? []).filter((w) => w.tokens.total > 0);
   const tokens = new Map(used.map((w) => [w.id, w.tokens.total]));
