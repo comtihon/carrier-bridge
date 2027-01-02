@@ -48,6 +48,43 @@ test("offers who may see it, only as far as the backend allows", async () => {
   expect(begins(chats)).toMatchObject([{ visibility: "team" }]);
 });
 
+const TEAMS = [
+  { id: "t1", name: "Tools" },
+  { id: "t2", name: "Docs" },
+];
+
+test("says what the choice means, and asks which team only when there is more than one", async () => {
+  const chats = new FakeChats();
+  const { write, onBegun } = show(chats, { visibilities: ["private", "team", "public"], teams: TEAMS });
+  const choice = screen.getByRole("combobox", { name: "Who can see it" });
+  const choose = (value: string) => fireEvent.change(choice, { target: { value } });
+  expect(choice).toHaveAccessibleDescription("Only you can read it and write in it.");
+  expect(screen.queryByRole("combobox", { name: "Which team" })).not.toBeInTheDocument();
+  choose("public");
+  expect(choice).toHaveAccessibleDescription("Everybody who can sign in here can read it and write in it.");
+  choose("team");
+  expect(choice).toHaveAccessibleDescription("Everybody in the team Tools can read it and write in it.");
+  fireEvent.change(screen.getByRole("combobox", { name: "Which team" }), { target: { value: "t2" } });
+  expect(choice).toHaveAccessibleDescription("Everybody in the team Docs can read it and write in it.");
+  write("hello");
+  await waitFor(() => {
+    expect(onBegun).toHaveBeenCalledOnce();
+  });
+  expect(begins(chats)).toMatchObject([{ visibility: "team", team_id: "t2" }]);
+});
+
+test("with one team there is no question which", async () => {
+  const chats = new FakeChats();
+  const { write, onBegun } = show(chats, { visibilities: ["private", "team"], teams: TEAMS.slice(0, 1) });
+  fireEvent.change(screen.getByRole("combobox"), { target: { value: "team" } });
+  expect(screen.getAllByRole("combobox")).toHaveLength(1);
+  write("hello");
+  await waitFor(() => {
+    expect(onBegun).toHaveBeenCalledOnce();
+  });
+  expect(begins(chats)).toMatchObject([{ visibility: "team", team_id: "t1" }]);
+});
+
 test("a session whose message was refused is not begun a second time", async () => {
   const chats = new FakeChats();
   chats.onBegin = (chat) => {

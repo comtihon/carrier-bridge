@@ -8,6 +8,38 @@ export interface Capabilities {
   features: string[];
   /** Who a new session can be open to. Without it every session is private. */
   visibility?: Visibility[];
+  /** Those the caller is in. */
+  teams?: Team[];
+}
+
+export interface Team {
+  id: string;
+  name: string;
+}
+
+/** A user of carrier. The name is what somebody typed: data, never markup. */
+export interface Person {
+  id: string;
+  name: string;
+}
+
+/** What the caller may do in a session. */
+export interface Rights {
+  /** Messages to the AI, answers and interrupt. */
+  act: boolean;
+  /** Why not, for people. */
+  act_reason?: string | null;
+  /** Notes to the other people. */
+  note: boolean;
+  /** Title, visibility and end. */
+  manage: boolean;
+}
+
+/** Who a session is open to. */
+export interface Sharing {
+  visibility: Visibility;
+  /** With `team`. */
+  team_id?: string;
 }
 
 export type Visibility = "private" | "team" | "public";
@@ -35,6 +67,11 @@ export interface SessionView {
   assistant?: boolean;
   /** Without it: private. */
   visibility?: Visibility;
+  /** With `team`. */
+  team_id?: string | null;
+  owner?: Person | null;
+  /** For the caller. An older carrier does not say, and then it is everything. */
+  can?: Rights;
   state: SessionState;
   /** By user id. */
   last_seen: Record<string, Seen>;
@@ -150,13 +187,16 @@ export interface Attachment {
   blob: Blob;
 }
 
-export type Delivery = "queued" | "sent" | "failed";
+/** `note`: for the other people only. The AI never gets it. */
+export type Delivery = "queued" | "sent" | "failed" | "note";
 
 export interface UserEntry extends EntryBase {
   kind: "user";
   text: string;
   attachments: Attachment[];
   delivery: Delivery;
+  /** Without one: the owner of the session. */
+  author?: Person | null;
 }
 
 export interface AgentEntry extends EntryBase {
@@ -199,7 +239,8 @@ export interface PermissionEntry extends EntryBase {
   options: PermissionOption[];
   /** The id of the option chosen. */
   answer: string | null;
-  answered_by: string | null;
+  /** An older carrier gives only an id. */
+  answered_by: Person | string | null;
 }
 
 export interface Question {
@@ -213,6 +254,7 @@ export interface QuestionEntry extends EntryBase {
   questions: Question[];
   /** One for each question, in their order. Empty: the question was called off. */
   answers: string[] | null;
+  answered_by?: Person | null;
 }
 
 export type NoticeLevel = "info" | "warning" | "error";

@@ -1,5 +1,5 @@
 import { readSse } from "./sse";
-import type { Answer, Entry, LiveEvent, MessageMode, SessionView, Snapshot, Visibility } from "./types";
+import type { Answer, Entry, LiveEvent, MessageMode, SessionView, Sharing, Snapshot } from "./types";
 
 export type GetToken = () => string | null | Promise<string | null>;
 
@@ -45,9 +45,9 @@ export class ChatApi {
   }
 
   /** Begin a session with the assistant. Its first message makes its title. */
-  async begin(visibility?: Visibility): Promise<SessionView> {
+  async begin(sharing?: Sharing): Promise<SessionView> {
     const read = async (response: Response) => ((await response.json()) as Snapshot).session;
-    return this.post("/sessions", visibility ? { visibility } : {}, read);
+    return this.post("/sessions", sharing ?? {}, read);
   }
 
   /**
@@ -144,6 +144,17 @@ export class SessionApi extends ChatApi {
 
   async sendMessage(text: string, mode: MessageMode): Promise<void> {
     await this.post(`${this.path}/messages`, { text, attachments: [], mode }, ignore);
+  }
+
+  /** A message for the other people only. */
+  async addNote(text: string): Promise<void> {
+    await this.post(`${this.path}/messages`, { text, attachments: [], mode: "queue", note: true }, ignore);
+  }
+
+  async share(sharing: Sharing): Promise<SessionView> {
+    const headers = { "Content-Type": "application/json" };
+    const response = await this.request(this.path, { method: "PATCH", headers, body: JSON.stringify(sharing) });
+    return (await response.json()) as SessionView;
   }
 
   async answer(entry: string, answer: Answer): Promise<void> {

@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/ui/index.ts",
     "./client": "./src/client/index.ts",
+    "./people": "./src/client/people.ts",
     "./fake": "./src/fake/index.ts",
     "./styles.css": "./src/ui/styles.css"
   },

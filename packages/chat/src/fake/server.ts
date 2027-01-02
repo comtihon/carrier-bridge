@@ -1,12 +1,25 @@
 import { isUnanswered, textOf, withText } from "../client";
-import type { Answer, Entry, LiveEvent, MessageMode, Plan, SessionState, SessionView } from "../client";
+import type {
+  Answer,
+  Entry,
+  LiveEvent,
+  MessageMode,
+  Person,
+  Plan,
+  SessionState,
+  SessionView,
+  Visibility,
+} from "../client";
 import { makeEntry, makeSession, summarize, type Content } from "./build";
+import { byToken, canSee, seenBy, type FakePerson } from "./people";
 
 /** A session as it was, and what happened then. */
 export interface Recording {
   plan: Plan;
   entries: Entry[];
   steps: { wait: number; event: LiveEvent }[];
+  /** What is special about the session. */
+  session?: Partial<SessionView>;
 }
 
 export interface Post {
@@ -26,6 +39,8 @@ export class FakeServer {
   session: SessionView;
   plan: Plan;
   entries: Entry[];
+  /** Who can sign in. Nobody: an older carrier, whose one user may do everything. */
+  people: readonly FakePerson[] = [];
   /** Every request, for assertions. */
   readonly requests: string[] = [];
   /** Every POST that arrived, repeated ones too. */
@@ -35,7 +50,7 @@ export class FakeServer {
   /** The next requests fail: a status, or `offline` when no answer comes. `after`: it was done, but the answer is lost. */
   readonly failures: (number | "offline" | "after")[] = [];
   /** Called once for each new `op_id`. */
-  onMessage: ((text: string, mode: MessageMode) => void) | null = null;
+  onMessage: ((text: string, mode: MessageMode, by?: FakePerson) => void) | null = null;
 
   /** The connections stay, but nothing comes any more. */
   isDead = false;
@@ -47,12 +62,13 @@ export class FakeServer {
   private epoch = 1;
   private log: LiveEvent[] = [];
   private readonly done = new Set<string>();
-  private readonly streams = new Set<ReadableStreamDefaultController<Uint8Array>>();
+  /** With who listens. */
+  private readonly streams = new Map<ReadableStreamDefaultController<Uint8Array>, FakePerson | undefined>();
 
-  constructor({ plan, entries }: Pick<Recording, "plan" | "entries">, session: Partial<SessionView> = {}) {
+  constructor({ plan, entries, session }: Omit<Recording, "steps">, more: Partial<SessionView> = {}) {
     this.plan = plan;
     this.entries = [...entries];
-    this.session = makeSession(plan, session);
+    this.session = makeSession(plan, { ...session, ...more });
   }
 
   readonly fetch: typeof fetch = async (input, init) => {
@@ -66,10 +82,15 @@ export class FakeServer {
     if (failure === "offline") throw new TypeError("Failed to fetch");
     await Promise.resolve();
     signal?.throwIfAborted();
+    const by = byToken(this.people, init?.headers);
+    if (this.people.length > 0 && !(by && canSee(by, this.session))) return refuse(404, "chat session not found");
+    const body = typeof init?.body === "string" ? (JSON.parse(init.body) as Post["body"]) : null;
     const response =
-      init?.method === "POST" && typeof init.body === "string"
-        ? this.post(path, JSON.parse(init.body) as Post["body"])
-        : this.get(path, url.searchParams, signal);
+      init?.method === "POST" && body
+        ? this.post(path, body, by)
+        : init?.method === "PATCH" && body
+          ? this.patch(body, by)
+          : this.get(path, url.searchParams, signal, by);
     this.beforeAnswer?.();
     if (failure === "after") throw new TypeError("Failed to fetch");
     return response;
@@ -79,19 +100,25 @@ export class FakeServer {
   publish(event: LiveEvent): void {
     this.remember(event);
     if (!this.isSkipping) this.replay(event);
+    for (const [stream, person] of this.streams) {
+      if (!person || canSee(person, this.session)) continue;
+      stream.close();
+      this.streams.delete(stream);
+    }
   }
 
   /** Send an event without changing anything here, as when it comes twice. */
   replay(event: LiveEvent): void {
     this.log.push(event);
-    const message = this.message(this.log.length, event);
     if (this.isDead) return;
-    for (const stream of this.streams) stream.enqueue(message);
+    for (const [stream, person] of this.streams) {
+      if (!person || canSee(person, this.session)) stream.enqueue(this.message(this.log.length, event, person));
+    }
   }
 
   /** End every event stream without an error, as a proxy does with idle ones. */
   hangUp(): void {
-    for (const stream of this.streams) stream.close();
+    for (const stream of this.streams.keys()) stream.close();
     this.streams.clear();
   }
 
@@ -137,7 +164,7 @@ export class FakeServer {
 
   /** The connections break; the log stays. */
   disconnect(): void {
-    for (const stream of this.streams) stream.error(new TypeError("network error"));
+    for (const stream of this.streams.keys()) stream.error(new TypeError("network error"));
     this.streams.clear();
   }
 
@@ -190,12 +217,12 @@ export class FakeServer {
     }
   }
 
-  private get(path: string, query: URLSearchParams, signal: AbortSignal | null): Response {
+  private get(path: string, query: URLSearchParams, signal: AbortSignal | null, by?: FakePerson): Response {
     if (path === "") {
-      const { session, plan } = this;
-      return Response.json({ session, plan, entries: this.entries.slice(-NEWEST), cursor: this.cursor() });
+      const { plan } = this;
+      return Response.json({ session: seenBy(this.session, by), plan, entries: this.entries.slice(-NEWEST), cursor: this.cursor() });
     }
-    if (path === "/events") return this.stream(query.get("cursor") ?? "", signal);
+    if (path === "/events") return this.stream(query.get("cursor") ?? "", signal, by);
     if (path === "/entries") {
       const limit = Math.min(Number(query.get("limit") ?? MAX_PAGE), MAX_PAGE);
       const before = query.get("before");
@@ -211,19 +238,30 @@ export class FakeServer {
     return Response.json({ detail: "not found" }, { status: 404 });
   }
 
-  private post(path: string, body: Post["body"]): Response {
+  private post(path: string, body: Post["body"], by?: FakePerson): Response {
     this.posts.push({ path, body });
     if (this.done.has(body.op_id)) return Response.json({});
+    const isNote = path === "/messages" && body.note === true;
+    if (this.session.state === "closed") return refuse(409, "this chat is closed");
+    if (isNote ? by?.isReader : by?.act_reason !== undefined) return refuse(403, by?.act_reason ?? "you can only read this chat");
+    const author = by && { id: by.id, name: by.name };
+    if (path === "/answers") {
+      const entry = this.entry(String(body.entry));
+      const first = (entry.kind === "permission" || entry.kind === "question") && !isUnanswered(entry) && entry.answered_by;
+      if (first && typeof first === "object") return refuse(409, `${first.name} has already answered`);
+    }
     this.done.add(body.op_id);
-    if (path === "/messages") {
+    if (isNote) {
+      this.add({ kind: "user", text: String(body.text), attachments: [], delivery: "note", ...(author && { author }) });
+    } else if (path === "/messages") {
       const { text, mode } = body as unknown as { text: string; mode: MessageMode };
       if (this.session.title === "") this.update({ title: text.slice(0, 80) });
       const isBusy = this.session.state === "working" || this.session.state === "needs_you";
       const delivery = isBusy && mode === "queue" ? "queued" : "sent";
-      this.add({ kind: "user", text, attachments: [], delivery });
-      this.onMessage?.(text, mode);
+      this.add({ kind: "user", text, attachments: [], delivery, ...(author && { author }) });
+      this.onMessage?.(text, mode, by);
     } else if (path === "/answers") {
-      this.answer(body as unknown as { entry: string } & Answer);
+      this.answer(body as unknown as { entry: string } & Answer, author);
     } else if (path === "/interrupt") {
       this.add({ kind: "notice", level: "info", text: "Interrupted" });
       this.setState("idle");
@@ -231,11 +269,24 @@ export class FakeServer {
     return Response.json({});
   }
 
-  private answer(given: { entry: string } & Answer): void {
+  private patch({ title, visibility, team_id }: Record<string, unknown>, by: FakePerson | undefined): Response {
+    if (by && this.session.owner?.id !== by.id) return refuse(403, "only the owner can do this");
+    this.update({
+      ...(typeof title === "string" && { title }),
+      ...(typeof visibility === "string" && {
+        visibility: visibility as Visibility,
+        team_id: typeof team_id === "string" ? team_id : null,
+      }),
+    });
+    return Response.json(seenBy(this.session, by));
+  }
+
+  private answer(given: { entry: string } & Answer, author: Person | undefined): void {
     this.change(given.entry, (entry) => {
       if (entry.kind === "permission" && "answer" in given)
-        return { ...entry, answer: given.answer, answered_by: "you" };
-      if (entry.kind === "question" && "answers" in given) return { ...entry, answers: given.answers };
+        return { ...entry, answer: given.answer, answered_by: author ?? "you" };
+      if (entry.kind === "question" && "answers" in given) 
+        return { ...entry, answers: given.answers, ...(author && { answered_by: author }) };
       return entry;
     });
     if (this.entries.some(isUnanswered)) return;
@@ -247,7 +298,7 @@ export class FakeServer {
     this.setState("working");
   }
 
-  private stream(cursor: string, signal: AbortSignal | null): Response {
+  private stream(cursor: string, signal: AbortSignal | null, by: FakePerson | undefined): Response {
     const [epoch, seq] = cursor.split(".").map(Number);
     let controller: ReadableStreamDefaultController<Uint8Array>;
     const ping = setInterval(() => {
@@ -261,10 +312,10 @@ export class FakeServer {
           created.enqueue(this.message(this.log.length, { event: "reset" }));
         } else {
           this.log.slice(seq).forEach((event, n) => {
-            created.enqueue(this.message(seq + n + 1, event));
+            created.enqueue(this.message(seq + n + 1, event, by));
           });
         }
-        this.streams.add(created);
+        this.streams.set(created, by);
       },
       cancel: () => {
         this.streams.delete(controller);
@@ -280,7 +331,10 @@ export class FakeServer {
     return `${this.epoch}.${seq}`;
   }
 
-  private message(seq: number, event: LiveEvent): Uint8Array<ArrayBuffer> {
+  private message(seq: number, sent: LiveEvent, to?: FakePerson): Uint8Array<ArrayBuffer> {
+    const event = sent.event === "session" ? { ...sent, data: seenBy(sent.data, to) } : sent;
     return new TextEncoder().encode(`id: ${this.cursor(seq)}\ndata: ${JSON.stringify(event)}\n\n`);
   }
 }
+
+const refuse = (status: number, detail: string): Response => Response.json({ detail }, { status });

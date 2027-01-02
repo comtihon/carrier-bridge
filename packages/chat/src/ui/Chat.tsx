@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { ChatStore, isUnanswered, type Draft, type Host, type SessionView } from "../client";
+import { ChatStore, isShared, isUnanswered, rightsOf, type Capabilities, type Draft, type Host, type SessionView } from "../client";
 import { Composer } from "./Composer";
 import { hasPlan, Header } from "./Header";
 import { ChatContext } from "./host";
@@ -9,6 +9,8 @@ import { Transcript, type Target } from "./Transcript";
 
 export interface ChatProps extends Host, TextKeeper {
   sessionId: string;
+  /** What the backend answered to `/capabilities`. Without it there are no notes, and who can see the session cannot be changed. */
+  capabilities?: Capabilities | undefined;
   theme?: "light" | "dark";
   /** For dates and times; the texts are English. */
   locale?: string;
@@ -16,6 +18,8 @@ export interface ChatProps extends Host, TextKeeper {
   onOpenLink?: ((href: string) => boolean) | undefined;
   /** The session was loaded, or something about it has changed. */
   onSessionChanged?: ((session: SessionView) => void) | undefined;
+  /** The user could see the session until now, and cannot any more. */
+  onLost?: (() => void) | undefined;
   /** The session began to wait for the user, or was opened while it does. */
   onNeedsYou?: ((session: SessionView) => void) | undefined;
   /** The assistant has edited a workflow draft. Only the host can show one. */
@@ -30,6 +34,8 @@ export interface ChatProps extends Host, TextKeeper {
   /** Put the cursor into the message field at first. */
   hasFocus?: boolean | undefined;
 }
+
+const NONE: readonly never[] = [];
 
 function timeFormat(locale: string | undefined): Intl.DateTimeFormat {
   const style = { dateStyle: "short", timeStyle: "short" } as const;
@@ -47,8 +53,8 @@ export function Chat(props: ChatProps) {
   return <OpenChat key={`${props.baseUrl} ${props.sessionId}`} {...props} />;
 }
 
-function OpenChat({ sessionId, theme = "light", locale, ...props }: ChatProps) {
-  const { baseUrl, getToken, fetch, onOpenLink, onSessionChanged, onNeedsYou, onDraft, onSettled, runUrl } = props;
+function OpenChat({ sessionId, capabilities, theme = "light", locale, ...props }: ChatProps) {
+  const { baseUrl, getToken, fetch, onOpenLink, onSessionChanged, onLost, onNeedsYou, onDraft, onSettled, runUrl } = props;
   const { initialText, onTextChange, hasFocus = false } = props;
   const host = useMemo<Host>(() => ({ baseUrl, getToken, ...(fetch && { fetch }) }), [baseUrl, getToken, fetch]);
   const [store] = useState(() => new ChatStore(host, sessionId));
@@ -90,10 +96,18 @@ function OpenChat({ sessionId, theme = "light", locale, ...props }: ChatProps) {
   const needsYou = useEffectEvent(() => {
     if (session) onNeedsYou?.(session);
   });
-  const isWaiting = session?.state === "needs_you";
+  const rights = session && rightsOf(session);
+  const cannotAct = rights?.act === false ? (rights.act_reason ?? "") : null;
+  const isWaiting = session?.state === "needs_you" && cannotAct === null;
   useEffect(() => {
     if (isWaiting) needsYou();
   }, [isWaiting]);
+
+  const isLost = state.connection === "missing" && session !== null;
+  const lost = useEffectEvent(() => onLost?.());
+  useEffect(() => {
+    if (isLost) lost();
+  }, [isLost]);
 
   // Hosts pass a new function each time; the transcript must not be drawn again for it.
   const latestOpenLink = useRef(onOpenLink);
@@ -101,6 +115,9 @@ function OpenChat({ sessionId, theme = "light", locale, ...props }: ChatProps) {
     latestOpenLink.current = onOpenLink;
   }, [onOpenLink]);
   const openLink = useCallback((href: string) => latestOpenLink.current?.(href) ?? false, []);
+  // Not told who the user is, it can only be the owner who sees a private one.
+  const me = capabilities?.user_id ?? (session && !isShared(session) ? session.owner?.id : null) ?? null;
+  const { visibility: visibilities = NONE, teams = NONE } = capabilities ?? {};
   const context = useMemo<ChatContext>(() => {
     const format = timeFormat(locale);
     return {
@@ -108,8 +125,12 @@ function OpenChat({ sessionId, theme = "light", locale, ...props }: ChatProps) {
       openLink,
       formatTime: (at) => format.format(new Date(at)),
       runLink: (run) => (runUrl === undefined ? undefined : runUrl + encodeURIComponent(run)),
+      me,
+      cannotAct,
+      visibilities,
+      teams,
     };
-  }, [store, openLink, locale, runUrl]);
+  }, [store, openLink, locale, runUrl, me, cannotAct, visibilities, teams]);
 
   const show = async (pos: number) => {
     setPlanOpen(false);
@@ -129,7 +150,11 @@ function OpenChat({ sessionId, theme = "light", locale, ...props }: ChatProps) {
   return (
     <ChatContext value={context}>
       <section className="carrier-chat" data-theme={theme} aria-label={title === "" ? "Chat" : title}>
-        {state.connection === "missing" && <p role="alert">This chat does not exist.</p>}
+        {state.connection === "missing" && (
+          <p role="alert">
+            {isLost ? "You cannot see this chat any more. It was made private, or it is gone." : "This chat does not exist."}
+          </p>
+        )}
         {state.connection === "offline" && <p role="alert">No connection, trying again. {state.error}</p>}
         {state.connection === "failed" && (
           <p role="alert">
@@ -147,25 +172,31 @@ function OpenChat({ sessionId, theme = "light", locale, ...props }: ChatProps) {
         {state.connection === "live" && state.error !== null && <p role="alert">{state.error}</p>}
         {session && plan ? (
           <>
-            <Header
-              session={session}
-              plan={plan}
-              isPlanOpen={isPlanOpen}
-              onTogglePlan={() => {
-                setPlanOpen(!isPlanOpen);
-              }}
-              onShowQuestion={() => void showQuestion()}
-            />
-            <div className="cc-body">
-              <Transcript state={state} target={target} />
-              {hasPlan(session) && (
-                <aside className="cc-plan" aria-label="Plan" data-open={isPlanOpen || undefined}>
-                  <PlanPanel plan={plan} work={session.work ?? []} onShow={(pos) => void show(pos)} />
-                </aside>
-              )}
-            </div>
+            {!isLost && (
+              <>
+                <Header
+                  session={session}
+                  plan={plan}
+                  isPlanOpen={isPlanOpen}
+                  onTogglePlan={() => {
+                    setPlanOpen(!isPlanOpen);
+                  }}
+                  onShowQuestion={() => void showQuestion()}
+                />
+                <div className="cc-body">
+                  <Transcript state={state} session={session} target={target} />
+                  {hasPlan(session) && (
+                    <aside className="cc-plan" aria-label="Plan" data-open={isPlanOpen || undefined}>
+                      <PlanPanel plan={plan} work={session.work ?? []} onShow={(pos) => void show(pos)} />
+                    </aside>
+                  )}
+                </div>
+              </>
+            )}
             <Composer
-              state={session.state}
+              session={session}
+              isLost={isLost}
+              hasNotes={capabilities?.features.includes("notes") ?? false}
               hasFocus={hasFocus}
               initialText={initialText}
               onTextChange={onTextChange}

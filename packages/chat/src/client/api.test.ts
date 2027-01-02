@@ -3,7 +3,7 @@ import { ApiError, ChatApi, SessionApi, type Host } from "./api";
 
 async function newSession(host: Host): Promise<[ChatApi, unknown]> {
   const api = new ChatApi(host);
-  return [api, await api.begin("private").catch((reason: unknown) => reason)];
+  return [api, await api.begin({ visibility: "private" }).catch((reason: unknown) => reason)];
 }
 
 async function message(host: Host): Promise<[ChatApi, unknown]> {

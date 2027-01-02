@@ -42,6 +42,14 @@ export function fakeLayout(): void {
   vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(function (this: Element) {
     return parseFloat(this.querySelector<HTMLElement>(".cc-sizer")?.style.height ?? "0");
   });
+  // No dialogs either.
+  HTMLDialogElement.prototype.showModal = function () {
+    this.open = true;
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.open = false;
+    this.dispatchEvent(new Event("close"));
+  };
   prototype.scrollTo = function (this: HTMLElement, options?: ScrollToOptions | number) {
     if (typeof options !== "object") return;
     this.scrollTop = Math.max(0, Math.min(options.top ?? 0, this.scrollHeight - height));

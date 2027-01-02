@@ -1,11 +1,14 @@
 import { useEffect, useRef, useState } from "react";
-import { ChatApi, SessionApi, type Host, type SessionView, type Visibility } from "../client";
+import { ChatApi, SessionApi, type Host, type SessionView, type Sharing, type Team, type Visibility } from "../client";
 import { MessageField, useText, type TextKeeper } from "./MessageField";
 import { useAction } from "./use-action";
+import { sharingOf, WhoCanSee } from "./WhoCanSee";
 
 export interface NewChatProps extends Host, TextKeeper {
   /** What the backend allows (`visibility` of its capabilities). One value is no choice. */
   visibilities?: readonly Visibility[] | undefined;
+  /** The teams of the user (`teams` there). One is no choice. */
+  teams?: readonly Team[] | undefined;
   /** The assistant can have agents do work (`work` in the features of the capabilities). */
   canWork?: boolean;
   theme?: "light" | "dark";
@@ -13,16 +16,14 @@ export interface NewChatProps extends Host, TextKeeper {
   onBegun: (session: SessionView) => void;
 }
 
-const WHO: Record<Visibility, string> = { private: "Private", team: "Team", public: "Public" };
-
 const QUESTIONS = ["Which runs failed this week, and why?", "What do my workflows do?"];
 const WORK = "Look into the runs that failed this week and fix what broke them";
 
 /** An empty chat. Its session begins with the first message, not before. */
-export function NewChat({ visibilities = [], canWork = false, theme = "light", onBegun, ...props }: NewChatProps) {
+export function NewChat({ visibilities = [], teams = [], canWork = false, theme = "light", onBegun, ...props }: NewChatProps) {
   const { baseUrl, getToken, fetch, ...keeper } = props;
   const [text, setText] = useText(keeper);
-  const [picked, setPicked] = useState<Visibility | null>(null);
+  const [picked, setPicked] = useState<Sharing | null>(null);
   const { isBusy, error, run } = useAction();
   const [api] = useState(() => new ChatApi({ baseUrl, getToken, ...(fetch && { fetch }) }));
   /** Begun, but its message did not get there: it must not begin twice. */
@@ -38,14 +39,15 @@ export function NewChat({ visibilities = [], canWork = false, theme = "light", o
     };
   }, []);
   const isEmpty = text.trim() === "";
-  const visibility = picked ?? (visibilities.includes("private") ? "private" : visibilities[0]);
+  const first = visibilities.includes("private") ? "private" : visibilities[0];
+  const sharing = picked ?? (first && sharingOf(first, teams));
 
   const send = async () => {
     if (isEmpty || isBusy) return;
     await run(async () => {
       let chat = begun;
       if (!chat) {
-        const session = await api.begin(visibility).finally(() => {
+        const session = await api.begin(sharing).finally(() => {
           setUnsure(api.isUnsure);
         });
         chat = { session, api: new SessionApi({ baseUrl, getToken, ...(fetch && { fetch }) }, session.id) };
@@ -98,23 +100,14 @@ export function NewChat({ visibilities = [], canWork = false, theme = "light", o
         <button type="submit" className="cc-primary" disabled={isEmpty || isBusy}>
           {isBusy ? "Sending…" : "Send"}
         </button>
-        {visibilities.length > 1 && (
-          <label className="cc-visibility">
-            Who can see it
-            <select
-              value={visibility}
-              disabled={isBusy || isUnsure || begun !== null}
-              onChange={(event) => {
-                setPicked(event.target.value as Visibility);
-              }}
-            >
-              {visibilities.map((value) => (
-                <option key={value} value={value}>
-                  {WHO[value]}
-                </option>
-              ))}
-            </select>
-          </label>
+        {sharing && visibilities.length > 1 && (
+          <WhoCanSee
+            visibilities={visibilities}
+            teams={teams}
+            value={sharing}
+            onChange={setPicked}
+            isLocked={isBusy || isUnsure || begun !== null}
+          />
         )}
       </MessageField>
     </section>

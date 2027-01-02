@@ -1,16 +1,18 @@
 import { createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import type { Draft, GetToken, SessionView } from "../client";
+import type { Capabilities, Draft, GetToken, SessionView } from "../client";
 import { Chat } from "../ui";
 import styles from "../ui/styles.css?inline";
 
 /** The properties with a setter. */
-const PROPERTIES = ["getToken", "fetch"] as const;
+const PROPERTIES = ["getToken", "fetch", "capabilities"] as const;
 
 /**
  * `<carrier-chat base-url session-id theme locale run-url>` with the property
- * `getToken`. Events: `open-link` (`{ href }`; `preventDefault()` when the host
- * opens it itself), `session-changed` and `needs-you` (the session), `draft`.
+ * `getToken`, and for shared chats `capabilities` (the answer to
+ * `/capabilities`). Events: `open-link` (`{ href }`; `preventDefault()` when the
+ * host opens it itself), `session-changed` and `needs-you` (the session),
+ * `draft`, and `lost` when the user cannot see the session any more.
  */
 export class CarrierChat extends HTMLElement {
   static readonly observedAttributes = ["base-url", "session-id", "theme", "locale", "run-url"];
@@ -18,6 +20,7 @@ export class CarrierChat extends HTMLElement {
   private root: Root | null = null;
   private token: GetToken = () => null;
   private send: typeof fetch | null = null;
+  private able: Capabilities | undefined;
 
   get getToken(): GetToken {
     return this.token;
@@ -30,6 +33,11 @@ export class CarrierChat extends HTMLElement {
   /** Instead of the browser's, for the fake server. */
   set fetch(send: typeof fetch) {
     this.send = send;
+    this.render();
+  }
+
+  set capabilities(capabilities: Capabilities | undefined) {
+    this.able = capabilities;
     this.render();
   }
 
@@ -79,12 +87,14 @@ export class CarrierChat extends HTMLElement {
         baseUrl,
         sessionId,
         getToken: this.token,
+        capabilities: this.able,
         theme: this.getAttribute("theme") === "dark" ? "dark" : "light",
         ...(locale !== null && { locale }),
         ...(runUrl !== null && { runUrl }),
         ...(this.send && { fetch: this.send }),
         onOpenLink: (href) => !this.emit("open-link", { href }),
         onSessionChanged: (session: SessionView) => this.emit("session-changed", session),
+        onLost: () => this.emit("lost", null),
         onNeedsYou: (session: SessionView) => this.emit("needs-you", session),
         onDraft: (draft: Draft) => this.emit("draft", draft),
       }),
