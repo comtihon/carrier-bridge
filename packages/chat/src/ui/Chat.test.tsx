@@ -3,7 +3,7 @@ import type * as ReactMarkdownModule from "react-markdown";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { Chat, type ChatProps } from ".";
 import { assistantSession, demoSession, FakeServer, longSession, makeEntry, makeItem, makePlan, workSession, type Content } from "../fake";
-import { fakeLayout } from "./fake-layout";
+import { fakeLayout, resizeList } from "./fake-layout";
 
 const drawn = vi.hoisted((): string[] => []);
 vi.mock("react-markdown", async (original) => {
@@ -22,6 +22,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 const agent = (text: string): Content => ({ kind: "agent", text, is_open: false });
@@ -80,6 +81,24 @@ test("follows again once the view is at the end, also when the user did not scro
   vi.spyOn(feed, "scrollHeight", "get").mockReturnValue(feed.scrollTop + 500);
   fireEvent.scroll(feed);
   expect(screen.queryByRole("button", { name: /Down/ })).not.toBeInTheDocument();
+});
+
+test("stays at the end when the list gets lower, and where it is when older entries are read", async () => {
+  const feed = await show(new FakeServer(longSession(300)));
+  await within(feed).findByText("300");
+  const left = () => feed.scrollHeight - feed.clientHeight - feed.scrollTop;
+  expect(left()).toBe(0);
+  act(() => {
+    resizeList(feed, 450);
+  });
+  expect(left()).toBe(0);
+  scrollTo(feed, feed.scrollTop - 300);
+  await screen.findByRole("button", { name: "Down" });
+  const place = feed.scrollTop;
+  act(() => {
+    resizeList(feed, 400);
+  });
+  expect(feed.scrollTop).toBe(place);
 });
 
 test("loads older entries on scrolling up", async () => {

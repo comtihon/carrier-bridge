@@ -73,6 +73,19 @@ export function Transcript({ state, target }: TranscriptProps) {
     if (following) virtualizer.scrollToEnd();
   }, [following, rows, virtualizer]);
 
+  // What is above and below the list grows too, such as by a line that says what
+  // is needed. The list gets lower then, and its end would be out of sight.
+  useEffect(() => {
+    if (!scroller.current) return;
+    const observer = new ResizeObserver(() => {
+      if (store.getState().following) virtualizer.scrollToEnd();
+    });
+    observer.observe(scroller.current);
+    return () => {
+      observer.disconnect();
+    };
+  }, [store, virtualizer]);
+
   // The first page can be too short to scroll, as when it is one folded group.
   const hasError = state.error !== null;
   useEffect(() => {
