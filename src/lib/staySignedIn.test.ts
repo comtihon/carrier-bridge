@@ -368,6 +368,25 @@ it("signs the same person out in other tabs, and leaves another person alone", a
   expect(revoked).not.toContain("bob-1");
 });
 
+it.each([
+  ["the provider refused", "refresh-0"],
+  ["the token expired", null],
+])("signs the other tabs out also after its own sign-in has ended because %s", async (_, refresh) => {
+  const others = signedIn({ refresh: "ann-2" });
+  const otherTab = await load(others);
+  keep(otherTab);
+  const tab = await load(signedIn({ refresh, expiresIn: -5 }));
+  vi.spyOn(tab.getUserManager(), "signoutRedirect").mockResolvedValue();
+  answers = [refused];
+  await expect(tab.getAccessToken()).rejects.toThrow("has ended");
+  expect(otherTab.getSignInStatus()).toBe("signed-in");
+  await tab.signOut();
+  await pass(1);
+  expect(otherTab.getSignInStatus()).toBe("ended");
+  expect(stored(others)).toBeNull();
+  expect(revoked).toContain("ann-2");
+});
+
 it("needs no token and asks nobody where sign-in is off", async () => {
   window.runtimeConfig = { NEXT_PUBLIC_AUTH_ENABLED: false };
   const tab = await load(new FakeStorage());

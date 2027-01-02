@@ -73,6 +73,8 @@ const MAX_TIMEOUT = 2 ** 31 - 1;
 /** Seconds the last renewed token lived; unknown after a page load. */
 let lifetime = Infinity;
 let renewal: Promise<User | null> | null = null;
+/** Whose sign-in this tab had, for a sign-out after its tokens are gone. */
+let lastSub: string | undefined;
 
 const renewBefore = () => Math.min(RENEW_BEFORE, lifetime / 4);
 const isDue = (user: User) =>
@@ -110,7 +112,9 @@ function isRefusal(err: unknown): boolean {
 async function end(): Promise<void> {
   if (status !== "signed-in") return;
   setStatus("ended");
-  await getUserManager().removeUser();
+  const manager = getUserManager();
+  lastSub = (await manager.getUser())?.profile.sub;
+  await manager.removeUser();
 }
 
 /** Somebody whose token can be used now. Throws one of the errors above. */
@@ -253,6 +257,7 @@ async function forget(next: "ended" | "signed-out"): Promise<User | null> {
   const manager = getUserManager();
   setStatus(next);
   const user = await manager.getUser();
+  lastSub = user?.profile.sub ?? lastSub;
   await manager.removeUser();
   // A renewal under way stores what it gets, so it is forgotten once more.
   const last = (await renewal) ?? user;
@@ -276,7 +281,7 @@ async function revoke(user: User): Promise<void> {
 /** Sign out here, in the person's other tabs, and at the provider where it offers that. */
 export async function signOut(): Promise<void> {
   const manager = getUserManager();
-  const sub = (await manager.getUser())?.profile.sub;
+  const sub = (await manager.getUser())?.profile.sub ?? lastSub;
   const channel = openChannel();
   if (sub) channel?.postMessage({ sub });
   channel?.close();
