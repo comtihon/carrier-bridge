@@ -420,7 +420,7 @@ export function GbrainConfigEditor({
           testId={`${testPrefix}-api_key`}
         />
         <div className="grid grid-cols-3 gap-3">
-          <Field label="Tool prefix" hint='"gbrain_" only behind the Airteam MCP gateway.'>
+          <Field label="Tool prefix" hint='"gbrain_" only behind an MCP gateway that adds it.'>
             <input type="text" value={draft.toolPrefix} onChange={set("toolPrefix")} aria-label="Tool prefix" className={dsFieldMonoCls} />
           </Field>
           <Field label="Write namespace" hint="Agent writes are stored under it.">

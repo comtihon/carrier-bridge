@@ -95,6 +95,11 @@ export function isBuiltinAgent(a: { id: string; builtin?: boolean }): boolean {
   return a.builtin === true || a.id === DEFAULT_AGENT_ID;
 }
 
+/** A built-in agent with settings of its own. Its name, description, roles and prompt stay carrier's. */
+export function isConfigurableBuiltin(a: { builtin?: boolean; managed_by?: string | null } | null): boolean {
+  return a?.builtin === true && !!a.managed_by;
+}
+
 /** Users' agents first (in the order given), the built-in one last. */
 export function builtinLast<T extends { id: string; builtin?: boolean }>(agents: T[]): T[] {
   return [...agents.filter((a) => !isBuiltinAgent(a)), ...agents.filter(isBuiltinAgent)];
