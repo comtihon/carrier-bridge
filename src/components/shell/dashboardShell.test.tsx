@@ -46,16 +46,15 @@ vi.mock("@/lib/api", async () => {
     listAgentTools: vi.fn(async () => []),
   };
 });
-// A backend without agent sessions; `agentSessions.test.tsx` has one with them.
-vi.mock("@/lib/agentSessionsApi", async () => ({
-  ...await vi.importActual<typeof import("@/lib/agentSessionsApi")>("@/lib/agentSessionsApi"),
-  getSessionFeatures: vi.fn(async () => []),
+// A backend without the chat; `chat.test.tsx` has one with it.
+vi.mock("@/lib/chatSessionsApi", async () => ({
+  ...await vi.importActual<typeof import("@/lib/chatSessionsApi")>("@/lib/chatSessionsApi"),
+  getChatCapabilities: vi.fn(async () => ({ user_id: null, features: [] })),
 }));
 vi.mock("@/lib/concurrencyApi", () => ({ listConcurrencyLimits: vi.fn(async () => null) }));
 
 vi.mock("@/lib/chatApi", async () => ({
   ...await vi.importActual<typeof import("@/lib/chatApi")>("@/lib/chatApi"),
-  listChatThreads: vi.fn(),
   listWorkflowDrafts: vi.fn(),
 }));
 
@@ -80,8 +79,6 @@ beforeEach(() => {
   vi.clearAllMocks();
   localStorage.clear();
   delete PANEL_SCREENS.events;
-  // A backend without chat threads; `chat.test.tsx` has one with them.
-  vi.mocked(chatApi.listChatThreads).mockRejectedValue(new api.ApiError(404, "Not Found"));
   vi.mocked(chatApi.listWorkflowDrafts).mockRejectedValue(new api.ApiError(404, "Not Found"));
   vi.mocked(api.listScriptSummaries).mockResolvedValue(SCRIPTS);
   vi.mocked(api.getScript).mockImplementation(async (id) => SCRIPTS.find((s) => s.id === id)!);
@@ -192,16 +189,6 @@ describe("panels", () => {
     fireEvent.doubleClick(handle);
     expect(panel("Runs")).toHaveStyle({ width: "256px" });
     expect(localStorage.getItem("carrier-bridge.panels.widths")).toBe("{}");
-    await act(async () => {});
-  });
-
-  it("keeps the chat alive when another panel replaces it", async () => {
-    render(<Dashboard />);
-    rail("Open Copilot");
-    fireEvent.change(await screen.findByPlaceholderText("Ask me anything…"), { target: { value: "hello" } });
-    rail("Open Agents");
-    rail("Open Copilot");
-    expect(screen.getByPlaceholderText("Ask me anything…")).toHaveValue("hello");
     await act(async () => {});
   });
 });

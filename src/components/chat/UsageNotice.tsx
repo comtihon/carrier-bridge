@@ -2,7 +2,7 @@
 
 import { AlertTriangle, Ban } from "lucide-react";
 import { clsx } from "clsx";
-import { useChatUsage } from "@/hooks/useChatThreads";
+import { useChatUsage } from "@/hooks/useChatSessions";
 import type { UsageStanding } from "@/lib/chatApi";
 import { hasCap, standingParts } from "@/lib/chatUsage";
 import { formatClock } from "@/lib/runners";
@@ -10,7 +10,7 @@ import { formatClock } from "@/lib/runners";
 const whose = (s: UsageStanding) => (s.scope === "team" ? "Your team's" : "Your");
 const every = (s: UsageStanding) => (s.period === "day" ? "daily" : "monthly");
 
-/** Over the input: a cap that is nearly used up, or one that blocks new messages. */
+/** Over the chat: a cap that is nearly used up, or one that blocks new messages. */
 export function UsageNotice() {
   const tight = useChatUsage()?.usage.filter((s) => s.state !== "ok") ?? [];
   if (tight.length === 0) return null;

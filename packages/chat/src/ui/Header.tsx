@@ -10,6 +10,9 @@ interface HeaderProps {
   onShowQuestion: () => void;
 }
 
+/** A plain question has none, and then no room is taken for it. */
+export const hasPlan = ({ plan_summary, work = [] }: SessionView): boolean => plan_summary.total > 0 || work.length > 0;
+
 /** What this session is about, where it is, and what it needs from the user. */
 export function Header({ session, plan, isPlanOpen, onTogglePlan, onShowQuestion }: HeaderProps) {
   const { current, done, total } = session.plan_summary;
@@ -18,7 +21,7 @@ export function Header({ session, plan, isPlanOpen, onTogglePlan, onShowQuestion
   return (
     <header className="cc-header">
       <div className="cc-title">
-        <h2>{session.title}</h2>
+        <h2>{session.title === "" ? "New chat" : session.title}</h2>
         <span role="status">
           <Status look={look} status={look.status} />
         </span>
@@ -33,16 +36,20 @@ export function Header({ session, plan, isPlanOpen, onTogglePlan, onShowQuestion
           </button>
         </p>
       )}
-      {total > 0 && (
+      {hasPlan(session) && (
         <div className="cc-progress">
-          <span className="cc-segments" aria-hidden="true">
-            {plan.items.map((item) => (
-              <span key={item.id} data-status={item.status} />
-            ))}
-          </span>
-          <span>
-            {done} of {total} done
-          </span>
+          {total > 0 && (
+            <>
+              <span className="cc-segments" aria-hidden="true">
+                {plan.items.map((item) => (
+                  <span key={item.id} data-status={item.status} />
+                ))}
+              </span>
+              <span>
+                {done} of {total} done
+              </span>
+            </>
+          )}
           <button type="button" className="cc-plan-toggle" aria-expanded={isPlanOpen} onClick={onTogglePlan}>
             Plan
           </button>

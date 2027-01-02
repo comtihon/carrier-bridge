@@ -1,7 +1,7 @@
 "use client";
 
 import { FilePen } from "lucide-react";
-import { useWorkflowDrafts } from "@/hooks/useChatThreads";
+import { useWorkflowDrafts } from "@/hooks/useDrafts";
 
 /** Over the editor of a live workflow the caller has an unpublished draft of. */
 export function WorkflowDraftNotice({ workflowId, onOpen }: { workflowId: string; onOpen: () => void }) {

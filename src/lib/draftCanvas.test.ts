@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { canvasNotes, changedSteps, draftPositions } from "./draftCanvas";
-import type { DraftChange } from "./chatApi";
+import type { DraftChange } from "carrier-chat/client";
 
 const step = (step_id: string, change: DraftChange["change"]): DraftChange => ({ in: "steps", step_id, change });
 const edit = (revision: number, ...changes: DraftChange[]) => ({ revision, message: `edit ${revision}`, changes });

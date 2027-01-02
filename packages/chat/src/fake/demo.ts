@@ -1,10 +1,10 @@
 import { CarrierChat } from "../element";
-import { demoSession, FakeServer, longSession } from ".";
+import { assistantSession, demoSession, FakeServer, longSession } from ".";
 
-// `/` plays the demo, `/?entries=10000` opens a long session, `&theme=dark`.
+// `/` plays the demo, `/?assistant` a chat with the assistant, `/?entries=10000` opens a long session, `&theme=dark`.
 const query = new URLSearchParams(location.search);
 const length = Number(query.get("entries") ?? 0);
-const recording = length > 0 ? longSession(length) : demoSession();
+const recording = length > 0 ? longSession(length) : query.has("assistant") ? assistantSession() : demoSession();
 const server = new FakeServer(recording);
 
 server.onMessage = (text) => {
@@ -24,6 +24,7 @@ server.onMessage = (text) => {
 const chat = new CarrierChat();
 chat.setAttribute("base-url", "http://fake/api/v1/chat2");
 chat.setAttribute("session-id", server.session.id);
+chat.setAttribute("run-url", "https://bridge.example/#run=");
 chat.setAttribute("theme", query.get("theme") ?? "light");
 chat.fetch = server.fetch;
 document.body.append(chat);

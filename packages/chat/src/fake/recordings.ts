@@ -1,5 +1,5 @@
 import type { Entry, LiveEvent, Plan } from "../client";
-import { makeEntry, makeItem, makePlan, summarize, makeSession, type Content } from "./build";
+import { ASSISTANT, makeEntry, makeItem, makePlan, summarize, makeSession, type Content } from "./build";
 import type { Recording } from "./server";
 
 const tool = (n: number, more: Partial<Extract<Content, { kind: "tool" }>> = {}): Content => ({
@@ -124,4 +124,55 @@ function demoSteps(plan: Plan, length: number): Recording["steps"] {
     { wait: 0, event: { event: "plan", data: waiting } },
     { wait: 0, event: { event: "session", data: session } },
   ];
+}
+
+/** Work the assistant gave to agents: a plan with who does what and where, a run, and a draft of a workflow. */
+export function assistantSession(): Recording {
+  const items = [
+    makeItem("1", "Find the slow query", {
+      status: "done",
+      result: "It reads all runs to count them.",
+      agent: { id: "reader", name: "Code reader" },
+      run_id: "run-1",
+    }),
+    makeItem("2", "Make it fast", { status: "in_progress", agent: { id: "coder", name: "Coder" }, run_id: "run-1" }),
+    makeItem("3", "Review the change"),
+  ];
+  const plan = makePlan("The list of runs opens in under a second", items);
+  const contents: Content[] = [
+    { kind: "user", text: "How many runs failed yesterday?", attachments: [], delivery: "sent" },
+    { kind: "agent", text: "**3 of 41** runs failed, all in *Nightly import*.", is_open: false },
+    { kind: "user", text: "The list of runs is slow. Make it fast, and remind me weekly.", attachments: [], delivery: "sent" },
+    { kind: "agent", text: "I started the work. The reminder is a workflow of its own; I am drafting it.", is_open: false },
+  ];
+  const entries = contents.map((item, n) => makeEntry(n + 1, item));
+  const definition = {
+    name: "Weekly reminder",
+    steps: [
+      { id: "look", type: "llm", name: "Look at the runs", next: "tell" },
+      { id: "tell", type: "llm", name: "Tell about slow ones", next: "END" },
+    ],
+  };
+  const session = makeSession(plan, {
+    ...ASSISTANT,
+    title: "Slow list of runs",
+    state: "working",
+    work: [{ run_id: "run-1", title: "Make the list of runs fast", status: "running" }],
+    rev: 5,
+  });
+  const draft: LiveEvent = {
+    event: "draft",
+    data: {
+      workflow_id: "weekly-reminder",
+      is_new: true,
+      revision: 1,
+      message: "Look first, then tell",
+      changes: [
+        { in: "steps", step_id: "look", change: "added" },
+        { in: "steps", step_id: "tell", change: "added" },
+      ],
+      definition,
+    },
+  };
+  return { plan, entries, steps: [{ wait: 0, event: { event: "session", data: session } }, { wait: 300, event: draft }] };
 }

@@ -52,6 +52,9 @@ export function summarize({ items }: Plan): PlanSummary {
   };
 }
 
+/** A session with the assistant: it has no agent. */
+export const ASSISTANT: Partial<SessionView> = { agent: null, assistant: true, visibility: "private" };
+
 export function makeSession(plan: Plan, more: Partial<SessionView> = {}): SessionView {
   const at = new Date(START).toISOString();
   return {

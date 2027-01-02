@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import type * as ReactMarkdownModule from "react-markdown";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { Chat, type ChatProps } from ".";
-import { demoSession, FakeServer, longSession, makeEntry, makeItem, makePlan, type Content } from "../fake";
+import { assistantSession, demoSession, FakeServer, longSession, makeEntry, makeItem, makePlan, type Content } from "../fake";
 import { fakeLayout } from "./fake-layout";
 
 const drawn = vi.hoisted((): string[] => []);
@@ -203,6 +203,57 @@ test("the plan shows every status as a word, and the details of an item on click
     expect(within(plan).getByText(text)).toBeVisible();
 });
 
+test("the plan names the agent of an item, and leads to its run", async () => {
+  const { plan, entries, steps } = assistantSession();
+  const server = new FakeServer({ plan, entries });
+  for (const { event } of steps) server.publish(event);
+  const onOpenLink = vi.fn(() => true);
+  await show(server, { runUrl: "https://bridge.example/#run=", onOpenLink });
+  const panel = within(screen.getByRole("complementary", { name: "Plan" }));
+  expect(panel.getByText("Coder")).toBeVisible();
+  const link = panel.getByRole("link", { name: "Open run: Make it fast" });
+  expect(link).toHaveAttribute("href", "https://bridge.example/#run=run-1");
+  expect(fireEvent.click(link)).toBe(false);
+  expect(onOpenLink).toHaveBeenCalledWith("https://bridge.example/#run=run-1");
+  const runs = within(panel.getByRole("list", { name: "Runs" }));
+  expect(runs.getByRole("link", { name: "Make the list of runs fast" })).toBeVisible();
+  expect(runs.getByText("running")).toBeVisible();
+  expect(panel.getAllByRole("link")).toHaveLength(3);
+});
+
+test("a question without work takes no room for a plan", async () => {
+  await show(withEntries(agent("42")));
+  expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Plan" })).not.toBeInTheDocument();
+});
+
+test("tells the host once about each edit of a draft", async () => {
+  const { plan, entries, steps } = assistantSession();
+  const server = new FakeServer({ plan, entries });
+  const onDraft = vi.fn();
+  await show(server, { onDraft });
+  act(() => {
+    for (const { event } of steps) server.publish(event);
+  });
+  await waitFor(() => {
+    expect(onDraft).toHaveBeenCalledOnce();
+  });
+  expect(onDraft).toHaveBeenCalledWith(expect.objectContaining({ workflow_id: "weekly-reminder", revision: 1 }));
+  expect(server.session.drafts).toEqual(["weekly-reminder"]);
+});
+
+test("keeps what is typed with the host", async () => {
+  const onTextChange = vi.fn();
+  await show(withEntries(agent("hi")), { initialText: "half", onTextChange, hasFocus: true });
+  const field = screen.getByRole("textbox", { name: "Message" });
+  expect(field).toHaveFocus();
+  expect(field).toHaveValue("half");
+  fireEvent.keyDown(field, { key: "Enter" });
+  await waitFor(() => {
+    expect(onTextChange).toHaveBeenLastCalledWith("");
+  });
+});
+
 test("an item in progress is named as such", async () => {
   const plan = makePlan("", [makeItem("1", "Work", { status: "in_progress" })]);
   await show(new FakeServer({ plan, entries: [] }));
@@ -268,6 +319,14 @@ test("an answer that begins like an option is sent as it was typed", async () =>
   });
 });
 
+test("says that a question was called off, and asks no more", async () => {
+  const questions = [{ question: "Ready?", options: [] }];
+  await show(withEntries({ kind: "question", questions, answers: [] }));
+  expect(await screen.findByText("Ready?")).toBeVisible();
+  expect(screen.getByText("Called off without an answer")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Answer" })).not.toBeInTheDocument();
+});
+
 test("after going to the question and answering it, the reply is shown", async () => {
   const server = played();
   await show(server);
@@ -311,7 +370,7 @@ test("says that a session does not exist, and offers nothing for it", async () =
   const server = withEntries(agent("hi"));
   server.failures.push(404);
   render(<Chat baseUrl="http://fake" sessionId="other" getToken={() => null} fetch={server.fetch} />);
-  expect(await screen.findByRole("alert")).toHaveTextContent("This session does not exist.");
+  expect(await screen.findByRole("alert")).toHaveTextContent("This chat does not exist.");
   expect(screen.queryByText("Loading…")).not.toBeInTheDocument();
   expect(screen.queryByRole("button")).not.toBeInTheDocument();
 });

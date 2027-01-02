@@ -2,9 +2,8 @@
 
 import { useEffect, useMemo, useRef } from "react";
 import { Panel, ReactFlowProvider, ViewportPortal, useNodesState, useReactFlow, type Edge, type Node } from "@xyflow/react";
-import type { DraftChangeKind } from "@/lib/chatApi";
-import type { DraftEdit } from "@/lib/chatSessions";
-import { canvasNotes, changedSteps, draftPositions } from "@/lib/draftCanvas";
+import type { DraftChangeKind } from "carrier-chat/client";
+import { canvasNotes, changedSteps, draftPositions, type DraftEdit } from "@/lib/draftCanvas";
 import { apiWorkflowToEditable } from "../WorkflowEditor";
 import { BaseCanvas } from "../workflow-canvas/BaseCanvas";
 import { configToRFNode, isAddonNodeType } from "../workflow-canvas/utils/nodeUtils";

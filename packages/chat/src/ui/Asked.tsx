@@ -70,7 +70,7 @@ export function Questions({ entry, draft, onDraft }: QuestionsProps) {
         {questions.map(({ question }, n) => (
           <div key={n}>
             <dt>{question}</dt>
-            <dd>{answers[n]}</dd>
+            <dd>{answers.length === 0 ? <em>Called off without an answer</em> : answers[n]}</dd>
           </div>
         ))}
       </dl>

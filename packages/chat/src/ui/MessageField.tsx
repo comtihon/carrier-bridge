@@ -1,0 +1,64 @@
+import { useEffect, useRef, useState, type ReactNode } from "react";
+
+/** Keeps a message that is not sent yet: the chat forgets it when it is closed. */
+export interface TextKeeper {
+  initialText?: string | undefined;
+  onTextChange?: ((text: string) => void) | undefined;
+}
+
+export function useText({ initialText = "", onTextChange }: TextKeeper): [string, (text: string) => void] {
+  const [text, setText] = useState(initialText);
+  const change = (next: string) => {
+    setText(next);
+    onTextChange?.(next);
+  };
+  return [text, change];
+}
+
+interface MessageFieldProps {
+  text: string;
+  onChange: (text: string) => void;
+  /** Enter, or the button that submits. */
+  onSend: () => void;
+  /** Put the cursor there once. */
+  hasFocus?: boolean | undefined;
+  isLocked?: boolean;
+  error: string | null;
+  /** The buttons. */
+  children: ReactNode;
+}
+
+export function MessageField({ text, onChange, onSend, hasFocus = false, isLocked = false, error, children }: MessageFieldProps) {
+  const field = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (hasFocus) field.current?.focus();
+  }, [hasFocus]);
+  return (
+    <form
+      className="cc-composer"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSend();
+      }}
+    >
+      <textarea
+        ref={field}
+        aria-label="Message"
+        placeholder="Message (Enter sends, Shift+Enter starts a new line)"
+        rows={2}
+        value={text}
+        readOnly={isLocked}
+        onChange={(event) => {
+          onChange(event.target.value);
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" || event.shiftKey || event.nativeEvent.isComposing) return;
+          event.preventDefault();
+          onSend();
+        }}
+      />
+      <div className="cc-buttons">{children}</div>
+      {error !== null && <p role="alert">{error}</p>}
+    </form>
+  );
+}

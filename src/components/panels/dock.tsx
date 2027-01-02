@@ -3,13 +3,13 @@
 import { createContext, useContext, useId, useRef } from "react";
 import { clsx } from "clsx";
 import {
-  BotMessageSquare, Boxes, Database, Bot, Hourglass, Laptop, Library, ListOrdered, Pin, PinOff, Radio, ShieldAlert, SquareTerminal, Users, Workflow, X,
+  BotMessageSquare, Boxes, Database, Bot, Hourglass, Laptop, Library, ListOrdered, Pin, PinOff, Radio, ShieldAlert, Users, Workflow, X,
 } from "lucide-react";
 import { DEFAULT_PANEL_WIDTH, MIN_PANEL_WIDTH } from "../shell/panelLayout";
 
 /** Every panel the left dock can show. One at a time, plus the pinned ones. */
 export type PanelId =
-  | "copilot" | "sessions" | "runs" | "approvals" | "workflows"
+  | "chat" | "runs" | "approvals" | "workflows"
   | "agents" | "runners" | "pools" | "concurrency" | "datasources" | "events" | "library" | "teams";
 
 export const PANEL_META: Record<PanelId, {
@@ -17,8 +17,7 @@ export const PANEL_META: Record<PanelId, {
   icon: React.ComponentType<{ className?: string }>;
   accent: string;
 }> = {
-  copilot:     { label: "Copilot",     icon: BotMessageSquare, accent: "text-sky-400" },
-  sessions:    { label: "Agent sessions", icon: SquareTerminal, accent: "text-orange-400" },
+  chat:        { label: "Chat",        icon: BotMessageSquare, accent: "text-sky-400" },
   runs:        { label: "Runs",        icon: ListOrdered,      accent: "text-sky-400" },
   approvals:   { label: "Approvals",   icon: ShieldAlert,      accent: "text-amber-400" },
   workflows:   { label: "Workflows",   icon: Workflow,         accent: "text-violet-400" },
@@ -36,15 +35,15 @@ export const PANEL_ORDER: PanelId[] = [
   // Approvals sits next to Runs: a held deletion is a run that stopped, and
   // the badge on it is the one number somebody needs to see without looking.
   // The order here is also the order open panels appear in, left to right.
-  "copilot", "sessions", "runs", "approvals", "workflows", "agents", "datasources", "events", "library",
+  "chat", "runs", "approvals", "workflows", "agents", "datasources", "events", "library",
   "runners", "concurrency", "teams",
 ];
 
 /** Panels that are their own main screen: alone they take all free space (`fillingPanel`). */
-export const WIDE_PANELS: ReadonlySet<PanelId> = new Set<PanelId>(["library", "sessions"]);
+export const WIDE_PANELS: ReadonlySet<PanelId> = new Set<PanelId>(["library", "chat"]);
 
 /** The rail's top group: the work itself (runs, workflows, what they use). */
-export const RAIL_TOP: PanelId[] = ["copilot", "sessions", "runs", "approvals", "workflows", "agents", "datasources", "events", "library"];
+export const RAIL_TOP: PanelId[] = ["chat", "runs", "approvals", "workflows", "agents", "datasources", "events", "library"];
 /**
  * Pinned to the bottom, above the service icons: where agents run (Runtimes,
  * machines and pools) and who is waiting for a slot on them (Concurrency).
@@ -114,7 +113,7 @@ export function DockRail({ open, onToggle, badges, alerts, footer, end, hidden }
   footer?: React.ReactNode;
   /** The very bottom of the rail, after Teams: the Administration entry. */
   end?: React.ReactNode;
-  /** Panels the caller has no use for (Teams, for anyone but admins; agent sessions where there are none). */
+  /** Panels the caller has no use for (Teams, for anyone but admins; the chat where it is off). */
   hidden?: Set<PanelId>;
 }) {
   const button = (id: PanelId) => (
@@ -164,7 +163,7 @@ export interface DockLayout {
 export const DockContext = createContext<DockLayout | null>(null);
 
 /** Keeps the panel open when another one is opened. */
-export function PanelPinButton({ id }: { id: PanelId }) {
+function PanelPinButton({ id }: { id: PanelId }) {
   const dock = useContext(DockContext);
   if (!dock) return null;
   const pinned = dock.isPinned(id);
@@ -244,15 +243,11 @@ function PanelResizeHandle({ id }: { id: PanelId }) {
 }
 
 /** Chrome shared by every dock panel: header, pin and close buttons, resizable edge, scrollable body. */
-export function PanelShell({ id, onClose, actions, children, bare = false, hidden = false }: {
+export function PanelShell({ id, onClose, actions, children }: {
   id: PanelId;
   onClose: () => void;
   actions?: React.ReactNode;
   children: React.ReactNode;
-  /** Panels that draw their own header (Copilot) opt out of this one, and place `PanelPinButton` themselves. */
-  bare?: boolean;
-  /** Closed, but kept mounted so that what it is doing goes on (Copilot's answer). */
-  hidden?: boolean;
 }) {
   const dock = useContext(DockContext);
   const { label, icon: Icon, accent } = PANEL_META[id];
@@ -260,31 +255,29 @@ export function PanelShell({ id, onClose, actions, children, bare = false, hidde
   return (
     <aside aria-label={label} style={fills ? undefined : { width: dock?.widthOf(id) ?? DEFAULT_PANEL_WIDTH }}
       className={clsx(
-        "relative h-full flex-col border-r border-slate-800 bg-slate-900/50 overflow-hidden",
-        fills ? "flex-1 min-w-64 md:min-w-140" : "shrink-0", hidden ? "hidden" : "flex",
+        "relative h-full flex flex-col border-r border-slate-800 bg-slate-900/50 overflow-hidden",
+        fills ? "flex-1 min-w-64 md:min-w-140" : "shrink-0",
       )}>
-      {!bare && (
-        <div className="flex items-center gap-2 px-3 py-3 border-b border-slate-800 shrink-0">
-          <Icon className={clsx("w-4 h-4", accent)} />
-          {dock ? (
-            <button type="button" onClick={() => dock.showScreen(id)} title={`Show the ${label} main screen`}
-              className="text-xs font-bold text-white flex-1 min-w-0 text-left truncate hover:text-sky-300 transition-colors">
-              {label}
-            </button>
-          ) : (
-            <span className="text-xs font-bold text-white flex-1 truncate">{label}</span>
-          )}
-          {actions}
-          <PanelPinButton id={id} />
-          <button
-            onClick={onClose}
-            title={`Close ${label}`}
-            className="p-1 rounded-sm hover:bg-slate-800 text-slate-500 hover:text-slate-200 transition-colors"
-          >
-            <X className="w-3.5 h-3.5" />
+      <div className="flex items-center gap-2 px-3 py-3 border-b border-slate-800 shrink-0">
+        <Icon className={clsx("w-4 h-4", accent)} />
+        {dock ? (
+          <button type="button" onClick={() => dock.showScreen(id)} title={`Show the ${label} main screen`}
+            className="text-xs font-bold text-white flex-1 min-w-0 text-left truncate hover:text-sky-300 transition-colors">
+            {label}
           </button>
-        </div>
-      )}
+        ) : (
+          <span className="text-xs font-bold text-white flex-1 truncate">{label}</span>
+        )}
+        {actions}
+        <PanelPinButton id={id} />
+        <button
+          onClick={onClose}
+          title={`Close ${label}`}
+          className="p-1 rounded-sm hover:bg-slate-800 text-slate-500 hover:text-slate-200 transition-colors"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">{children}</div>
       {!fills && <PanelResizeHandle id={id} />}
     </aside>

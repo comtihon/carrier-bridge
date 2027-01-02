@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ChatSettings, UsageStanding } from "./chatApi";
 import { engineProblem, settingsToSave, unknownTools, withGroup } from "./chatSettings";
-import { standingParts, withStandings } from "./chatUsage";
+import { standingParts } from "./chatUsage";
 
 const llm = { kind: "llm", provider: null, model: null } as const;
 const none = { period: "day", tokens: null, cost_usd: null, messages: null } as const;
@@ -50,11 +50,5 @@ describe("usage", () => {
   it("names only what is capped, or everything without caps", () => {
     expect(standingParts(standing())).toEqual(["41 of 50 messages"]);
     expect(standingParts(standing({ caps: null }))).toEqual(["41 messages", "1,234 tokens", "about $1.50"]);
-  });
-  it("an event replaces what was known of the same cap", () => {
-    const team = standing({ scope: "team", id: "t" });
-    const next = withStandings({ blocked: false, usage: [standing(), team] }, [standing({ state: "blocked" })]);
-    expect(next.blocked).toBe(true);
-    expect(next.usage.map((s) => [s.scope, s.state])).toEqual([["team", "warning"], ["user", "blocked"]]);
   });
 });

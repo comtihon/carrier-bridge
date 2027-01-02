@@ -1,6 +1,5 @@
 "use client";
 
-import { CopilotScreen } from "../chat/CopilotScreen";
 import { ConcurrencyScreen } from "../concurrency/ConcurrencyScreen";
 import type { PanelId } from "../panels/dock";
 import { AgentsScreen } from "../screens/AgentsScreen";
@@ -23,7 +22,6 @@ export { EmptyPanelScreen, type PanelScreenProps };
  * own file; a panel without one gets the short empty state (`EmptyPanelScreen`).
  */
 export const PANEL_SCREENS: Partial<Record<PanelId, React.ComponentType<PanelScreenProps>>> = {
-  copilot: CopilotScreen,
   runs: RunsScreen,
   approvals: ApprovalsScreen,
   workflows: WorkflowsScreen,

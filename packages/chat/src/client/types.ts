@@ -1,28 +1,23 @@
 // The wire format of chat protocol v1. The source is the Rust crate
 // `carrier-chat` (crates/chat/src in ai-agents-carrier); keep both the same.
 
+/** What the backend can do for the caller. */
+export interface Capabilities {
+  user_id: string | null;
+  /** What is not listed does not exist. `assistant`: the chat is on, and a session needs no agent. */
+  features: string[];
+  /** Who a new session can be open to. Without it every session is private. */
+  visibility?: Visibility[];
+}
+
+export type Visibility = "private" | "team" | "public";
+
 export type SessionState = "idle" | "working" | "needs_you" | "out_of_quota" | "failed" | "closed";
 
 export interface AgentChoice {
   id: string;
   model: string | null;
   effort: string | null;
-}
-
-/** An agent a session can be started with. */
-export interface AgentOffer {
-  id: string;
-  name: string;
-  /** Empty until the agent worked for carrier once. */
-  models: ModelOffer[];
-  can_start: boolean;
-  /** Why it cannot. */
-  reason: string | null;
-}
-
-export interface ModelOffer {
-  id: string;
-  name: string;
 }
 
 /** How far a user has read. */
@@ -35,7 +30,11 @@ export interface SessionView {
   id: string;
   title: string;
   project: string | null;
-  agent: AgentChoice;
+  /** None in a chat with the assistant, which finds agents for its work itself. */
+  agent?: AgentChoice | null;
+  assistant?: boolean;
+  /** Without it: private. */
+  visibility?: Visibility;
   state: SessionState;
   /** By user id. */
   last_seen: Record<string, Seen>;
@@ -47,6 +46,17 @@ export interface SessionView {
   rev: number;
   goal: string;
   plan_summary: PlanSummary;
+  /** The runs the assistant started for this session, the latest last. */
+  work?: Work[];
+  /** Ids of the workflows it drafted, published or not, the latest last. */
+  drafts?: string[];
+}
+
+export interface Work {
+  run_id: string;
+  title: string;
+  /** Of the run, in the words of carrier. */
+  status: string;
 }
 
 export type ItemStatus = "pending" | "in_progress" | "done" | "cancelled" | "needs_human";
@@ -97,6 +107,10 @@ export interface PlanItem {
   first_pos: number | null;
   /** …and when it ended. */
   last_pos: number | null;
+  /** Who works on it, when the work was given to an agent. */
+  agent?: { id: string; name: string } | null;
+  /** Where it is worked on. */
+  run_id?: string | null;
 }
 
 export type Author = "agent" | "carrier" | { user: string };
@@ -195,7 +209,7 @@ export interface Question {
 export interface QuestionEntry extends EntryBase {
   kind: "question";
   questions: Question[];
-  /** One for each question, in their order. */
+  /** One for each question, in their order. Empty: the question was called off. */
   answers: string[] | null;
 }
 
@@ -226,11 +240,31 @@ export interface Append {
   text: string;
 }
 
+export type DraftChangeKind = "added" | "changed" | "removed";
+
+export type DraftChange =
+  | { in: "steps" | "on_finish"; step_id: string; change: DraftChangeKind }
+  | { in: "settings"; field: string; change: DraftChangeKind };
+
+/** One edit of a workflow draft. */
+export interface Draft {
+  workflow_id: string;
+  /** There is no live workflow yet. */
+  is_new: boolean;
+  revision: number;
+  /** What the edit was for. */
+  message: string;
+  changes: DraftChange[];
+  /** The whole workflow after it. */
+  definition: Record<string, unknown>;
+}
+
 export type LiveEvent =
   | { event: "entry"; data: Entry }
   | { event: "append"; data: Append }
   | { event: "session"; data: SessionView }
   | { event: "plan"; data: Plan }
+  | { event: "draft"; data: Draft }
   | { event: "reset" };
 
 export interface Snapshot {

@@ -65,6 +65,8 @@ export function applyEvent(state: ChatState, event: LiveEvent): Applied {
       return { state: isNewer(event.data, state.session) ? { ...state, session: event.data } : state };
     case "plan":
       return { state: isNewer(event.data, state.plan) ? { ...state, plan: event.data } : state };
+    // The store hands it to the host.
+    case "draft":
     case "reset":
     // What only a newer server sends.
     default:

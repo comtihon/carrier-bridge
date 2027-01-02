@@ -1,4 +1,4 @@
-export { ApiError, newOpId, type GetToken, type Host } from "./api";
+export { ApiError, ChatApi, SessionApi, type GetToken, type Host } from "./api";
 export { hasNewer, hasOlder, newCount, WINDOW, type ChatState } from "./state";
 export { ChatStore } from "./store";
 export { isUnanswered, textOf, withText } from "./text";
