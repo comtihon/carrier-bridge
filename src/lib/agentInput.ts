@@ -118,3 +118,32 @@ export function parseHelmValues(lines: string, stored: Dict | null | undefined):
   }
   return values;
 }
+
+/** Keys of `agent_input` that the agent form has a field for. */
+const FIELDS = ["system_prompt", "additional_instructions", "llm_provider", "model"];
+
+/** The options an agent has besides those the form has a field for. */
+export function extraConfig(input: Dict): Dict {
+  return Object.fromEntries(Object.entries(input).filter(([key]) => !FIELDS.includes(key)));
+}
+
+/** The text of "Extra config" as options. Throws what to tell the user. */
+export function parseExtraConfig(text: string): Dict {
+  let value: unknown;
+  try {
+    value = text.trim() ? JSON.parse(text) : {};
+  } catch {
+    throw new Error("Extra config is not valid JSON.");
+  }
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    throw new Error('Extra config must be a JSON object, such as {"max_steps": 100}.');
+  }
+  const taken = FIELDS.find((key) => key in value);
+  if (taken) throw new Error(`Extra config must not contain "${taken}": it has a field of its own in this form.`);
+  return value as Dict;
+}
+
+/** `input` with other options than before; what the form has a field for stays. */
+export function withExtraConfig(input: Dict, extra: Dict): Dict {
+  return { ...Object.fromEntries(Object.entries(input).filter(([key]) => FIELDS.includes(key))), ...extra };
+}

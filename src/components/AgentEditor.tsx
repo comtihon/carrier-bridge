@@ -7,7 +7,7 @@ import {
   createAgent, listRunners, listRuntimePools, updateAgent, updateRunner,
   type AgentAddonEntry, type AgentDefinition, type AgentRuntime, type Runner, type RuntimePool,
 } from "@/lib/api";
-import { effectiveModel, helmValuesText, modelReader, parseHelmValues, withKey, withModel } from "@/lib/agentInput";
+import { effectiveModel, extraConfig, helmValuesText, modelReader, parseExtraConfig, parseHelmValues, withExtraConfig, withKey, withModel } from "@/lib/agentInput";
 import { isConfigurableBuiltin } from "@/lib/agentUsage";
 import { poolStatus, runnerAgentStatus, runnerStatus } from "@/lib/availability";
 import { sourceSaveErrorMessage } from "@/lib/definitionRepos";
@@ -62,8 +62,8 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
     return typeof v === "string" ? v : "";
   });
   const [storedExtra] = useState(() => {
-    const v = agent?.agent_input?.extra;
-    return v && typeof v === "object" && Object.keys(v).length > 0 ? JSON.stringify(v, null, 2) : "";
+    const v = extraConfig(agent?.agent_input ?? {});
+    return Object.keys(v).length > 0 ? JSON.stringify(v, null, 2) : "";
   });
   const [agentExtra, setAgentExtra]         = useState(storedExtra);
   const { providers, defaultProvider } = useLlmProviders();
@@ -156,24 +156,26 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
       setError("Max concurrent runs must be a whole number of at least 1, or empty for unlimited.");
       return;
     }
-    let extra: unknown;
-    try {
-      extra = agentExtra.trim() ? JSON.parse(agentExtra) : undefined;
-    } catch {
-      setError("Extra config is not valid JSON.");
-      return;
+    let extra: Record<string, unknown> | null = null;
+    if (agentExtra !== storedExtra) {
+      try {
+        extra = parseExtraConfig(agentExtra);
+      } catch (err) {
+        setError((err as Error).message);
+        return;
+      }
     }
     const markSaved = unsaved.capture();
     setSaving(true);
     setError(null);
     try {
       // On top of what is stored: the form shows only some of its keys.
-      const stored = agent?.agent_input ?? {};
+      const before = agent?.agent_input ?? {};
+      const stored = extra ? withExtraConfig(before, extra) : before;
       let input = isBuiltin
         ? withKey(stored, "additional_instructions", ownRules.trim())
         : withKey(stored, "system_prompt", agentInput.trim());
       input = withKey(input, "llm_provider", agentProvider.trim());
-      if (agentExtra !== storedExtra) input = withKey(input, "extra", extra);
       input = withModel(input, agentModel.trim(), reader, agentModel.trim() !== storedModel || reader !== storedReader);
 
       const payload = {
@@ -562,6 +564,11 @@ export function AgentModal({ agent, onSave, onClose, surface = "modal" }: AgentM
         <label className="text-xs font-medium text-slate-400">
           Extra config <span className="text-slate-500 font-normal">— JSON, e.g. {'{"max_steps": 100}'}</span>
         </label>
+        {agent?.agent_input?.extra !== undefined && (
+          <p className="text-xs text-amber-400">
+            Options inside &quot;extra&quot; have no effect. Move them one level up, out of &quot;extra&quot;.
+          </p>
+        )}
         <CodeEditor
           value={agentExtra} onChange={setAgentExtra}
           language="json"
