@@ -7,6 +7,7 @@ import {
 } from "@/lib/chatApi";
 import type { Draft } from "@/lib/chatSessionsApi";
 import type { DraftEdit } from "@/lib/draftCanvas";
+import { SESSIONS_KEY } from "./useChatSessions";
 
 const DRAFTS_KEY = "/drafts/workflows";
 const draftKey = (workflowId: string) => `${DRAFTS_KEY}/${workflowId}`;
@@ -32,6 +33,8 @@ export function useForgetDraft(): (workflowId: string) => void {
   return useCallback((workflowId) => {
     void mutate<WorkflowDraft | null>(draftKey(workflowId), null, { revalidate: false });
     void mutate<WorkflowDraftSummary[]>(DRAFTS_KEY, (drafts) => drafts?.filter((d) => d.workflow_id !== workflowId));
+    // The backend leaves it out of its chat now, but sends no event for that.
+    void mutate(SESSIONS_KEY);
   }, [mutate]);
 }
 
@@ -43,7 +46,8 @@ function draftOf(event: Draft, before: WorkflowDraft | null | undefined): Workfl
     ...before,
     workflow_id, is_new, revision, definition,
     name: typeof definition.name === "string" && definition.name ? definition.name : workflow_id,
-    notes: [...(before?.notes ?? []), { revision, text: event.message }],
+    // After a restart of the backend an event can come twice.
+    notes: [...(before?.notes ?? []).filter((note) => note.revision !== revision), { revision, text: event.message }],
     // They were about the revision before; read again when the turn ends.
     problems: [],
   };
@@ -71,9 +75,9 @@ export function useLiveDrafts() {
     if (!known?.some((draft) => draft.workflow_id === id)) void mutate(DRAFTS_KEY);
   }
 
-  function turnEnded() {
-    if (turn.current.size > 0) void mutate(DRAFTS_KEY);
-    for (const id of turn.current) void mutate(draftKey(id));
+  /** The turn has ended, or a part of it was missed: then also drafts it was not seen to edit are read again. */
+  function settled() {
+    void mutate((key) => typeof key === "string" && key.startsWith(DRAFTS_KEY));
     turn.current.clear();
   }
 
@@ -83,5 +87,5 @@ export function useLiveDrafts() {
     setEdits((before) => new Map([...before].filter(([other]) => other !== id)));
   }
 
-  return { edits, drafted, turnEnded, drop };
+  return { edits, drafted, settled, drop };
 }

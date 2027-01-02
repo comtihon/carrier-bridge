@@ -32,11 +32,12 @@ function useKeptText(key: string) {
 
 // The chat package as Bridge uses it. Import this file lazily: it is big, and most visits do not need it.
 
-export function OpenChat({ sessionId, hasFocus, onSessionChanged, onDraft }: {
+export function OpenChat({ sessionId, hasFocus, onSessionChanged, onDraft, onSettled }: {
   sessionId: string;
   hasFocus: boolean;
   onSessionChanged: (session: SessionView) => void;
   onDraft: (draft: Draft) => void;
+  onSettled: () => void;
 }) {
   const { openItem } = useShellNav();
   const { origin, pathname } = window.location;
@@ -44,7 +45,7 @@ export function OpenChat({ sessionId, hasFocus, onSessionChanged, onDraft }: {
     <Chat {...host} {...useKeptText(`chat.text.${sessionId}`)} sessionId={sessionId} locale={navigator.language} hasFocus={hasFocus}
       runUrl={`${origin}${pathname}${RUN_HASH_PREFIX}`}
       onOpenLink={(href) => openInBridge(href, (id) => openItem({ kind: "run", id }))}
-      onSessionChanged={onSessionChanged} onDraft={onDraft} />
+      onSessionChanged={onSessionChanged} onDraft={onDraft} onSettled={onSettled} />
   );
 }
 

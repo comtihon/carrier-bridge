@@ -30,13 +30,18 @@ const RETRY_AFTER = [1_000, 3_000];
 
 /** The routes of the chat, with the token of the host. */
 export class ChatApi {
-  /** `op_id` of requests without an answer yet, by what they ask for. */
-  private readonly unsettled = new Map<string, string>();
+  /** Requests without an answer yet, by what they ask for. */
+  private readonly unsettled = new Map<string, { op_id: string; mayBeDone: boolean }>();
 
   constructor(private host: Host) {}
 
   setHost(host: Host): void {
     this.host = host;
+  }
+
+  /** Something may have been done although no answer said so. Only the same request again is safe then. */
+  get isUnsure(): boolean {
+    return [...this.unsettled.values()].some(({ mayBeDone }) => mayBeDone);
   }
 
   /** Begin a session with the assistant. Its first message makes its title. */
@@ -52,12 +57,12 @@ export class ChatApi {
    */
   protected async post(path: string, body: object): Promise<Response> {
     const key = path + JSON.stringify(body);
-    const op_id = this.unsettled.get(key) ?? newOpId();
-    this.unsettled.set(key, op_id);
+    const asked = this.unsettled.get(key) ?? { op_id: newOpId(), mayBeDone: false };
+    this.unsettled.set(key, asked);
     const init = {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ op_id, ...body }),
+      body: JSON.stringify({ op_id: asked.op_id, ...body }),
     };
     for (let attempt = 0; ; attempt++) {
       try {
@@ -65,6 +70,7 @@ export class ChatApi {
         this.unsettled.delete(key);
         return response;
       } catch (error) {
+        if (!(error instanceof ApiError) || error.status >= 500) asked.mayBeDone = true;
         const refused = error instanceof ApiError && error.status < 500 && error.status !== 429;
         // Not for 401: once the user has signed in again it is the same request.
         if (refused && error.status !== 401) this.unsettled.delete(key);

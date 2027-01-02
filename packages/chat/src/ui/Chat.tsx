@@ -20,6 +20,11 @@ export interface ChatProps extends Host, TextKeeper {
   onNeedsYou?: ((session: SessionView) => void) | undefined;
   /** The assistant has edited a workflow draft. Only the host can show one. */
   onDraft?: ((draft: Draft) => void) | undefined;
+  /**
+   * The assistant has stopped working, or live changes were missed: load again
+   * what it may have changed outside the session.
+   */
+  onSettled?: (() => void) | undefined;
   /** What comes before the id of a run in its address; without it runs are only named. */
   runUrl?: string | undefined;
   /** Put the cursor into the message field at first. */
@@ -43,7 +48,7 @@ export function Chat(props: ChatProps) {
 }
 
 function OpenChat({ sessionId, theme = "light", locale, ...props }: ChatProps) {
-  const { baseUrl, getToken, fetch, onOpenLink, onSessionChanged, onNeedsYou, onDraft, runUrl } = props;
+  const { baseUrl, getToken, fetch, onOpenLink, onSessionChanged, onNeedsYou, onDraft, onSettled, runUrl } = props;
   const { initialText, onTextChange, hasFocus = false } = props;
   const host = useMemo<Host>(() => ({ baseUrl, getToken, ...(fetch && { fetch }) }), [baseUrl, getToken, fetch]);
   const [store] = useState(() => new ChatStore(host, sessionId));
@@ -59,6 +64,14 @@ function OpenChat({ sessionId, theme = "light", locale, ...props }: ChatProps) {
     () =>
       store.onDraft((draft) => {
         drafted(draft);
+      }),
+    [store],
+  );
+  const settled = useEffectEvent(() => onSettled?.());
+  useEffect(
+    () =>
+      store.onSettled(() => {
+        settled();
       }),
     [store],
   );

@@ -48,16 +48,17 @@ export function ChatScreen({ sessionId, availability, isNew, onBack, onPublished
   }, [isClosed]);
 
   function take(changed: SessionView) {
-    if (session?.state === "working" && changed.state !== "working") {
-      live.turnEnded();
-      void mutate(CHAT_USAGE_KEY);
-    }
     // The Runs panel counts a run at once.
     if (session && (changed.work?.length ?? 0) > (session.work?.length ?? 0)) {
       void mutate((key) => Array.isArray(key) && key[0] === RUN_COUNTS_KEY);
     }
     setSession(changed);
     storeSession(changed);
+  }
+
+  function settled() {
+    live.settled();
+    void mutate(CHAT_USAGE_KEY);
   }
 
   function drafted(draft: Draft) {
@@ -127,7 +128,7 @@ export function ChatScreen({ sessionId, availability, isNew, onBack, onPublished
       <ChatGate availability={availability}>
         <SplitPane isRightAlone={isNarrow} right={canvas} left={
           <div className="min-h-0 min-w-0 flex-1">
-            <OpenChat sessionId={sessionId} hasFocus={isNew} onSessionChanged={take} onDraft={drafted} />
+            <OpenChat sessionId={sessionId} hasFocus={isNew} onSessionChanged={take} onDraft={drafted} onSettled={settled} />
           </div>
         } />
       </ChatGate>

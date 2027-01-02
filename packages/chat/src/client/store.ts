@@ -27,6 +27,7 @@ export class ChatStore {
   private cursor: string | null = null;
 
   private readonly draftListeners = new Set<(draft: Draft) => void>();
+  private readonly settledListeners = new Set<() => void>();
 
   constructor(host: Host, session: string) {
     this.api = new SessionApi(host, session);
@@ -43,6 +44,16 @@ export class ChatStore {
   onDraft(listener: (draft: Draft) => void): () => void {
     this.draftListeners.add(listener);
     return () => this.draftListeners.delete(listener);
+  }
+
+  /**
+   * The assistant has stopped working, if only to ask something, or live
+   * changes were missed: what it changes outside the session has to be loaded
+   * again.
+   */
+  onSettled(listener: () => void): () => void {
+    this.settledListeners.add(listener);
+    return () => this.settledListeners.delete(listener);
   }
 
   setHost(host: Host): void {
@@ -150,16 +161,13 @@ export class ChatStore {
         const cursor = this.cursor ?? (await this.loadSnapshot(signal));
         for await (const batch of this.api.events(cursor, signal)) {
           if (isStopped()) return;
+          this.tell(batch.events);
           if (batch.events.some((event) => event.event === "reset")) {
             this.cursor = null;
             break;
           }
           if (this.state.connection !== "live") this.set({ connection: "live", error: null });
           this.receive(batch.events);
-          // Not in `receive`, which gets some events twice.
-          for (const event of batch.events) {
-            if (event.event === "draft") for (const listener of this.draftListeners) listener(event.data);
-          }
           if (batch.events.length > 0) failures = 0;
           this.cursor = batch.cursor ?? this.cursor;
         }
@@ -182,6 +190,7 @@ export class ChatStore {
     const { session, plan, entries, cursor } = await this.api.snapshot(signal);
     signal.throwIfAborted();
     const newest = entries.at(-1)?.pos ?? 0;
+    const isAgain = this.state.session !== null;
     const isReading = !this.state.following && this.state.entries.length > 0;
     this.set({ session, plan, newest });
     if (isReading) {
@@ -199,7 +208,28 @@ export class ChatStore {
     }
     signal.throwIfAborted();
     this.cursor = cursor;
+    // Between the last event and this snapshot nothing was heard.
+    if (isAgain) this.settled();
     return cursor;
+  }
+
+  /**
+   * What the host has to hear of, each once and in order: one batch can hold
+   * the end of a turn and edits of the next. Not in `receive`, which gets some
+   * events twice.
+   */
+  private tell(events: LiveEvent[]): void {
+    let { session } = this.state;
+    for (const event of events) {
+      if (event.event === "draft") for (const listener of this.draftListeners) listener(event.data);
+      if (event.event !== "session" || !session || event.data.rev <= session.rev) continue;
+      if (session.state === "working" && event.data.state !== "working") this.settled();
+      session = event.data;
+    }
+  }
+
+  private settled(): void {
+    for (const listener of this.settledListeners) listener();
   }
 
   private async sameWindow(signal: AbortSignal): Promise<Entry[]> {

@@ -209,7 +209,7 @@ export interface Question {
 export interface QuestionEntry extends EntryBase {
   kind: "question";
   questions: Question[];
-  /** One for each question, in their order. */
+  /** One for each question, in their order. Empty: the question was called off. */
   answers: string[] | null;
 }
 

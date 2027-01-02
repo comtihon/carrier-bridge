@@ -22,6 +22,8 @@ export function NewChat({ visibilities = [], theme = "light", onBegun, ...props 
   const [api] = useState(() => new ChatApi({ baseUrl, getToken, ...(fetch && { fetch }) }));
   /** Begun, but its message did not get there: it must not begin twice. */
   const [begun, setBegun] = useState<{ session: SessionView; api: SessionApi } | null>(null);
+  /** It may have begun unheard. Asked for differently, it would begin a second time. */
+  const [isUnsure, setUnsure] = useState(false);
   const isGone = useRef(false);
   useEffect(() => {
     isGone.current = false;
@@ -37,7 +39,9 @@ export function NewChat({ visibilities = [], theme = "light", onBegun, ...props 
     await run(async () => {
       let chat = begun;
       if (!chat) {
-        const session = await api.begin(visibility);
+        const session = await api.begin(visibility).finally(() => {
+          setUnsure(api.isUnsure);
+        });
         chat = { session, api: new SessionApi({ baseUrl, getToken, ...(fetch && { fetch }) }, session.id) };
         setBegun(chat);
       }
@@ -65,7 +69,7 @@ export function NewChat({ visibilities = [], theme = "light", onBegun, ...props 
             Who can see it
             <select
               value={visibility}
-              disabled={isBusy || begun !== null}
+              disabled={isBusy || isUnsure || begun !== null}
               onChange={(event) => {
                 setPicked(event.target.value as Visibility);
               }}

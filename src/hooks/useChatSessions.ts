@@ -7,7 +7,7 @@ import {
 } from "@/lib/chatApi";
 import { getChatCapabilities, listChats, type Capabilities, type SessionView, type Visibility } from "@/lib/chatSessionsApi";
 
-const SESSIONS_KEY = "/chat2/sessions";
+export const SESSIONS_KEY = "/chat2/sessions";
 export const CHAT_USAGE_KEY = "/chat/usage";
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : "Failed to load");

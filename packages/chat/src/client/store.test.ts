@@ -314,6 +314,70 @@ test("a page asked for before a reset is loaded again as well", async () => {
   expect(range()).toEqual([301, 400]);
 });
 
+/** What the host hears of drafts, in order. */
+function heardBy(chat: ChatStore): string[] {
+  const heard: string[] = [];
+  chat.onDraft(({ revision }) => heard.push(`draft ${revision}`));
+  chat.onSettled(() => heard.push("settled"));
+  return heard;
+}
+const draft = (revision: number): LiveEvent => ({
+  event: "draft",
+  data: { workflow_id: "w", is_new: true, revision, message: "", changes: [], definition: {} },
+});
+
+/** Opens the chat; its first connection brings `events` at once, in one batch. */
+async function openWithBatch(server: FakeServer, events: LiveEvent[]): Promise<string[]> {
+  const text = events.map((event, n) => `id: 1.${n}\ndata: ${JSON.stringify(event)}\n\n`).join("");
+  let isFirst = true;
+  const batched: typeof fetch = async (input, init) => {
+    if (!isFirst || !(input as string).includes("/events")) return server.fetch(input, init);
+    isFirst = false;
+    return new Response(text);
+  };
+  store = new ChatStore({ baseUrl: "http://fake/chat", getToken: () => null, fetch: batched }, "demo");
+  const heard = heardBy(store);
+  store.start();
+  await vi.waitFor(() => {
+    expect(server.requests.some((path) => path.startsWith("/events"))).toBe(true);
+  });
+  return heard;
+}
+
+test("a draft that comes together with a reset is told", async () => {
+  const heard = await openWithBatch(new FakeServer(longSession(3)), [draft(1), { event: "reset" }]);
+  expect(heard).toEqual(["draft 1", "settled"]);
+});
+
+test("the end of a turn is told between its edits and those of the next, also in one batch", async () => {
+  const server = new FakeServer(longSession(3), { state: "working", rev: 5 });
+  const session = (state: "idle" | "working", rev: number): LiveEvent => ({
+    event: "session",
+    data: { ...server.session, state, rev },
+  });
+  const batch = [draft(1), session("idle", 6), session("working", 7), draft(2), session("idle", 6)];
+  expect(await openWithBatch(server, batch)).toEqual(["draft 1", "settled", "draft 2"]);
+});
+
+test("says that drafts may have been missed when the session had to be loaded again", async () => {
+  const server = new FakeServer(longSession(3));
+  await open(server);
+  const heard = heardBy(store);
+  server.disconnect();
+  await vi.waitFor(() => {
+    expect(server.requests.filter((path) => path.startsWith("/events"))).toHaveLength(2);
+  });
+  // Nothing is missed with a cursor.
+  expect(heard).toEqual([]);
+  server.skip(() => {
+    server.publish(draft(1));
+  });
+  server.restart();
+  await vi.advanceTimersByTimeAsync(5_000);
+  expect(heard).toEqual(["settled"]);
+  expect(store.getState().session?.drafts).toEqual(["w"]);
+});
+
 test("an event of a newer server is ignored", async () => {
   const server = new FakeServer(longSession(3));
   await open(server);

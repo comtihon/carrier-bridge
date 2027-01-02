@@ -319,6 +319,14 @@ test("an answer that begins like an option is sent as it was typed", async () =>
   });
 });
 
+test("says that a question was called off, and asks no more", async () => {
+  const questions = [{ question: "Ready?", options: [] }];
+  await show(withEntries({ kind: "question", questions, answers: [] }));
+  expect(await screen.findByText("Ready?")).toBeVisible();
+  expect(screen.getByText("Called off without an answer")).toBeVisible();
+  expect(screen.queryByRole("button", { name: "Answer" })).not.toBeInTheDocument();
+});
+
 test("after going to the question and answering it, the reply is shown", async () => {
   const server = played();
   await show(server);

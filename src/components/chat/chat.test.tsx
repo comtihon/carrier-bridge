@@ -374,6 +374,8 @@ describe("an open chat", () => {
 });
 
 describe("a workflow draft", () => {
+  /** The chat waits about a second before it loads a session again. */
+  const RELOAD = { timeout: 4_000 };
   const definition = (...ids: string[]) => ({
     name: "Invoices", steps: ids.map((id, i) => ({ id, type: "llm", name: `Step ${id}`, next: ids[i + 1] ?? "END" })),
   });
@@ -422,6 +424,54 @@ describe("a workflow draft", () => {
     await within(shown).findByTestId("draft-note-c");
     expect(within(shown).queryByTestId("draft-note-a")).toBeNull();
     expect(published()).toEqual([]);
+  });
+
+  it("marks only what the latest turn changed, also when the end of the one before was not seen", async () => {
+    const chat = added("busy", { ...ASSISTANT, state: "working" });
+    showAt("#session=busy");
+    await opened("Chat busy");
+    drafts = [draft({ revision: 1, definition: definition("a") })];
+    act(() => chat.publish({ event: "draft", data: edited(1, "First", "a", "a") }));
+    const shown = await pane();
+    await within(shown).findByTestId("draft-note-a");
+    drafts = [draft({ revision: 2 })];
+    // A message waited, so the next turn began while the chat was away.
+    chat.skip(() => { chat.setState("idle"); chat.setState("working"); });
+    const connections = () => chat.requests.filter((path) => path.startsWith("/events?cursor=2.")).length;
+    act(() => chat.restart());
+    await waitFor(() => expect(connections()).toBe(1), RELOAD);
+    act(() => chat.publish({ event: "draft", data: edited(2, "Second", "b", "a", "b") }));
+    await within(shown).findByTestId("draft-note-b");
+    expect(within(shown).queryByTestId("draft-note-a")).toBeNull();
+  });
+
+  it("is up to date again after an edit that was missed", async () => {
+    const chat = await openWithDraft();
+    const shown = await pane();
+    await within(shown).findByText("Step b");
+    drafts = [draft({ revision: 4, definition: definition("a", "b", "c") })];
+    chat.skip(() => chat.publish({ event: "draft", data: edited(4, "Missed", "c", "a", "b", "c") }));
+    act(() => chat.restart());
+    expect(await within(shown).findByText("Step c", undefined, RELOAD)).toBeInTheDocument();
+  });
+
+  it("counts an edit once that is told twice", async () => {
+    const chat = await openWithDraft();
+    const shown = await pane();
+    await within(shown).findByText("1 edit");
+    act(() => chat.publish({ event: "draft", data: edited(3, "Add a check again", "b", "a", "b") }));
+    await within(shown).findByTestId("draft-note-b");
+    expect(within(shown).getByText("1 edit")).toBeInTheDocument();
+  });
+
+  it.each(["Publish", "Discard"])("asks for the chats again after %s, which no event tells of", async (action) => {
+    await openWithDraft();
+    const button = await within(await pane()).findByRole("button", { name: action });
+    await screen.findByRole("link", { name: /Chat made/ });
+    const asked = server.sent("GET", "/chat2/sessions").length;
+    fireEvent.click(button);
+    if (action === "Discard") fireEvent.click(screen.getByRole("button", { name: "Discard draft" }));
+    await waitFor(() => expect(server.sent("GET", "/chat2/sessions").length).toBeGreaterThan(asked));
   });
 
   it("is found again with its chat, can be hidden, and the chat goes on", async () => {
