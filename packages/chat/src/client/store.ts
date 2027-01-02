@@ -1,7 +1,7 @@
 import { ApiError, SessionApi, sleep, type Host } from "./api";
 import { applyEvent, firstPos, hasNewer, hasOlder, INITIAL, joinNewer, joinOlder, lastPos, WINDOW } from "./state";
 import type { ChatState } from "./state";
-import type { Answer, Draft, Entry, LiveEvent, MessageMode } from "./types";
+import type { Answer, Draft, Entry, LiveEvent, MessageMode, Sharing } from "./types";
 
 const PAGE = 50;
 /** The most the server gives at once. */
@@ -75,6 +75,16 @@ export class ChatStore {
 
   sendMessage(text: string, mode: MessageMode): Promise<void> {
     return this.api.sendMessage(text, mode);
+  }
+
+  addNote(text: string): Promise<void> {
+    return this.api.addNote(text);
+  }
+
+  /** Open the session to others, or close it again. */
+  async share(sharing: Sharing): Promise<void> {
+    const session = await this.api.share(sharing);
+    this.receive([{ event: "session", data: session }]);
   }
 
   answer(entry: string, answer: Answer): Promise<void> {

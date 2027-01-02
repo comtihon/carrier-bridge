@@ -1,5 +1,5 @@
 import { createContext, use } from "react";
-import type { ChatStore } from "../client";
+import type { ChatStore, Team, Visibility } from "../client";
 
 export interface ChatContext {
   store: ChatStore;
@@ -8,6 +8,13 @@ export interface ChatContext {
   openLink: (href: string) => boolean;
   /** The address of a run; `undefined` when the host has none. */
   runLink: (run: string) => string | undefined;
+  /** The id of the user, when it is known. */
+  me: string | null;
+  /** Why the user may not answer or write to the AI; `null` when they may. */
+  cannotAct: string | null;
+  /** Who the user may open a session to. */
+  visibilities: readonly Visibility[];
+  teams: readonly Team[];
 }
 
 export const ChatContext = createContext<ChatContext | null>(null);

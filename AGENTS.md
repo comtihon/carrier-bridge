@@ -46,7 +46,7 @@ from `src/` (a lint rule), has type-aware ESLint rules without warnings, and its
 types in `src/client/types.ts` mirror the Rust crate `carrier-chat`.
 
 ```bash
-npm run dev -w carrier-chat          # the chat with a fake server; /?entries=10000
+npm run dev -w carrier-chat          # the chat with a fake server; /?entries=10000, /?shared for two people in one
 npm run lint -w carrier-chat         # also typecheck, build
 npm test -w carrier-chat -- --run
 ```

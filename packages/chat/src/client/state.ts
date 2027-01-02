@@ -7,7 +7,8 @@ export const WINDOW = 200;
 export interface ChatState {
   /**
    * `failed`: this session cannot be opened, trying again by itself is of no
-   * use. `missing`: there is no such session, or it is somebody else's.
+   * use. `missing`: there is no such session, or it is somebody else's. With a
+   * `session` the user could see it until now.
    */
   connection: "connecting" | "live" | "offline" | "failed" | "missing";
   /** What went wrong last, for the user. */

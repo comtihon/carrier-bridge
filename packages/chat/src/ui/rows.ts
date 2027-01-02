@@ -3,7 +3,7 @@ import type { Entry } from "../client";
 type ToolEntry = Extract<Entry, { kind: "tool" }>;
 
 export type Row =
-  | { type: "entry"; key: string; entry: Entry; isGrouped: boolean }
+  | { type: "entry"; key: string; entry: Entry; isGrouped: boolean; /** The one before is by the same person. */ goesOn: boolean }
   | { type: "tools"; key: string; entries: readonly ToolEntry[] };
 
 /**
@@ -25,7 +25,7 @@ export class RowBuilder {
       const entry = entries[at];
       if (!entry) break;
       if (entry.kind !== "tool") {
-        rows.push(this.entryRow(entry.id, entry, false));
+        rows.push(this.entryRow(entry.id, entry, false, isSameAuthor(entries[at - 1], entry)));
         continue;
       }
       const run: ToolEntry[] = [];
@@ -46,10 +46,10 @@ export class RowBuilder {
     return rows;
   }
 
-  private entryRow(key: string, entry: Entry, isGrouped: boolean): Row {
+  private entryRow(key: string, entry: Entry, isGrouped: boolean, goesOn = false): Row {
     const old = this.rows.get(key);
-    const isSame = old?.type === "entry" && old.entry === entry && old.isGrouped === isGrouped;
-    return isSame ? old : { type: "entry", key, entry, isGrouped };
+    const isSame = old?.type === "entry" && old.entry === entry && old.isGrouped === isGrouped && old.goesOn === goesOn;
+    return isSame ? old : { type: "entry", key, entry, isGrouped, goesOn };
   }
 
   private toolsRow(key: string, entries: readonly ToolEntry[]): Row {
@@ -61,6 +61,9 @@ export class RowBuilder {
     return isSame ? old : { type: "tools", key, entries };
   }
 }
+
+const isSameAuthor = (before: Entry | undefined, entry: Entry): boolean =>
+  before?.kind === "user" && entry.kind === "user" && before.author?.id === entry.author?.id;
 
 /** The row that shows position `pos`; the group when it is folded. */
 export function rowOf(rows: readonly Row[], pos: number): number {

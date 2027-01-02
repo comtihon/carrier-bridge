@@ -1,6 +1,8 @@
-import type { Plan, SessionView } from "../client";
+import { rightsOf, shortName, type Plan, type SessionView } from "../client";
+import { useChat } from "./host";
 import { SESSION } from "./looks";
 import { approvalOf, isWork, jobsOf, shownStatus } from "./plan";
+import { Sharing } from "./Sharing";
 import { Status } from "./Status";
 
 interface HeaderProps {
@@ -17,7 +19,12 @@ export const hasPlan = ({ plan_summary, work = [] }: SessionView): boolean => pl
 /** What this session is about, where it is, and what it needs from the user. */
 export function Header({ session, plan, isPlanOpen, onTogglePlan, onShowQuestion }: HeaderProps) {
   const { current } = session.plan_summary;
+  const { me } = useChat();
+  const { owner } = session;
+  // Who may not answer is not the one it waits for.
+  const isNeeded = rightsOf(session).act;
   const look = SESSION[session.state];
+  const word = session.state === "needs_you" && !isNeeded ? "Needs an answer" : look.word;
   const jobs = jobsOf(plan.items);
   const done = jobs.filter((item) => item.status === "done").length;
   return (
@@ -25,14 +32,20 @@ export function Header({ session, plan, isPlanOpen, onTogglePlan, onShowQuestion
       <div className="cc-title">
         <h2>{session.title === "" ? "New chat" : session.title}</h2>
         <span role="status">
-          <Status look={look} status={look.status} />
+          <Status look={{ ...look, word }} status={look.status} />
         </span>
+        <Sharing session={session} />
+        {owner && owner.id !== me && (
+          <span className="cc-meta cc-name">
+            Chat of <bdi>{shortName(owner)}</bdi>
+          </span>
+        )}
       </div>
       {session.goal !== "" && <p>Goal: {session.goal}</p>}
       {current && <p>Now: {current.title}</p>}
       {session.state === "needs_you" && (
         <p className="cc-needs">
-          <span className="cc-needed">Needed from you{neededFor(plan)}</span>
+          <span className="cc-needed">{isNeeded ? "Needed from you" : "Needed"}{neededFor(plan)}</span>
           <button type="button" onClick={onShowQuestion}>
             Go to the question
           </button>

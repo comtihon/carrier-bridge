@@ -1,6 +1,6 @@
 import { elementScroll, useVirtualizer } from "@tanstack/react-virtual";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { hasOlder, newCount, WINDOW, type ChatState } from "../client";
+import { hasOlder, isShared, namesFor, newCount, personOf, WINDOW, type ChatState, type Entry, type SessionView } from "../client";
 import type { Given } from "./Asked";
 import { EntryView } from "./EntryView";
 import { useChat } from "./host";
@@ -25,11 +25,12 @@ export interface Target {
 
 interface TranscriptProps {
   state: ChatState;
+  session: SessionView;
   target: Target | null;
 }
 
-export function Transcript({ state, target }: TranscriptProps) {
-  const { store } = useChat();
+export function Transcript({ state, session, target }: TranscriptProps) {
+  const { store, me } = useChat();
   const { entries, following, loading, newest, plan } = state;
   const scroller = useRef<HTMLDivElement>(null);
   /** Where the last scrolling ended, the program's own included: only the user's counts. */
@@ -40,6 +41,18 @@ export function Transcript({ state, target }: TranscriptProps) {
   const rows = useMemo(() => builder.build(entries, open), [builder, entries, open]);
 
   const works = useMemo(() => new Map(plan?.items.filter(isWork).map(({ id, title }) => [id, title])), [plan]);
+
+  const { owner } = session;
+  const nameOf = useMemo(
+    () => namesFor(entries.map((entry) => personOf(entry, owner)).filter((person) => person !== null)),
+    [entries, owner],
+  );
+  /** One's own messages say so by their look, and a private chat has nobody else to answer. */
+  const byOf = (entry: Entry): string | undefined => {
+    const person = personOf(entry, owner);
+    if (person?.id !== me) return person ? nameOf(person) : undefined;
+    return entry.kind !== "user" && isShared(session) ? "you" : undefined;
+  };
 
   const toggle = useCallback((id: string, row: string) => {
     setOpen((now) => {
@@ -72,6 +85,19 @@ export function Transcript({ state, target }: TranscriptProps) {
   useLayoutEffect(() => {
     if (following) virtualizer.scrollToEnd();
   }, [following, rows, virtualizer]);
+
+  // What is above and below the list grows too, such as by a line that says what
+  // is needed. The list gets lower then, and its end would be out of sight.
+  useEffect(() => {
+    if (!scroller.current) return;
+    const observer = new ResizeObserver(() => {
+      if (store.getState().following) virtualizer.scrollToEnd();
+    });
+    observer.observe(scroller.current);
+    return () => {
+      observer.disconnect();
+    };
+  }, [store, virtualizer]);
 
   // The first page can be too short to scroll, as when it is one folded group.
   const hasError = state.error !== null;
@@ -139,6 +165,7 @@ export function Transcript({ state, target }: TranscriptProps) {
             const row = rows[index];
             if (!row) return null;
             const id = row.type === "entry" ? row.entry.id : row.key;
+            const by = row.type === "entry" ? byOf(row.entry) : undefined;
             return (
               <div
                 key={key}
@@ -148,12 +175,13 @@ export function Transcript({ state, target }: TranscriptProps) {
                 role="article"
                 aria-posinset={row.type === "entry" ? row.entry.pos : row.entries[0]?.pos}
                 aria-setsize={newest}
-                aria-label={labelOf(row)}
+                aria-label={labelOf(row, by)}
                 tabIndex={-1}
                 style={{ transform: `translateY(${start}px)` }}
               >
                 <RowView
                   row={row}
+                  by={by}
                   work={row.type === "entry" ? works.get(row.entry.plan_item ?? "") : undefined}
                   isOpen={open.has(id)}
                   onToggle={toggle}
@@ -176,6 +204,7 @@ export function Transcript({ state, target }: TranscriptProps) {
 
 interface RowViewProps {
   row: Row;
+  by: string | undefined;
   work: string | undefined;
   isOpen: boolean;
   /**
@@ -188,7 +217,7 @@ interface RowViewProps {
 }
 
 /** Drawn again only when something in it has changed. */
-const RowView = memo(function RowView({ row, work, isOpen, onToggle, draft, onDraft }: RowViewProps) {
+const RowView = memo(function RowView({ row, by, work, isOpen, onToggle, draft, onDraft }: RowViewProps) {
   if (row.type === "tools") {
     return (
       <ToolGroup
@@ -200,11 +229,13 @@ const RowView = memo(function RowView({ row, work, isOpen, onToggle, draft, onDr
       />
     );
   }
-  const { entry, isGrouped } = row;
+  const { entry, isGrouped, goesOn } = row;
   return (
     <div className={isGrouped ? "cc-grouped" : undefined}>
       <EntryView
         entry={entry}
+        by={by}
+        goesOn={goesOn}
         work={work}
         isOpen={isOpen}
         onToggle={() => {
@@ -232,4 +263,8 @@ const LABEL = {
 const isFoldable = (row: Row | undefined): boolean =>
   row?.type === "tools" || row?.entry.kind === "tool" || row?.entry.kind === "thought";
 
-const labelOf = (row: Row): string => (row.type === "tools" ? "Tool calls" : LABEL[row.entry.kind]);
+function labelOf(row: Row, by: string | undefined): string {
+  if (row.type === "tools") return "Tool calls";
+  if (row.entry.kind !== "user") return LABEL[row.entry.kind];
+  return (by ?? LABEL.user) + (row.entry.delivery === "note" ? ", note" : "");
+}

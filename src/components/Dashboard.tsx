@@ -874,7 +874,7 @@ function DashboardShell() {
     switch (id) {
       case "chat":
         return (
-          <ChatsPanel key={id} selectedId={sessionId} earlierId={earlierChatId} onClose={() => closePanel(id)}
+          <ChatsPanel key={id} me={chatAvailability.capabilities?.user_id ?? null} selectedId={sessionId} earlierId={earlierChatId} onClose={() => closePanel(id)}
             onNew={() => newItem("chat")}
             onOpen={(openId) => selectItem({ kind: "session", id: openId }, id)}
             onOpenEarlier={(threadId) => selectItem({ kind: "earlier-chat", id: threadId }, id)}

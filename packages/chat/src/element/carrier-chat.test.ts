@@ -1,7 +1,10 @@
 import { waitFor } from "@testing-library/react";
-import { expect, test, vi } from "vitest";
+import { beforeEach, expect, test, vi } from "vitest";
 import { CarrierChat } from ".";
 import { FakeServer, longSession } from "../fake";
+import { fakeLayout } from "../ui/fake-layout";
+
+beforeEach(fakeLayout);
 
 test("shows the session in a shadow root and tells the host about it", async () => {
   const server = new FakeServer(longSession(5));

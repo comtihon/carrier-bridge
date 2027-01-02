@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { namesFor } from "carrier-chat/people";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { clsx } from "clsx";
 import { FilePen, Plus } from "lucide-react";
 import { useChats, useEarlierChats } from "@/hooks/useChatSessions";
@@ -12,8 +13,13 @@ import { PanelShell } from "../panels/dock";
 import { earlierTitle } from "./EarlierChatScreen";
 import { chatTitle, jobsDone, neededFrom, SessionStateBadge, SharedWith } from "./SessionState";
 
-/** The caller's chats, in the backend's order: those that need them first. */
-export function ChatsPanel({ selectedId, earlierId, onOpen, onNew, onOpenEarlier, onOpenDraft, onClose }: {
+const SCOPES = { all: "All", mine: "Mine", shared: "From others" };
+type Scope = keyof typeof SCOPES;
+
+/** The chats the caller can see, in the backend's order: those that need them first. */
+export function ChatsPanel({ me, selectedId, earlierId, onOpen, onNew, onOpenEarlier, onOpenDraft, onClose }: {
+  /** The id of the caller. */
+  me: string | null;
   selectedId: string | null;
   /** The open one of the earlier chats. */
   earlierId: string | null;
@@ -30,6 +36,16 @@ export function ChatsPanel({ selectedId, earlierId, onOpen, onNew, onOpenEarlier
   const drafted = new Set(sessions?.flatMap((s) => s.drafts ?? []));
   // Those no chat above leads to.
   const otherDrafts = sessions ? drafts.filter((d) => !drafted.has(d.workflow_id)) : [];
+  const ownerOf = ({ owner }: SessionView) => (me !== null && owner && owner.id !== me ? owner : null);
+  const hasShared = !!sessions?.some(ownerOf);
+  const [picked, setPicked] = useState<Scope>("all");
+  const scope = hasShared ? picked : "all";
+  const shown = sessions?.filter((s) => scope === "all" || (ownerOf(s) !== null) === (scope === "shared")) ?? [];
+  const nameOf = useMemo(() => namesFor(sessions?.flatMap((s) => s.owner ?? []) ?? []), [sessions]);
+  const fromOf = (session: SessionView) => {
+    const owner = ownerOf(session);
+    return owner && nameOf(owner);
+  };
   const listRef = useRef<HTMLUListElement>(null);
 
   // Back from a chat, the focus goes to its row: the button that led here is gone.
@@ -63,11 +79,23 @@ export function ChatsPanel({ selectedId, earlierId, onOpen, onNew, onOpenEarlier
             No chats yet. Begin one with New: ask a question, or say what should be done.
           </p>
         )}
-        {sessions && sessions.length > 0 && (
+        {hasShared && (
+          <div role="group" aria-label="Which chats" className="mx-auto flex max-w-4xl gap-1">
+            {(Object.keys(SCOPES) as Scope[]).map((of) => (
+              <button key={of} type="button" aria-pressed={of === scope} onClick={() => setPicked(of)}
+                className={clsx("rounded-lg px-2 py-1 text-[11px] font-medium transition-colors",
+                  of === scope ? "bg-slate-700 text-white" : "text-slate-400 hover:bg-slate-800 hover:text-white")}>
+                {SCOPES[of]}
+              </button>
+            ))}
+          </div>
+        )}
+        {shown.length === 0 && hasShared && <p className="py-6 text-center text-xs text-slate-500">None of your own yet.</p>}
+        {shown.length > 0 && (
           <ul ref={listRef} aria-label="Chats" className="mx-auto max-w-4xl space-y-1">
-            {sessions.map((session) => (
+            {shown.map((session) => (
               <li key={session.id}>
-                <SessionRow session={session} isOpen={session.id === selectedId} hasDraft={!!session.drafts?.some(isDraft)} onOpen={() => onOpen(session.id)} />
+                <SessionRow session={session} from={fromOf(session)} isOpen={session.id === selectedId} hasDraft={!!session.drafts?.some(isDraft)} onOpen={() => onOpen(session.id)} />
               </li>
             ))}
           </ul>
@@ -121,15 +149,17 @@ function OtherRow({ isOpen, onOpen, children }: { isOpen: boolean; onOpen: () =>
   );
 }
 
-function SessionRow({ session, isOpen, hasDraft, onOpen }: {
+function SessionRow({ session, from, isOpen, hasDraft, onOpen }: {
   session: SessionView;
+  /** Its owner, when that is somebody else. */
+  from: string | null;
   isOpen: boolean;
   /** It made a workflow draft that is not published. */
   hasDraft: boolean;
   onOpen: () => void;
 }) {
   const title = chatTitle(session);
-  const { goal, state, updated_at, plan_summary: { current } } = session;
+  const { goal, updated_at, plan_summary: { current } } = session;
   const { done, total } = jobsDone(session);
   const needed = neededFrom(session);
   return (
@@ -146,7 +176,7 @@ function SessionRow({ session, isOpen, hasDraft, onOpen }: {
       )}>
       <span className="flex flex-wrap items-baseline justify-between gap-x-3">
         <span className="min-w-0 truncate text-sm text-slate-200" title={title}>{title}</span>
-        <SessionStateBadge state={state} />
+        <SessionStateBadge session={session} />
       </span>
       {goal && <span className="block truncate text-xs text-slate-500" title={goal}>{goal}</span>}
       {needed ? (
@@ -164,6 +194,7 @@ function SessionRow({ session, isOpen, hasDraft, onOpen }: {
         <span>{formatAgo(updated_at)}</span>
         {hasDraft && <span className="font-medium text-amber-300">Draft</span>}
         <SharedWith session={session} />
+        {from && <span className="min-w-0 truncate">from <bdi className="text-slate-300">{from}</bdi></span>}
       </span>
     </a>
   );

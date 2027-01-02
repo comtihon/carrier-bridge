@@ -28,7 +28,7 @@ export function NewChatScreen({ availability, onBegun, onBack }: {
       )}
       <div className="min-h-0 flex-1">
         <ChatGate availability={availability}>
-          <BeginChat visibilities={availability.visibilities} canWork={availability.canWork}
+          <BeginChat visibilities={availability.visibilities} teams={availability.capabilities?.teams} canWork={availability.canWork}
             onBegun={(session) => { storeSession(session); onBegun(session.id); }} />
         </ChatGate>
       </div>

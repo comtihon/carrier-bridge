@@ -13,17 +13,26 @@ export interface EntryViewProps {
   onToggle: () => void;
   draft: readonly Given[];
   onDraft: (draft: Given[]) => void;
+  /** Who wrote or answered it, where that is worth saying. */
+  by: string | undefined;
+  /** The message before is by the same person. */
+  goesOn: boolean;
 }
 
-const DELIVERY = { queued: "Waits for the end of this turn", sent: null, failed: "Not delivered" };
+const DELIVERY = { queued: "Waits for the end of this turn", sent: null, failed: "Not delivered", note: "Note, not sent to the AI" };
 const LEVEL = { info: "Note", warning: "Warning", error: "Error" };
 
-export function EntryView({ entry, work, isOpen, onToggle, draft, onDraft }: EntryViewProps) {
+export function EntryView({ entry, work, isOpen, onToggle, draft, onDraft, by, goesOn }: EntryViewProps) {
   const { formatTime } = useChat();
   switch (entry.kind) {
     case "user":
       return (
-        <div className="cc-user">
+        <div className="cc-user" data-other={by !== undefined || undefined} data-note={entry.delivery === "note" || undefined}>
+          {by !== undefined && !goesOn && (
+            <p className="cc-name" title={entry.author?.name}>
+              <bdi>{by}</bdi>
+            </p>
+          )}
           <LongText entry={entry}>
             <p className="cc-plain">{entry.text}</p>
           </LongText>
@@ -57,9 +66,9 @@ export function EntryView({ entry, work, isOpen, onToggle, draft, onDraft }: Ent
     case "tool":
       return <ToolCall entry={entry} isOpen={isOpen} onToggle={onToggle} />;
     case "permission":
-      return <Permission entry={entry} work={work} />;
+      return <Permission entry={entry} work={work} by={by} />;
     case "question":
-      return <Questions entry={entry} work={work} draft={draft} onDraft={onDraft} />;
+      return <Questions entry={entry} work={work} by={by} draft={draft} onDraft={onDraft} />;
     case "notice":
       return (
         <div className="cc-notice" data-level={entry.level}>

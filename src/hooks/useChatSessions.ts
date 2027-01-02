@@ -17,6 +17,8 @@ const retry = { shouldRetryOnError: (err: unknown) => !isMissingRoute(err) };
 export interface ChatAvailability {
   /** Whether the chat is on for the caller; undefined until the backend has answered. */
   available: boolean | undefined;
+  /** What the backend answered. */
+  capabilities: Capabilities | undefined;
   /** Who a new chat can be open to. */
   visibilities: Visibility[];
   /** Whether it can have agents do work. */
@@ -37,6 +39,7 @@ export function useChatAvailable(): ChatAvailability {
   });
   return {
     available: data && (data.features ?? []).includes("assistant"),
+    capabilities: data,
     visibilities: data?.visibility ?? NONE,
     canWork: !!data?.features?.includes("work"),
     error: data === undefined && error ? messageOf(error) : null,
@@ -68,6 +71,14 @@ export function useStoreSession(): (session: SessionView) => void {
       { revalidate: before?.state !== session.state },
     );
   }, [cache, mutate]);
+}
+
+/** Takes a chat out of the list that the caller cannot see any more. */
+export function useForgetSession(): (id: string) => void {
+  const { mutate } = useSWRConfig();
+  return useCallback((id: string) => {
+    void mutate<SessionView[]>(SESSIONS_KEY, (known) => known?.filter((s) => s.id !== id));
+  }, [mutate]);
 }
 
 /** Conversations from before the chat had sessions, the latest first; none on a backend without them. */
