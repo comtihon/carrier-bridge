@@ -77,17 +77,26 @@ function longest(ids: string[], next: (id: string) => string[]): Map<string, num
   return length;
 }
 
-/** From Start always the way most runs took; where that is not known, the longest. */
+/** All ids from which ways lead to `goal`, and `goal`. */
+function leadingTo(goal: string, ways: Way[]): Set<string> {
+  const found = new Set([goal]);
+  for (const id of found) for (const way of ways) if (way.target === id) found.add(way.source);
+  return found;
+}
+
+/** From Start always the way most runs took; where that is not known, the longest. Not into a step that only leads back. */
 function mainWay({ boxes, ways, start, finish, visits }: LayeredInput): string[] {
   const next = (id: string) => ways.filter((way) => way.source === id).map((way) => way.target);
   const left = longest(boxes.map((box) => box.id), next);
+  const ends = leadingTo(finish, ways);
   const way = [start];
   for (let options = next(start); options.length > 0; options = next(way[way.length - 1])) {
     const at = way[way.length - 1];
     const seen = (id: string) => visits.get(id) ?? 0;
     // Nobody counts at Finish: there go those that went nowhere else.
     const runs = (id: string) => (id === finish ? seen(at) - sum(options.filter((o) => o !== finish).map(seen)) : seen(id));
-    way.push(options.reduce((best, id) => ((runs(id) - runs(best) || (left.get(id) ?? 0) - (left.get(best) ?? 0)) > 0 ? id : best)));
+    const onwards = options.filter((id) => ends.has(id));
+    way.push((onwards.length > 0 ? onwards : options).reduce((best, id) => ((runs(id) - runs(best) || (left.get(id) ?? 0) - (left.get(best) ?? 0)) > 0 ? id : best)));
   }
   return way;
 }
@@ -121,7 +130,7 @@ function settle(items: Item[], main: ReadonlySet<Item>, wishOf: (item: Item) => 
     item.y = Math.max(wished(item), last ? last.y + last.below + apart(last, item) + item.above : 0);
     last = item;
   }
-  last = middle;
+  last = middle ?? sides.down[0];
   for (const item of sides.up) {
     item.y = Math.min(wished(item), last ? last.y - last.above - apart(last, item) - item.below : 0);
     last = item;

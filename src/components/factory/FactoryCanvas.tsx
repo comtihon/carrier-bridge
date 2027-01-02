@@ -69,7 +69,7 @@ export function FactoryCanvas({ workflowId, plan, spots, finished, station, onSp
         defaultViewport={initialViewport ?? undefined}
         onInit={(flow) => { if (!initialViewport) void flow.setViewport(look(firstViewport)); }}
         onMoveEnd={(_event, next) => setViewport(next)}
-        forceColorMode="light" panOnScroll minZoom={0.15} maxZoom={2} proOptions={{ hideAttribution: true }}
+        forceColorMode="light" panOnScroll minZoom={0.05} maxZoom={2} proOptions={{ hideAttribution: true }}
       >
         <Background variant={BackgroundVariant.Dots} gap={16} size={1} color="#1e293b" />
         <ViewportPortal>

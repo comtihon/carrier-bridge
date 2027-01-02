@@ -126,6 +126,16 @@ describe("planFactory", () => {
     expectFreeBelts(crossed);
     expectNoOverlap(crossed);
   });
+
+  it("leads the main way to Finish and not into a step that only tries again, and keeps steps apart", () => {
+    const runs = [...Array(10).fill(["a", "retry", "c"]), ...Array(10).fill(["a", "retry"])];
+    const visits = countVisits(runs.map((ids: string[], i) => makeRun(`r${i}`, Object.fromEntries(ids.map((id) => [id, "finished"])))));
+    const plan = planFactory(makeWorkflow(["a", "retry", "c", "d", "e"], ["a>retry", "retry>a", "a>c", "c>d", "c>e"]), visits);
+    expectNoOverlap(plan);
+    expectFreeBelts(plan);
+    expect(new Set([START, "a", "c", finishStation("succeeded")].map((id) => at(plan, id).y)).size).toBe(1);
+    expect(at(plan, "retry").y).not.toBe(at(plan, "a").y);
+  });
 });
 
 describe("planFactory for a large workflow with steps on top of each other", () => {
