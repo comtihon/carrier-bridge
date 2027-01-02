@@ -33,13 +33,38 @@ see `src/lib/config.ts`:
 | `BACKEND_URL` / `NEXT_PUBLIC_BACKEND_URL` | Backend base URL (default `http://localhost:8000`) |
 | `NEXT_PUBLIC_AUTH_ENABLED` | `false` disables OIDC login |
 | `NEXT_PUBLIC_ZITADEL_ISSUER`, `NEXT_PUBLIC_ZITADEL_CLIENT_ID` | OIDC issuer and client (any OIDC provider with PKCE) |
-| `NEXT_PUBLIC_OIDC_SCOPE` | Scopes requested at sign-in (default `openid profile email`); add e.g. `groups` when the provider puts group memberships behind a scope |
+| `NEXT_PUBLIC_OIDC_SCOPE` | Scopes requested at sign-in (default `openid profile email`); add e.g. `groups` when the provider puts group memberships behind a scope, or `offline_access` where it is needed to [stay signed in](#staying-signed-in) |
 | `NEXT_PUBLIC_GOOGLE_PICKER_CLIENT_ID`, `NEXT_PUBLIC_GOOGLE_PICKER_API_KEY` | Optional Google Drive picker |
 | `NEXT_PUBLIC_SHEETS_COMPUTE_WRITES_ENABLED` | Offer generated-code sheet write bindings |
 | `NEXT_PUBLIC_SHOW_RAW_JSON` | Show the raw JSON inspector in run details |
 | `NEXT_PUBLIC_SENTRY_DSN` | Sentry DSN for browser error reporting. Empty/unset = off, and the Sentry SDK is not even downloaded |
 | `NEXT_PUBLIC_SENTRY_ENVIRONMENT` | Sentry `environment` tag (e.g. `prod`, `home`); unset = Sentry's default |
 | `NEXT_PUBLIC_SENTRY_TRACES_SAMPLE_RATE` | Performance tracing sample rate `0`–`1` (default `0`: errors only) |
+
+### Staying signed in
+
+Access tokens are short-lived, often an hour. When the provider also issues a
+refresh token, Bridge renews the access token before it expires. Without one, or
+when the provider refuses, the page stays as it is and asks the person to sign
+in again. What to set up, as documented by the providers:
+
+| Provider | Refresh token |
+| --- | --- |
+| Pocket ID | Issued to every client, nothing to do. It ends with the person's Pocket ID session; `offline_access` is only needed to outlive that |
+| Zitadel | Switch on *Refresh Token* in the application's settings **and** set `NEXT_PUBLIC_OIDC_SCOPE` to `openid profile email offline_access` |
+| Keycloak | Issued unless the client's *Use refresh tokens* is off. It ends with the SSO session (*SSO Session Idle* and *SSO Session Max* of the realm). `offline_access` asks for an offline token, which outlives that session; leave it out unless you want this |
+
+`offline_access` is not in the default because it can keep access alive after the
+person has signed out of the provider, and some providers refuse a scope the
+client is not allowed to have. After changing the scope, people get a refresh
+token with their next sign-in.
+
+Use a public client with PKCE. The provider must accept requests from Bridge's
+origin (CORS) at its token endpoint and, so that *Sign out* can revoke the
+tokens, at its revocation endpoint. Register Bridge's origin, e.g.
+`https://bridge.example.com`, as post-logout redirect address. A short inactivity
+limit for refresh tokens and refresh token rotation are good settings: each tab
+has a sign-in of its own, so rotation does no harm.
 
 ### Error reporting (Sentry)
 

@@ -6,7 +6,7 @@ export type GetToken = () => string | null | Promise<string | null>;
 export interface Host {
   /** Address of the chat routes, prefix included: `https://carrier.example/api/v1/chat2`. */
   baseUrl: string;
-  /** Asked before every request, so that the host can renew the token. */
+  /** Asked before every request, so that the host can renew the token. May fail with a message for the user. */
   getToken: GetToken;
   /** Instead of the browser's, for the fake server. */
   fetch?: typeof fetch;
@@ -95,11 +95,11 @@ export class ChatApi {
       return send(url, { ...init, headers });
     };
     const { signal } = init;
-    const token = await unlessAborted(getToken(), signal);
+    const token = await unlessAborted(tokenOf(getToken), signal);
     let response = await sendWith(token);
     if (response.status === 401) {
       // It may have expired on the way. The same one again would be of no use.
-      const renewed = await unlessAborted(getToken(), signal);
+      const renewed = await unlessAborted(tokenOf(getToken), signal);
       if (renewed !== token) response = await sendWith(renewed);
     }
     if (!response.ok) throw new ApiError(response.status, await errorText(response));
@@ -157,6 +157,15 @@ export class SessionApi extends ChatApi {
 
 /** For a request whose status says it all. */
 const ignore = (): Promise<void> => Promise.resolve();
+
+/** A host without a token for its user says why. Nothing was sent then, which a 401 stands for here. */
+async function tokenOf(getToken: GetToken): Promise<string | null> {
+  try {
+    return await getToken();
+  } catch (error) {
+    throw new ApiError(401, error instanceof Error ? error.message : String(error));
+  }
+}
 
 /** The host's `getToken` knows no signal, and may wait for its user. */
 async function unlessAborted<T>(work: T | Promise<T>, signal: AbortSignal | null | undefined): Promise<T> {
