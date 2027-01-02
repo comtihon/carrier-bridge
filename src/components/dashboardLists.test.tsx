@@ -34,6 +34,7 @@ vi.mock("@/lib/api", async () => {
     updateScript: vi.fn(),
     createScript: vi.fn(),
     fetchWorkflows: vi.fn(async () => []),
+    getWorkflowDefinition: vi.fn(),
     listWorkflowRuns: vi.fn(async () => ({ runs: [], total: 0 })),
     listRunGroups: vi.fn(async () => ({ groups: [], total: 0 })),
     listAgents: vi.fn(async () => []),
@@ -181,5 +182,26 @@ describe("system items", () => {
     expect(localStorage.getItem("carrier-bridge.system-items.runs")).toBe("0");
     expect(localStorage.getItem("carrier-bridge.system-items.workflows")).toBe("0");
     expect(localStorage.getItem("carrier-bridge.system-items.agents")).toBeNull();
+  });
+});
+
+describe("the workflow of the chat's work", () => {
+  const mine = { id: "chat-work-0011223344556677", name: "Chat work", description: "", steps: [] } as unknown as WorkflowDefinition;
+
+  it("is not offered for editing, but its runs are there", async () => {
+    vi.mocked(api.fetchWorkflows).mockResolvedValue([mine, { ...mine, id: "chat-workshop", name: "Workshop" }]);
+    vi.mocked(api.getWorkflowDefinition).mockResolvedValue(mine as never);
+    show();
+    rail("Open Workflows");
+    const workflows = screen.getByRole("complementary", { name: "Workflows" });
+    expect(await within(workflows).findByText("Workshop")).toBeInTheDocument();
+    expect(within(workflows).queryByText("Chat work")).toBeNull();
+
+    rail("Open Runs");
+    const runs = screen.getByRole("complementary", { name: "Runs" });
+    fireEvent.click(await within(runs).findByRole("button", { name: /^Chat work/ }));
+    expect(await screen.findByRole("heading", { name: "Chat work" })).toBeInTheDocument();
+    expect(window.location.hash).toBe(`#workflow-runs=${mine.id}`);
+    expect(screen.queryByRole("button", { name: "Edit" })).toBeNull();
   });
 });

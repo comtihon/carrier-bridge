@@ -49,9 +49,10 @@ export function OpenChat({ sessionId, hasFocus, onSessionChanged, onDraft, onSet
   );
 }
 
-export function BeginChat({ visibilities, onBegun }: {
+export function BeginChat({ visibilities, canWork, onBegun }: {
   visibilities: Visibility[];
+  canWork: boolean;
   onBegun: (session: SessionView) => void;
 }) {
-  return <NewChat {...host} {...useKeptText("chat.text.new")} visibilities={visibilities} onBegun={onBegun} />;
+  return <NewChat {...host} {...useKeptText("chat.text.new")} visibilities={visibilities} canWork={canWork} onBegun={onBegun} />;
 }

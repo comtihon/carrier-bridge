@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 
 /** Keeps a message that is not sent yet: the chat forgets it when it is closed. */
 export interface TextKeeper {
@@ -23,16 +23,20 @@ interface MessageFieldProps {
   /** Put the cursor there once. */
   hasFocus?: boolean | undefined;
   isLocked?: boolean;
+  /** For who wants to put the cursor there later. */
+  fieldRef?: RefObject<HTMLTextAreaElement | null>;
   error: string | null;
   /** The buttons. */
   children: ReactNode;
 }
 
-export function MessageField({ text, onChange, onSend, hasFocus = false, isLocked = false, error, children }: MessageFieldProps) {
-  const field = useRef<HTMLTextAreaElement>(null);
+export function MessageField({ text, onChange, onSend, hasFocus = false, isLocked = false, ...props }: MessageFieldProps) {
+  const { fieldRef, error, children } = props;
+  const ownRef = useRef<HTMLTextAreaElement>(null);
+  const field = fieldRef ?? ownRef;
   useEffect(() => {
     if (hasFocus) field.current?.focus();
-  }, [hasFocus]);
+  }, [field, hasFocus]);
   return (
     <form
       className="cc-composer"

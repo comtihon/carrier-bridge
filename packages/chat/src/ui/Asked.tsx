@@ -1,25 +1,41 @@
 import { useId } from "react";
 import type { Entry } from "../client";
 import { useChat } from "./host";
+import { approvalOf } from "./plan";
 import { useAction } from "./use-action";
 
 type Asked<K extends Entry["kind"]> = Extract<Entry, { kind: K }>;
 
-export function Permission({ entry }: { entry: Asked<"permission"> }) {
+export function Permission({ entry, work }: { entry: Asked<"permission">; work: string | undefined }) {
+  const plan = work === undefined ? null : approvalOf(work, entry.title);
+  // Below its name is what the call would do, such as all lines of a script.
+  const [name = "", ...rest] = entry.title.split("\n");
+  if (work !== undefined && plan !== null)
+    return <Choice entry={entry} what="Approval for the work" name={`“${work}”`} text={plan} textLabel="What is to be approved" />;
+  return <Choice entry={entry} what="Permission" name={name} text={rest.join("\n")} textLabel="What it would do" isCode />;
+}
+
+interface ChoiceProps {
+  entry: Asked<"permission">;
+  what: string;
+  name: string;
+  text: string;
+  textLabel: string;
+  isCode?: boolean;
+}
+
+function Choice({ entry, what, name, text, textLabel, isCode = false }: ChoiceProps) {
   const { store } = useChat();
   const { isBusy, error, run } = useAction();
   const chosen = entry.options.find((option) => option.id === entry.answer);
-  // Below its name is what the call would do, such as all lines of a script.
-  const [name, ...rest] = entry.title.split("\n");
-  const call = rest.join("\n");
   return (
     <div className="cc-asked" data-open={entry.answer === null || undefined}>
       <p>
-        <strong>Permission:</strong> {name}
+        <strong>{what}:</strong> {name}
       </p>
-      {call !== "" && (
-        <pre className="cc-output" tabIndex={0} aria-label="What it would do">
-          {call}
+      {text !== "" && (
+        <pre className={isCode ? "cc-output" : "cc-output cc-prose"} tabIndex={0} aria-label={textLabel}>
+          {text}
         </pre>
       )}
       {entry.answer !== null ? (
@@ -54,26 +70,32 @@ const answerOf = ({ option, text }: Given): string => option ?? text.trim();
 
 interface QuestionsProps {
   entry: Asked<"question">;
+  /** The title of the work that asks; otherwise the assistant does. */
+  work: string | undefined;
   /** Kept outside: scrolled away, the form does not exist. */
   draft: readonly Given[];
   onDraft: (draft: Given[]) => void;
 }
 
-export function Questions({ entry, draft, onDraft }: QuestionsProps) {
+export function Questions({ entry, work, draft, onDraft }: QuestionsProps) {
   const { store } = useChat();
   const { isBusy, error, run } = useAction();
   const id = useId();
   const { answers, questions } = entry;
+  const asker = work !== undefined && <p className="cc-meta">For the work “{work}”</p>;
   if (answers) {
     return (
-      <dl className="cc-asked">
-        {questions.map(({ question }, n) => (
-          <div key={n}>
-            <dt>{question}</dt>
-            <dd>{answers.length === 0 ? <em>Called off without an answer</em> : answers[n]}</dd>
-          </div>
-        ))}
-      </dl>
+      <div className="cc-asked">
+        {asker}
+        <dl>
+          {questions.map(({ question }, n) => (
+            <div key={n}>
+              <dt>{question}</dt>
+              <dd>{answers.length === 0 ? <em>Called off without an answer</em> : answers[n]}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
     );
   }
   const given = questions.map((_, n) => draft[n] ?? NOTHING);
@@ -89,6 +111,7 @@ export function Questions({ entry, draft, onDraft }: QuestionsProps) {
         void run(() => store.answer(entry.id, { answers: given.map(answerOf) }));
       }}
     >
+      {asker}
       {questions.map(({ question, options }, n) => (
         <fieldset key={n}>
           <legend>{question}</legend>

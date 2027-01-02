@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { NewChat, type NewChatProps } from ".";
 import { FakeChats } from "../fake";
@@ -81,6 +81,55 @@ test("a lost answer begins one session, and a refusal is told", async () => {
   );
   expect(begins(chats)).toHaveLength(3);
   expect(chats.chats.size).toBe(1);
+});
+
+test("an answer that breaks off begins no second session", async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 100 });
+  try {
+    const chats = new FakeChats();
+    chats.beginFailures.push("cut", "cut", "cut");
+    const { write, onBegun } = show(chats);
+    write("hello");
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(await screen.findByRole("alert")).toHaveTextContent("network error");
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => {
+      expect(onBegun).toHaveBeenCalledOnce();
+    });
+    expect(chats.chats.size).toBe(1);
+    expect(new Set(begins(chats).map((body) => body?.op_id)).size).toBe(1);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+const examples = () => within(screen.getByRole("list", { name: "Examples" })).getAllByRole("button");
+
+test("an example fills the field and is not sent", () => {
+  const chats = new FakeChats();
+  const onTextChange = vi.fn();
+  const { field } = show(chats, { canWork: true, onTextChange });
+  const example = examples().at(-1);
+  if (!example) throw new Error("no example");
+  field.blur();
+  fireEvent.click(example);
+  expect(field).toHaveValue(example.textContent);
+  expect(field).toHaveFocus();
+  expect(onTextChange).toHaveBeenLastCalledWith(example.textContent);
+  expect(chats.requests).toHaveLength(0);
+  // Nothing that is written can be replaced by one.
+  expect(screen.queryByRole("list", { name: "Examples" })).not.toBeInTheDocument();
+  fireEvent.change(field, { target: { value: "" } });
+  expect(examples()).toHaveLength(3);
+});
+
+test("an example of work is there only where the assistant can have it done", () => {
+  show(new FakeChats());
+  expect(examples().map((example) => example.textContent)).toEqual([
+    "Which runs failed this week, and why?",
+    "What do my workflows do?",
+  ]);
+  expect(screen.queryByText(/finds the agents/)).not.toBeInTheDocument();
 });
 
 test("who may see it stays as it is while the chat may have begun unheard", async () => {

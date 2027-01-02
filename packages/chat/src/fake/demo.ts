@@ -1,10 +1,11 @@
 import { CarrierChat } from "../element";
-import { assistantSession, demoSession, FakeServer, longSession } from ".";
+import { assistantSession, demoSession, FakeServer, longSession, workSession } from ".";
 
-// `/` plays the demo, `/?assistant` a chat with the assistant, `/?entries=10000` opens a long session, `&theme=dark`.
+// `/` plays the demo, `/?assistant` a chat with the assistant, `/?work` one with several works, `/?entries=10000` opens a long session, `&theme=dark`.
 const query = new URLSearchParams(location.search);
 const length = Number(query.get("entries") ?? 0);
-const recording = length > 0 ? longSession(length) : query.has("assistant") ? assistantSession() : demoSession();
+const short = query.has("work") ? workSession : query.has("assistant") ? assistantSession : demoSession;
+const recording = length > 0 ? longSession(length) : short();
 const server = new FakeServer(recording);
 
 server.onMessage = (text) => {

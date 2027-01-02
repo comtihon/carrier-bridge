@@ -4,6 +4,7 @@ import { hasOlder, newCount, WINDOW, type ChatState } from "../client";
 import type { Given } from "./Asked";
 import { EntryView } from "./EntryView";
 import { useChat } from "./host";
+import { isWork } from "./plan";
 import { RowBuilder, rowOf, type Row } from "./rows";
 import { ToolGroup } from "./ToolCall";
 
@@ -29,7 +30,7 @@ interface TranscriptProps {
 
 export function Transcript({ state, target }: TranscriptProps) {
   const { store } = useChat();
-  const { entries, following, loading, newest } = state;
+  const { entries, following, loading, newest, plan } = state;
   const scroller = useRef<HTMLDivElement>(null);
   /** Where the last scrolling ended, the program's own included: only the user's counts. */
   const lastTop = useRef(0);
@@ -37,6 +38,8 @@ export function Transcript({ state, target }: TranscriptProps) {
   const [drafts, setDrafts] = useState<ReadonlyMap<string, readonly Given[]>>(new Map());
   const [builder] = useState(() => new RowBuilder());
   const rows = useMemo(() => builder.build(entries, open), [builder, entries, open]);
+
+  const works = useMemo(() => new Map(plan?.items.filter(isWork).map(({ id, title }) => [id, title])), [plan]);
 
   const toggle = useCallback((id: string, row: string) => {
     setOpen((now) => {
@@ -151,6 +154,7 @@ export function Transcript({ state, target }: TranscriptProps) {
               >
                 <RowView
                   row={row}
+                  work={row.type === "entry" ? works.get(row.entry.plan_item ?? "") : undefined}
                   isOpen={open.has(id)}
                   onToggle={toggle}
                   draft={drafts.get(id) ?? NO_DRAFT}
@@ -172,6 +176,7 @@ export function Transcript({ state, target }: TranscriptProps) {
 
 interface RowViewProps {
   row: Row;
+  work: string | undefined;
   isOpen: boolean;
   /**
    * With the key of the row: that of a single tool call becomes the key of the
@@ -183,7 +188,7 @@ interface RowViewProps {
 }
 
 /** Drawn again only when something in it has changed. */
-const RowView = memo(function RowView({ row, isOpen, onToggle, draft, onDraft }: RowViewProps) {
+const RowView = memo(function RowView({ row, work, isOpen, onToggle, draft, onDraft }: RowViewProps) {
   if (row.type === "tools") {
     return (
       <ToolGroup
@@ -200,6 +205,7 @@ const RowView = memo(function RowView({ row, isOpen, onToggle, draft, onDraft }:
     <div className={isGrouped ? "cc-grouped" : undefined}>
       <EntryView
         entry={entry}
+        work={work}
         isOpen={isOpen}
         onToggle={() => {
           onToggle(entry.id, row.key);

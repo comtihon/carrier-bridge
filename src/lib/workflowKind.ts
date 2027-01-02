@@ -15,6 +15,15 @@ export function hasOnlyDynamicStep(types: string[]): boolean {
     && types.every((t) => t === "dynamic" || TRIGGER_TYPES.has(t));
 }
 
+/**
+ * The private workflow each user has for the work they start in the chat.
+ * Carrier writes it anew with every work, so there is nothing in it to edit;
+ * its runs are like any other.
+ */
+export function isChatWork(workflowId: string): boolean {
+  return /^chat-work(-|$)/.test(workflowId);
+}
+
 /** Whether a workflow, as the API lists it, is an auto-workflow. */
 export function isAutoWorkflow(wf: { steps?: { type?: string }[] | null }): boolean {
   return hasOnlyDynamicStep((wf.steps ?? []).map((s) => String(s.type)));

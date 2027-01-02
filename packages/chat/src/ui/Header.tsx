@@ -1,5 +1,6 @@
 import type { Plan, SessionView } from "../client";
 import { SESSION } from "./looks";
+import { approvalOf, isWork, jobsOf, shownStatus } from "./plan";
 import { Status } from "./Status";
 
 interface HeaderProps {
@@ -15,9 +16,10 @@ export const hasPlan = ({ plan_summary, work = [] }: SessionView): boolean => pl
 
 /** What this session is about, where it is, and what it needs from the user. */
 export function Header({ session, plan, isPlanOpen, onTogglePlan, onShowQuestion }: HeaderProps) {
-  const { current, done, total } = session.plan_summary;
+  const { current } = session.plan_summary;
   const look = SESSION[session.state];
-  const question = plan.items.find((item) => item.status === "needs_human")?.question;
+  const jobs = jobsOf(plan.items);
+  const done = jobs.filter((item) => item.status === "done").length;
   return (
     <header className="cc-header">
       <div className="cc-title">
@@ -30,7 +32,7 @@ export function Header({ session, plan, isPlanOpen, onTogglePlan, onShowQuestion
       {current && <p>Now: {current.title}</p>}
       {session.state === "needs_you" && (
         <p className="cc-needs">
-          <span>Needed from you: {question ?? "an answer"}</span>
+          <span className="cc-needed">Needed from you{neededFor(plan)}</span>
           <button type="button" onClick={onShowQuestion}>
             Go to the question
           </button>
@@ -38,15 +40,15 @@ export function Header({ session, plan, isPlanOpen, onTogglePlan, onShowQuestion
       )}
       {hasPlan(session) && (
         <div className="cc-progress">
-          {total > 0 && (
+          {jobs.length > 0 && (
             <>
               <span className="cc-segments" aria-hidden="true">
-                {plan.items.map((item) => (
-                  <span key={item.id} data-status={item.status} />
+                {jobs.map((item) => (
+                  <span key={item.id} data-status={shownStatus(item, session.work ?? [])} />
                 ))}
               </span>
               <span>
-                {done} of {total} done
+                {done} of {jobs.length} done
               </span>
             </>
           )}
@@ -57,4 +59,14 @@ export function Header({ session, plan, isPlanOpen, onTogglePlan, onShowQuestion
       )}
     </header>
   );
+}
+
+/** What the first item that waits asks, and for which work. */
+function neededFor({ items }: Plan): string {
+  const asking = items.find((item) => item.status === "needs_human" && item.question);
+  if (!asking?.question) return ": an answer";
+  const work = items.find((item) => isWork(item) && item.run_id === asking.run_id);
+  if (!work) return `: ${asking.question}`;
+  const what = approvalOf(work.title, asking.question) === null ? asking.question : "your approval";
+  return ` for “${work.title}”: ${what}`;
 }

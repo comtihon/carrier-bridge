@@ -98,6 +98,31 @@ describe("Administration > General > Chat", () => {
       { ...stored, users: [{ user_id: "u27", tools: [], caps: null }] }, 3));
   });
 
+  it("has the rules for work where the backend has them, and saves no empty number as 0", async () => {
+    const work = { max_running: 3, approve_plan: false };
+    vi.mocked(chat.getChatSettings).mockResolvedValue({ value: { ...stored, work }, version: 3 });
+    show();
+    const most = await screen.findByLabelText(/^Works at the same time in one chat/);
+    expect(most).toHaveValue(3);
+    fireEvent.click(part("Work").getByRole("checkbox"));
+    for (const value of ["", "21"]) {
+      fireEvent.change(most, { target: { value } });
+      save();
+      expect(most).toBeInvalid();
+    }
+    expect(chat.saveChatSettings).not.toHaveBeenCalled();
+    fireEvent.change(most, { target: { value: "0" } });
+    save();
+    await waitFor(() => expect(chat.saveChatSettings).toHaveBeenCalledWith(
+      { ...stored, work: { max_running: 0, approve_plan: true } }, 3));
+  });
+
+  it("says nothing of work on a backend without it", async () => {
+    show();
+    await screen.findByText("Sales");
+    expect(screen.queryByRole("region", { name: "Work" })).toBeNull();
+  });
+
   it("keeps the form when somebody else saved meanwhile", async () => {
     vi.mocked(chat.saveChatSettings).mockRejectedValue(new ApiError(409, "Changed since version 3"));
     show();

@@ -31,6 +31,12 @@ export function SharedWith({ session: { visibility = "private" } }: { session: S
   return label && <span className="shrink-0 rounded-sm bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-300">{label}</span>;
 }
 
+/** How many jobs are done. The plan has an item for each work as well, which is no more than its jobs. */
+export function jobsDone({ plan_summary: { done, total }, work = [] }: SessionView): { done: number; total: number } {
+  const finished = work.filter(({ status }) => status === "completed").length;
+  return { done: Math.max(0, done - finished), total: total - work.length };
+}
+
 /** What the session needs from the person, or null. */
 export function neededFrom({ state, open_entries, plan_summary: { current } }: SessionView): string | null {
   switch (state) {

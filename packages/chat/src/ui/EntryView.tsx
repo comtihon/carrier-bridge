@@ -7,6 +7,8 @@ import { ToolCall } from "./ToolCall";
 
 export interface EntryViewProps {
   entry: Entry;
+  /** The title of the work the entry is about. */
+  work: string | undefined;
   isOpen: boolean;
   onToggle: () => void;
   draft: readonly Given[];
@@ -16,7 +18,7 @@ export interface EntryViewProps {
 const DELIVERY = { queued: "Waits for the end of this turn", sent: null, failed: "Not delivered" };
 const LEVEL = { info: "Note", warning: "Warning", error: "Error" };
 
-export function EntryView({ entry, isOpen, onToggle, draft, onDraft }: EntryViewProps) {
+export function EntryView({ entry, work, isOpen, onToggle, draft, onDraft }: EntryViewProps) {
   const { formatTime } = useChat();
   switch (entry.kind) {
     case "user":
@@ -55,9 +57,9 @@ export function EntryView({ entry, isOpen, onToggle, draft, onDraft }: EntryView
     case "tool":
       return <ToolCall entry={entry} isOpen={isOpen} onToggle={onToggle} />;
     case "permission":
-      return <Permission entry={entry} />;
+      return <Permission entry={entry} work={work} />;
     case "question":
-      return <Questions entry={entry} draft={draft} onDraft={onDraft} />;
+      return <Questions entry={entry} work={work} draft={draft} onDraft={onDraft} />;
     case "notice":
       return (
         <div className="cc-notice" data-level={entry.level}>

@@ -24,8 +24,8 @@ export class FakeChats {
   };
   /** What the next questions for the capabilities get instead: a status. */
   capabilitiesFail: number | null = null;
-  /** Answers to the next attempts to begin a session: a status, or `lost` when it was begun but the answer does not arrive. */
-  readonly beginFailures: (number | "lost")[] = [];
+  /** Answers to the next attempts to begin a session: a status, `lost` when it was begun but the answer does not arrive, `cut` when that breaks off. */
+  readonly beginFailures: (number | "lost" | "cut")[] = [];
   /** Called for each session that begins, before its first message. */
   onBegin: ((chat: FakeServer) => void) | null = null;
 
@@ -80,9 +80,18 @@ export class FakeChats {
       this.onBegin?.(chat);
     }
     if (failure === "lost") throw new TypeError("Failed to fetch");
+    if (failure === "cut") return new Response(brokenOff(), { status: 201 });
     const { session, plan, entries } = chat;
     return Response.json({ session, plan, entries, cursor: "1.0" }, { status: 201 });
   }
+}
+
+function brokenOff(): ReadableStream {
+  return new ReadableStream({
+    start: (body) => {
+      body.error(new TypeError("network error"));
+    },
+  });
 }
 
 function failed(status: number): Response {

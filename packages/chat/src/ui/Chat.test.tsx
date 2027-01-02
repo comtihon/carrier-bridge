@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import type * as ReactMarkdownModule from "react-markdown";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { Chat, type ChatProps } from ".";
-import { assistantSession, demoSession, FakeServer, longSession, makeEntry, makeItem, makePlan, type Content } from "../fake";
+import { assistantSession, demoSession, FakeServer, longSession, makeEntry, makeItem, makePlan, workSession, type Content } from "../fake";
 import { fakeLayout } from "./fake-layout";
 
 const drawn = vi.hoisted((): string[] => []);
@@ -203,7 +203,7 @@ test("the plan shows every status as a word, and the details of an item on click
     expect(within(plan).getByText(text)).toBeVisible();
 });
 
-test("the plan names the agent of an item, and leads to its run", async () => {
+test("the plan names the agent of a job, and leads to the run once", async () => {
   const { plan, entries, steps } = assistantSession();
   const server = new FakeServer({ plan, entries });
   for (const { event } of steps) server.publish(event);
@@ -211,14 +211,115 @@ test("the plan names the agent of an item, and leads to its run", async () => {
   await show(server, { runUrl: "https://bridge.example/#run=", onOpenLink });
   const panel = within(screen.getByRole("complementary", { name: "Plan" }));
   expect(panel.getByText("Coder")).toBeVisible();
-  const link = panel.getByRole("link", { name: "Open run: Make it fast" });
+  const link = panel.getByRole("link", { name: "Open run: Make the list of runs fast" });
   expect(link).toHaveAttribute("href", "https://bridge.example/#run=run-1");
   expect(fireEvent.click(link)).toBe(false);
   expect(onOpenLink).toHaveBeenCalledWith("https://bridge.example/#run=run-1");
-  const runs = within(panel.getByRole("list", { name: "Runs" }));
-  expect(runs.getByRole("link", { name: "Make the list of runs fast" })).toBeVisible();
+  expect(panel.getAllByRole("link")).toHaveLength(1);
+});
+
+test("a run the plan has no item for yet is named by itself", async () => {
+  const server = new FakeServer(assistantSession());
+  const started = { run_id: "run-9", title: "Just begun", status: "running" };
+  server.update({ work: [{ run_id: "run-1", title: "Make the list of runs fast", status: "running" }, started] });
+  await show(server, { runUrl: "https://bridge.example/#run=" });
+  const runs = within(screen.getByRole("list", { name: "Runs" }));
+  expect(runs.getAllByRole("link").map((link) => link.textContent)).toEqual(["Just begun"]);
   expect(runs.getByText("running")).toBeVisible();
-  expect(panel.getAllByRole("link")).toHaveLength(3);
+});
+
+const withWork = (): FakeServer => {
+  const recording = workSession();
+  const server = new FakeServer(recording);
+  for (const { event } of recording.steps) server.publish(event);
+  return server;
+};
+const planPanel = () => within(screen.getByRole("complementary", { name: "Plan" }));
+/** Every item in its order, as it is read out. */
+const planItems = () => planPanel().getAllByRole("button").map((item) => item.textContent.replace(/\s+/g, " "));
+
+test("works are groups of jobs, and those that are over lie folded below", async () => {
+  await show(withWork(), { runUrl: "https://bridge.example/#run=" });
+  expect(planItems()).toEqual([
+    "Add a page to share a report! Needs you",
+    "Draw the page✓ Done",
+    "Make the links expire! Needs you",
+    "Test it in a browser◐ In progress",
+    "Review the change○ Not started",
+    "Move the nightly import to the new API! Needs you",
+    "Find out why the search is slow◐ In progress",
+    "Update the packages✕ Failed",
+    "Describe the login in the README✓ Done",
+  ]);
+  expect(planPanel().getAllByRole("link")).toHaveLength(5);
+  for (const progress of ["1 of 4 jobs done", "Planning the jobs", "1 of 3 jobs done", "1 of 1 job done"])
+    expect(planPanel().getByText(progress)).toBeVisible();
+
+  fireEvent.click(planPanel().getByRole("button", { name: /Update the packages/ }));
+  expect(planPanel().getByText("Why it failed")).toBeVisible();
+  const failed = planPanel().getByRole("button", { name: /Run all tests.*Failed/ });
+  expect(planPanel().getByRole("button", { name: /Open a pull request.*Cancelled/ })).toBeVisible();
+  fireEvent.click(failed);
+  expect(planPanel().getByText("3 of 212 tests fail: date formatting changed in the new version.")).toBeVisible();
+  // Closing the job leaves its work open.
+  fireEvent.click(failed);
+  expect(failed).toBeVisible();
+});
+
+test("the latest work stays unfolded when nothing else goes on", async () => {
+  const server = withWork();
+  server.updatePlan(({ items }) => ({ items: items.slice(0, 6) }));
+  await show(server);
+  expect(planItems()).toEqual([
+    "Update the packages✕ Failed",
+    "Raise the versions✓ Done",
+    "Run all tests✕ Failed",
+    "Open a pull request✕ Cancelled",
+    "Describe the login in the README✓ Done",
+  ]);
+});
+
+test("the progress counts jobs, not the works they belong to", async () => {
+  const server = withWork();
+  await show(server);
+  const banner = within(screen.getByRole("banner"));
+  expect(banner.getByText("3 of 8 done")).toBeVisible();
+  act(() => {
+    server.updatePlan(({ items }) => ({ items: items.filter(({ job_id }) => !job_id) }));
+  });
+  await waitFor(() => {
+    expect(banner.queryByText(/ done$/)).not.toBeInTheDocument();
+  });
+});
+
+test("a question and an approval say which work they belong to", async () => {
+  const server = withWork();
+  await show(server);
+  const question = "Should links that were shared before stay valid for a week, or end at once?";
+  expect(screen.getByText(`Needed from you for “Add a page to share a report”: ${question}`)).toBeVisible();
+  expect(await screen.findByText("For the work “Add a page to share a report”")).toBeVisible();
+
+  const approval = screen.getByRole("group", { name: "Answer: “Move the nightly import to the new API”" });
+  expect(approval.parentElement).toHaveTextContent("Approval for the work: “Move the nightly import to the new API”");
+  expect(screen.getByLabelText("What is to be approved").textContent).toBe(
+    [
+      "The plan has three jobs and may take an hour.",
+      "- Map the old fields to the new ones (coder)",
+      "- Change the import and its tests (coder)",
+      "- Run it against last night's data and compare (tester)",
+    ].join("\n"),
+  );
+  fireEvent.click(within(approval).getByRole("button", { name: "Approve" }));
+  expect(await screen.findByText("Answer: Approve")).toBeVisible();
+  expect(server.posts.map(({ path, body }) => [path, body.entry, body.answer])).toEqual([["/answers", "e10", "approve"]]);
+
+  // With the question gone the approval is what the header names.
+  act(() => {
+    server.updatePlan(({ items }) => ({ items: items.filter(({ run_id }) => run_id !== "run-3") }));
+  });
+  expect(
+    await screen.findByText("Needed from you for “Move the nightly import to the new API”: your approval"),
+  ).toBeVisible();
 });
 
 test("a question without work takes no room for a plan", async () => {
