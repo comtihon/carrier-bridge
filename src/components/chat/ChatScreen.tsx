@@ -1,9 +1,10 @@
 "use client";
 
+import { rightsOf } from "carrier-chat/people";
 import { lazy, useEffect, useRef, useState } from "react";
 import { FilePen, PanelRightClose, PanelRightOpen, Pencil, Square } from "lucide-react";
 import { useSWRConfig } from "swr";
-import { CHAT_USAGE_KEY, useStoreSession, type ChatAvailability } from "@/hooks/useChatSessions";
+import { CHAT_USAGE_KEY, useForgetSession, useStoreSession, type ChatAvailability } from "@/hooks/useChatSessions";
 import { useLiveDrafts, useWorkflowDrafts } from "@/hooks/useDrafts";
 import { useNarrow } from "@/hooks/useNarrow";
 import { usePersistentBoolean } from "@/hooks/usePersistentBoolean";
@@ -17,7 +18,7 @@ import { ChatToolbar, toolCls } from "./ChatToolbar";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DraftPane } from "./DraftPane";
 import { RenameForm } from "./RenameForm";
-import { chatTitle, SharedWith } from "./SessionState";
+import { chatTitle } from "./SessionState";
 import { SplitPane } from "./SplitPane";
 import { UsageNotice } from "./UsageNotice";
 
@@ -36,12 +37,14 @@ export function ChatScreen({ sessionId, availability, isNew, onBack, onPublished
   const [session, setSession] = useState<SessionView | null>(null);
   const [asking, setAsking] = useState<"rename" | "end" | null>(null);
   const storeSession = useStoreSession();
+  const forgetSession = useForgetSession();
   const { mutate } = useSWRConfig();
   const stored = useWorkflowDrafts();
   const live = useLiveDrafts();
   const screenRef = useRef<HTMLElement>(null);
   useEffect(() => { if (!isNew) screenRef.current?.focus(); }, [isNew]);
   const isClosed = session?.state === "closed";
+  const canManage = session !== null && rightsOf(session).manage;
   useEffect(() => {
     // The button that ended it is gone, and the focus with it.
     if (isClosed && document.activeElement === document.body) screenRef.current?.focus();
@@ -54,6 +57,13 @@ export function ChatScreen({ sessionId, availability, isNew, onBack, onPublished
     }
     setSession(changed);
     storeSession(changed);
+  }
+
+  /** Its owner has closed it to the user. */
+  function lost() {
+    setSession(null);
+    setAsking(null);
+    forgetSession(sessionId);
   }
 
   function settled() {
@@ -80,9 +90,9 @@ export function ChatScreen({ sessionId, availability, isNew, onBack, onPublished
   const [picked, setPicked] = useState<string | null>(null);
   // Published here: its pane, which says so, stays until there is another draft to show.
   const [published, setPublished] = useState<{ id: string; name: string } | null>(null);
-  const drafts = [...new Set([
+  const drafts = !session ? [] : [...new Set([
     ...[...live.edits.keys()].reverse(),
-    ...(session?.drafts ?? []).filter((id) => stored.some((d) => d.workflow_id === id)).reverse(),
+    ...(session.drafts ?? []).filter((id) => stored.some((d) => d.workflow_id === id)).reverse(),
   ])];
   const shown = picked !== null && drafts.includes(picked) ? picked : drafts[0] ?? published?.id;
   const nameOf = (id: string) => stored.find((d) => d.workflow_id === id)?.name || id;
@@ -97,19 +107,18 @@ export function ChatScreen({ sessionId, availability, isNew, onBack, onPublished
     <section ref={screenRef} tabIndex={-1} aria-label="Chat" className="flex min-h-0 flex-1 flex-col focus:outline-hidden">
       {availability.available && (
         <ChatToolbar onBack={onBack}>
-          {session && <SharedWith session={session} />}
           {shown !== undefined && (
             <button type="button" onClick={() => (isNarrow ? setAlone : setWanted)(!isCanvasOpen)} className={toolCls}>
               {isCanvasOpen ? <PanelRightClose className="h-3.5 w-3.5" /> : <PanelRightOpen className="h-3.5 w-3.5" />}
               {isCanvasOpen ? "Hide draft" : "Show draft"}
             </button>
           )}
-          {session && (
+          {canManage && (
             <button type="button" onClick={() => setAsking("rename")} className={toolCls}>
               <Pencil className="h-3.5 w-3.5" />Rename
             </button>
           )}
-          {session && !isClosed && (
+          {canManage && !isClosed && (
             <button type="button" onClick={() => setAsking("end")} className={toolCls}>
               <Square className="h-3.5 w-3.5" />End chat
             </button>
@@ -128,7 +137,7 @@ export function ChatScreen({ sessionId, availability, isNew, onBack, onPublished
       <ChatGate availability={availability}>
         <SplitPane isRightAlone={isNarrow} right={canvas} left={
           <div className="min-h-0 min-w-0 flex-1">
-            <OpenChat sessionId={sessionId} hasFocus={isNew} onSessionChanged={take} onDraft={drafted} onSettled={settled} />
+            <OpenChat sessionId={sessionId} capabilities={availability.capabilities} hasFocus={isNew} onSessionChanged={take} onLost={lost} onDraft={drafted} onSettled={settled} />
           </div>
         } />
       </ChatGate>

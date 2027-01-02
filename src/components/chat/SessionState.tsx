@@ -1,3 +1,4 @@
+import { rightsOf } from "carrier-chat/people";
 import { clsx } from "clsx";
 import type { SessionState, SessionView, Visibility } from "@/lib/chatSessionsApi";
 
@@ -10,12 +11,15 @@ const STATES: Record<SessionState, { label: string; dot: string; text: string }>
   closed: { label: "Closed", dot: "bg-slate-600", text: "text-slate-500" },
 };
 
-export function SessionStateBadge({ state }: { state: SessionState }) {
+export function SessionStateBadge({ session }: { session: SessionView }) {
   // A state this version does not know is not worth a crash.
+  const { state } = session;
   const { label, dot, text } = STATES[state] ?? { ...STATES.idle, label: String(state) };
+  // Who may not answer is not the one it waits for.
+  const isOthers = state === "needs_you" && !rightsOf(session).act;
   return (
     <span className={clsx("inline-flex shrink-0 items-center gap-1 text-[11px] font-medium", text)}>
-      <span aria-hidden className={clsx("h-2 w-2 rounded-full", dot)} />{label}
+      <span aria-hidden className={clsx("h-2 w-2 rounded-full", dot)} />{isOthers ? "Needs an answer" : label}
     </span>
   );
 }
@@ -38,7 +42,9 @@ export function jobsDone({ plan_summary: { done, total }, work = [] }: SessionVi
 }
 
 /** What the session needs from the person, or null. */
-export function neededFrom({ state, open_entries, plan_summary: { current } }: SessionView): string | null {
+export function neededFrom(session: SessionView): string | null {
+  if (!rightsOf(session).act) return null;
+  const { state, open_entries, plan_summary: { current } } = session;
   switch (state) {
     case "needs_you": {
       const what = open_entries.length > 1 ? `${open_entries.length} answers` : "An answer";

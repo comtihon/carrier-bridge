@@ -8,7 +8,7 @@ import { isApiStatus, request } from "./api";
 import { BACKEND_URL } from "./config";
 
 // Types only: the package itself is loaded with the first open chat.
-export type { Capabilities, Draft, SessionState, SessionView, Visibility } from "carrier-chat/client";
+export type { Capabilities, Draft, SessionState, SessionView, Team, Visibility } from "carrier-chat/client";
 
 /** Where the chat package finds its routes. */
 export const CHAT_BASE_URL = `${BACKEND_URL}/api/v1/chat2`;
@@ -23,7 +23,7 @@ export async function getChatCapabilities(): Promise<Capabilities> {
   }
 }
 
-/** Those that need the caller first. */
+/** Those that need the caller first; also those others have shared with them. */
 export async function listChats(): Promise<SessionView[]> {
   return request<SessionView[]>("/chat2/sessions");
 }
