@@ -1,14 +1,16 @@
-/** Chat threads, workflow drafts, chat usage and the `chat` settings section. */
-import { ApiError, isApiStatus, request } from "./api";
-import { BACKEND_URL } from "./config";
-import { getAccessToken } from "./oidc";
+/**
+ * Around the chat: workflow drafts, its usage, the `chat` settings section and
+ * the conversations from before it had sessions (`chatSessionsApi.ts`), which
+ * can only be read.
+ */
+import { isApiStatus, request } from "./api";
 
 /** True when the backend is older than the feature behind this list route. */
 export function isMissingRoute(err: unknown): boolean {
   return isApiStatus(err, 404) || isApiStatus(err, 405);
 }
 
-// ─── Threads ──────────────────────────────────────────────────────────────────
+// ─── Earlier chats ────────────────────────────────────────────────────────────
 
 export type ThreadStatus = "not_started" | "waiting_for_input" | "working" | "finished" | "failed";
 
@@ -36,20 +38,8 @@ export async function listChatThreads(): Promise<ChatThread[]> {
   return (await request<{ threads: ChatThread[] }>("/chat/threads")).threads;
 }
 
-export async function createChatThread(): Promise<ChatThread> {
-  return request<ChatThread>("/chat/threads", { method: "POST", body: "{}" });
-}
-
 export async function getChatThread(id: string): Promise<ChatThreadDetail> {
   return request<ChatThreadDetail>(threadPath(id));
-}
-
-export async function renameChatThread(id: string, title: string): Promise<ChatThread> {
-  return request<ChatThread>(threadPath(id), { method: "PUT", body: JSON.stringify({ title }) });
-}
-
-export async function deleteChatThread(id: string): Promise<void> {
-  await request<void>(threadPath(id), { method: "DELETE" });
 }
 
 // ─── Usage caps ───────────────────────────────────────────────────────────────
@@ -90,12 +80,6 @@ export async function getAllChatUsage(): Promise<UsageStanding[]> {
 }
 
 // ─── Drafts ───────────────────────────────────────────────────────────────────
-
-export type DraftChangeKind = "added" | "changed" | "removed";
-
-export type DraftChange =
-  | { in: "steps" | "on_finish"; step_id: string; change: DraftChangeKind }
-  | { in: "settings"; field: string; change: DraftChangeKind };
 
 export interface DraftProblem {
   /** "error": it cannot be started; "notice": good to know. */
@@ -149,33 +133,6 @@ export async function publishWorkflowDraft(
   options: { revision: number; overwrite?: boolean },
 ): Promise<void> {
   await request<unknown>(`${draftPath(workflowId)}/publish`, { method: "POST", body: JSON.stringify(options) });
-}
-
-// ─── The answer as a stream ───────────────────────────────────────────────────
-
-export type ChatStreamRequest =
-  | { path: "/chat"; body: { message: string; thread_id: string } }
-  | { path: "/chat/resume"; body: { thread_id: string; answers: Record<string, string> } };
-
-/** Start a turn. Closing the returned stream ends the turn on the backend. */
-export async function openChatStream(
-  { path, body }: ChatStreamRequest,
-  signal: AbortSignal,
-): Promise<ReadableStream<Uint8Array>> {
-  const token = await getAccessToken();
-  const res = await fetch(`${BACKEND_URL}/api/v1${path}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-    body: JSON.stringify(body),
-    signal,
-  });
-  if (!res.ok || !res.body) {
-    const text = await res.text().catch(() => "");
-    let detail: unknown;
-    try { detail = JSON.parse(text)?.detail; } catch { /* not JSON */ }
-    throw new ApiError(res.status, typeof detail === "string" && detail ? detail : `API ${res.status}: ${text || res.statusText}`);
-  }
-  return res.body;
 }
 
 // ─── Settings (super admins) ──────────────────────────────────────────────────

@@ -1,5 +1,5 @@
 import { readSse } from "./sse";
-import type { Answer, Entry, LiveEvent, MessageMode, Snapshot } from "./types";
+import type { Answer, Entry, LiveEvent, MessageMode, SessionView, Snapshot, Visibility } from "./types";
 
 export type GetToken = () => string | null | Promise<string | null>;
 
@@ -28,55 +28,21 @@ export interface LiveBatch {
 
 const RETRY_AFTER = [1_000, 3_000];
 
-/** The routes of one session. */
-export class SessionApi {
+/** The routes of the chat, with the token of the host. */
+export class ChatApi {
   /** `op_id` of requests without an answer yet, by what they ask for. */
   private readonly unsettled = new Map<string, string>();
 
-  constructor(
-    private host: Host,
-    private readonly session: string,
-  ) {}
+  constructor(private host: Host) {}
 
   setHost(host: Host): void {
     this.host = host;
   }
 
-  snapshot(signal: AbortSignal): Promise<Snapshot> {
-    return this.json<Snapshot>("", signal);
-  }
-
-  /** Oldest first, at most 100. */
-  entries(side: "before" | "after", pos: number, limit: number, signal?: AbortSignal): Promise<Entry[]> {
-    return this.json<Entry[]>(`/entries?${side}=${pos}&limit=${limit}`, signal);
-  }
-
-  async wholeText(entry: string, signal?: AbortSignal): Promise<string> {
-    return (await this.request(`/entries/${encodeURIComponent(entry)}/output`, signal ? { signal } : {})).text();
-  }
-
-  /** Starts with an empty batch once the server has accepted the cursor. */
-  async *events(cursor: string, signal: AbortSignal): AsyncGenerator<LiveBatch> {
-    const headers = { Accept: "text/event-stream" };
-    const response = await this.request(`/events?cursor=${encodeURIComponent(cursor)}`, { headers, signal });
-    if (!response.body) throw new Error("The server sent no live changes");
-    yield { events: [], cursor: null };
-    for await (const messages of readSse(response.body)) {
-      const events = messages.map((message) => JSON.parse(message.data) as LiveEvent);
-      yield { events, cursor: messages.at(-1)?.id ?? null };
-    }
-  }
-
-  sendMessage(text: string, mode: MessageMode): Promise<void> {
-    return this.post("/messages", { text, attachments: [], mode });
-  }
-
-  answer(entry: string, answer: Answer): Promise<void> {
-    return this.post("/answers", { entry, ...answer });
-  }
-
-  interrupt(): Promise<void> {
-    return this.post("/interrupt", {});
+  /** Begin a session with the assistant. Its first message makes its title. */
+  async begin(visibility?: Visibility): Promise<SessionView> {
+    const response = await this.post("/sessions", visibility ? { visibility } : {});
+    return ((await response.json()) as Snapshot).session;
   }
 
   /**
@@ -84,7 +50,7 @@ export class SessionApi {
    * server has settled it, also when the user tries again later: a request that
    * did arrive must not be done twice.
    */
-  private async post(path: string, body: object): Promise<void> {
+  protected async post(path: string, body: object): Promise<Response> {
     const key = path + JSON.stringify(body);
     const op_id = this.unsettled.get(key) ?? newOpId();
     this.unsettled.set(key, op_id);
@@ -95,8 +61,9 @@ export class SessionApi {
     };
     for (let attempt = 0; ; attempt++) {
       try {
-        await this.request(path, init);
-        break;
+        const response = await this.request(path, init);
+        this.unsettled.delete(key);
+        return response;
       } catch (error) {
         const refused = error instanceof ApiError && error.status < 500 && error.status !== 429;
         // Not for 401: once the user has signed in again it is the same request.
@@ -106,16 +73,15 @@ export class SessionApi {
         await sleep(wait);
       }
     }
-    this.unsettled.delete(key);
   }
 
-  private async json<T>(path: string, signal?: AbortSignal): Promise<T> {
+  protected async json<T>(path: string, signal?: AbortSignal): Promise<T> {
     return (await (await this.request(path, signal ? { signal } : {})).json()) as T;
   }
 
-  private async request(path: string, init: RequestInit): Promise<Response> {
+  protected async request(path: string, init: RequestInit): Promise<Response> {
     const { baseUrl, getToken, fetch: send = fetch } = this.host;
-    const url = `${baseUrl.replace(/\/$/, "")}/sessions/${encodeURIComponent(this.session)}${path}`;
+    const url = baseUrl.replace(/\/$/, "") + path;
     const sendWith = (token: string | null) => {
       const headers = new Headers(init.headers);
       if (token !== null) headers.set("Authorization", `Bearer ${token}`);
@@ -131,6 +97,54 @@ export class SessionApi {
     }
     if (!response.ok) throw new ApiError(response.status, await errorText(response));
     return response;
+  }
+}
+
+/** The routes of one session. */
+export class SessionApi extends ChatApi {
+  private readonly path: string;
+
+  constructor(host: Host, session: string) {
+    super(host);
+    this.path = `/sessions/${encodeURIComponent(session)}`;
+  }
+
+  snapshot(signal: AbortSignal): Promise<Snapshot> {
+    return this.json<Snapshot>(this.path, signal);
+  }
+
+  /** Oldest first, at most 100. */
+  entries(side: "before" | "after", pos: number, limit: number, signal?: AbortSignal): Promise<Entry[]> {
+    return this.json<Entry[]>(`${this.path}/entries?${side}=${pos}&limit=${limit}`, signal);
+  }
+
+  async wholeText(entry: string, signal?: AbortSignal): Promise<string> {
+    const path = `${this.path}/entries/${encodeURIComponent(entry)}/output`;
+    return (await this.request(path, signal ? { signal } : {})).text();
+  }
+
+  /** Starts with an empty batch once the server has accepted the cursor. */
+  async *events(cursor: string, signal: AbortSignal): AsyncGenerator<LiveBatch> {
+    const headers = { Accept: "text/event-stream" };
+    const response = await this.request(`${this.path}/events?cursor=${encodeURIComponent(cursor)}`, { headers, signal });
+    if (!response.body) throw new Error("The server sent no live changes");
+    yield { events: [], cursor: null };
+    for await (const messages of readSse(response.body)) {
+      const events = messages.map((message) => JSON.parse(message.data) as LiveEvent);
+      yield { events, cursor: messages.at(-1)?.id ?? null };
+    }
+  }
+
+  async sendMessage(text: string, mode: MessageMode): Promise<void> {
+    await this.post(`${this.path}/messages`, { text, attachments: [], mode });
+  }
+
+  async answer(entry: string, answer: Answer): Promise<void> {
+    await this.post(`${this.path}/answers`, { entry, ...answer });
+  }
+
+  async interrupt(): Promise<void> {
+    await this.post(`${this.path}/interrupt`, {});
   }
 }
 
@@ -163,7 +177,7 @@ async function errorText(response: Response): Promise<string> {
 }
 
 /** An id for one operation, however often it is sent. Not `randomUUID`: that exists only on https pages, and carrier may be on a LAN without it. */
-export function newOpId(): string {
+function newOpId(): string {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 

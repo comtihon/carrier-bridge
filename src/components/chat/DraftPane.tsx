@@ -3,10 +3,10 @@
 import { useState } from "react";
 import { AlertTriangle, CheckCircle2, FilePen, Loader2, Rocket, Trash2, X } from "lucide-react";
 import { clsx } from "clsx";
-import { useWorkflowDraft } from "@/hooks/useChatThreads";
+import { useForgetDraft, useWorkflowDraft } from "@/hooks/useDrafts";
 import { isApiStatus } from "@/lib/api";
 import { discardWorkflowDraft, publishWorkflowDraft, type WorkflowDraft } from "@/lib/chatApi";
-import { useDraftEdits, useForgetDraft } from "./chatContext";
+import type { DraftEdit } from "@/lib/draftCanvas";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DraftCanvas } from "./DraftCanvas";
 
@@ -15,11 +15,16 @@ interface Props {
   /** The assistant is still editing it. */
   busy?: boolean;
   onOpenWorkflow: (workflowId: string) => void;
+  /** What the latest turn of the chat changed, when it was watched. */
+  edits?: DraftEdit[];
   onPublished?: (workflowId: string) => void;
+  onDiscarded?: (workflowId: string) => void;
 }
 
+const NO_EDITS: DraftEdit[] = [];
+
 /** A workflow draft: what it looks like, and the only way it becomes live. */
-export function DraftPane({ workflowId, busy = false, onOpenWorkflow, onPublished }: Props) {
+export function DraftPane({ workflowId, busy = false, edits = NO_EDITS, onOpenWorkflow, onPublished, onDiscarded }: Props) {
   const { draft, error, reload } = useWorkflowDraft(workflowId);
   const [published, setPublished] = useState<string | null>(null);
   if (published !== null && !draft) {
@@ -44,8 +49,8 @@ export function DraftPane({ workflowId, busy = false, onOpenWorkflow, onPublishe
     return <Centered><p className="text-xs text-slate-500">There is no draft any more: it was published or discarded.</p></Centered>;
   }
   return (
-    <DraftContent draft={draft} busy={busy} reload={() => reload()} onOpenWorkflow={onOpenWorkflow}
-      onDiscarded={() => setPublished(null)}
+    <DraftContent draft={draft} busy={busy} edits={edits} reload={() => reload()} onOpenWorkflow={onOpenWorkflow}
+      onDiscarded={() => { setPublished(null); onDiscarded?.(workflowId); }}
       onPublished={() => { setPublished(draft.name || draft.workflow_id); onPublished?.(workflowId); }} />
   );
 }
@@ -63,9 +68,10 @@ function OpenWorkflow({ onClick }: { onClick: () => void }) {
   );
 }
 
-function DraftContent({ draft, busy, reload, onOpenWorkflow, onPublished, onDiscarded }: {
+function DraftContent({ draft, busy, edits, reload, onOpenWorkflow, onPublished, onDiscarded }: {
   draft: WorkflowDraft;
   busy: boolean;
+  edits: DraftEdit[];
   reload: () => Promise<WorkflowDraft | null | undefined>;
   onOpenWorkflow: (workflowId: string) => void;
   onPublished: () => void;
@@ -73,7 +79,6 @@ function DraftContent({ draft, busy, reload, onOpenWorkflow, onPublished, onDisc
 }) {
   const { workflow_id: id, is_new: isNew, revision, live_changed: liveChanged, definition } = draft;
   const name = draft.name || id;
-  const edits = useDraftEdits(id);
   const forget = useForgetDraft();
   const [dialog, setDialog] = useState<"overwrite" | "discard" | null>(null);
   // Who or what changed the live workflow, in the backend's words.
@@ -139,7 +144,7 @@ function DraftContent({ draft, busy, reload, onOpenWorkflow, onPublished, onDisc
     forget(id);
   }
 
-  const wait = busy ? "Wait until the agent has finished its answer" : undefined;
+  const wait = busy ? "Wait until the answer is finished" : undefined;
   return (
     <section aria-label="Workflow draft" className="flex-1 min-w-0 flex flex-col">
       <header className="shrink-0 border-b-2 border-dashed border-amber-600/70 bg-amber-950/30 px-3 py-2 space-y-1">

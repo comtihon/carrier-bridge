@@ -1,26 +1,8 @@
-import { memo, type ReactNode } from "react";
+import { memo } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { useChat } from "./host";
+import { Link } from "./Link";
 import { safeLink } from "./links";
-
-function Link({ href, children }: { href?: string | undefined; children?: ReactNode }) {
-  const { openLink } = useChat();
-  if (!href) return <span>{children}</span>;
-  return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      onClick={(event) => {
-        const isPlain = !event.ctrlKey && !event.metaKey && !event.shiftKey;
-        if (isPlain && openLink(href)) event.preventDefault();
-      }}
-    >
-      {children}
-    </a>
-  );
-}
 
 const COMPONENTS: Components = {
   a: ({ href, children }) => <Link href={href}>{children}</Link>,

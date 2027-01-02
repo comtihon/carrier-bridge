@@ -1,5 +1,5 @@
 import { clsx } from "clsx";
-import type { SessionState, SessionView } from "@/lib/agentSessionsApi";
+import type { SessionState, SessionView, Visibility } from "@/lib/chatSessionsApi";
 
 const STATES: Record<SessionState, { label: string; dot: string; text: string }> = {
   idle: { label: "Idle", dot: "bg-slate-500", text: "text-slate-400" },
@@ -18,6 +18,17 @@ export function SessionStateBadge({ state }: { state: SessionState }) {
       <span aria-hidden className={clsx("h-2 w-2 rounded-full", dot)} />{label}
     </span>
   );
+}
+
+/** It has no title before its first message. */
+export const chatTitle = ({ title }: SessionView) => title || "New chat";
+
+const SHARED: Record<Visibility, string | null> = { private: null, team: "Team", public: "Public" };
+
+/** Who else can see it; nothing for a private one. */
+export function SharedWith({ session: { visibility = "private" } }: { session: SessionView }) {
+  const label = SHARED[visibility];
+  return label && <span className="shrink-0 rounded-sm bg-slate-800 px-1.5 py-0.5 text-[10px] font-medium text-slate-300">{label}</span>;
 }
 
 /** What the session needs from the person, or null. */

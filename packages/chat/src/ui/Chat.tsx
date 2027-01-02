@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { ChatStore, isUnanswered, type Host, type SessionView } from "../client";
+import { ChatStore, isUnanswered, type Draft, type Host, type SessionView } from "../client";
 import { Composer } from "./Composer";
-import { Header } from "./Header";
+import { hasPlan, Header } from "./Header";
 import { ChatContext } from "./host";
+import type { TextKeeper } from "./MessageField";
 import { PlanPanel } from "./PlanPanel";
 import { Transcript, type Target } from "./Transcript";
 
-export interface ChatProps extends Host {
+export interface ChatProps extends Host, TextKeeper {
   sessionId: string;
   theme?: "light" | "dark";
   /** For dates and times; the texts are English. */
@@ -17,6 +18,12 @@ export interface ChatProps extends Host {
   onSessionChanged?: ((session: SessionView) => void) | undefined;
   /** The session began to wait for the user, or was opened while it does. */
   onNeedsYou?: ((session: SessionView) => void) | undefined;
+  /** The assistant has edited a workflow draft. Only the host can show one. */
+  onDraft?: ((draft: Draft) => void) | undefined;
+  /** What comes before the id of a run in its address; without it runs are only named. */
+  runUrl?: string | undefined;
+  /** Put the cursor into the message field at first. */
+  hasFocus?: boolean | undefined;
 }
 
 function timeFormat(locale: string | undefined): Intl.DateTimeFormat {
@@ -36,7 +43,8 @@ export function Chat(props: ChatProps) {
 }
 
 function OpenChat({ sessionId, theme = "light", locale, ...props }: ChatProps) {
-  const { baseUrl, getToken, fetch, onOpenLink, onSessionChanged, onNeedsYou } = props;
+  const { baseUrl, getToken, fetch, onOpenLink, onSessionChanged, onNeedsYou, onDraft, runUrl } = props;
+  const { initialText, onTextChange, hasFocus = false } = props;
   const host = useMemo<Host>(() => ({ baseUrl, getToken, ...(fetch && { fetch }) }), [baseUrl, getToken, fetch]);
   const [store] = useState(() => new ChatStore(host, sessionId));
   const state = useSyncExternalStore(store.subscribe, store.getState, store.getState);
@@ -46,6 +54,14 @@ function OpenChat({ sessionId, theme = "light", locale, ...props }: ChatProps) {
   useEffect(() => {
     store.setHost(host);
   }, [host, store]);
+  const drafted = useEffectEvent((draft: Draft) => onDraft?.(draft));
+  useEffect(
+    () =>
+      store.onDraft((draft) => {
+        drafted(draft);
+      }),
+    [store],
+  );
   useEffect(() => {
     store.start();
     return () => {
@@ -74,8 +90,13 @@ function OpenChat({ sessionId, theme = "light", locale, ...props }: ChatProps) {
   const openLink = useCallback((href: string) => latestOpenLink.current?.(href) ?? false, []);
   const context = useMemo<ChatContext>(() => {
     const format = timeFormat(locale);
-    return { store, openLink, formatTime: (at) => format.format(new Date(at)) };
-  }, [store, openLink, locale]);
+    return {
+      store,
+      openLink,
+      formatTime: (at) => format.format(new Date(at)),
+      runLink: (run) => (runUrl === undefined ? undefined : runUrl + encodeURIComponent(run)),
+    };
+  }, [store, openLink, locale, runUrl]);
 
   const show = async (pos: number) => {
     setPlanOpen(false);
@@ -91,10 +112,11 @@ function OpenChat({ sessionId, theme = "light", locale, ...props }: ChatProps) {
     if (question) await show(question.pos);
   };
 
+  const title = session?.title ?? "";
   return (
     <ChatContext value={context}>
-      <section className="carrier-chat" data-theme={theme} aria-label={session?.title ?? "Chat"}>
-        {state.connection === "missing" && <p role="alert">This session does not exist.</p>}
+      <section className="carrier-chat" data-theme={theme} aria-label={title === "" ? "Chat" : title}>
+        {state.connection === "missing" && <p role="alert">This chat does not exist.</p>}
         {state.connection === "offline" && <p role="alert">No connection, trying again. {state.error}</p>}
         {state.connection === "failed" && (
           <p role="alert">
@@ -123,11 +145,18 @@ function OpenChat({ sessionId, theme = "light", locale, ...props }: ChatProps) {
             />
             <div className="cc-body">
               <Transcript state={state} target={target} />
-              <aside className="cc-plan" aria-label="Plan" data-open={isPlanOpen || undefined}>
-                <PlanPanel plan={plan} onShow={(pos) => void show(pos)} />
-              </aside>
+              {hasPlan(session) && (
+                <aside className="cc-plan" aria-label="Plan" data-open={isPlanOpen || undefined}>
+                  <PlanPanel plan={plan} work={session.work ?? []} onShow={(pos) => void show(pos)} />
+                </aside>
+              )}
             </div>
-            <Composer state={session.state} />
+            <Composer
+              state={session.state}
+              hasFocus={hasFocus}
+              initialText={initialText}
+              onTextChange={onTextChange}
+            />
           </>
         ) : (
           state.connection !== "failed" && state.connection !== "missing" && <p role="status">Loading…</p>

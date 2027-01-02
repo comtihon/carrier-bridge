@@ -42,9 +42,11 @@ import { setWorkflowStar } from "@/lib/listsApi";
 import { WorkflowDetail } from "./WorkflowDetail";
 import { newWorkflowDraft } from "./dynamic/dynamicWorkflow";
 import { SubmitWorkflowModal } from "./SubmitWorkflowModal";
-import { ChatSessionsProvider, useChatSessionsRoot } from "./chat/chatContext";
-import { ChatThreadScreen, DraftScreen } from "./chat/ChatWorkspace";
-import { CopilotPanel } from "./chat/CopilotPanel";
+import { ChatScreen } from "./chat/ChatScreen";
+import { ChatsPanel } from "./chat/ChatsPanel";
+import { DraftScreen } from "./chat/DraftScreen";
+import { EarlierChatScreen } from "./chat/EarlierChatScreen";
+import { NewChatScreen } from "./chat/NewChatScreen";
 import { WorkflowDraftNotice } from "./chat/WorkflowDraftNotice";
 import { ScriptEditor, type ScriptDraft } from "./ScriptEditor";
 import { AccessSection, IntegrationAccessNote, TeamTag, UsageScopeProvider, canEdit, useCurrentUser, useVisibilityDraft } from "./Visibility";
@@ -58,7 +60,7 @@ import type { GitHubSetupStatus } from "@/lib/githubIntegration";
 import { BrainsView } from "./admin/BrainsView";
 import { EventEditor, emptyEventDraft, eventToDraft, type EventDraft } from "./EventEditor";
 import {
-  DockContext, DockRail, PanelShell, PANEL_META, PANEL_ORDER, WIDE_PANELS, type DockLayout, type PanelId,
+  DockContext, DockRail, PANEL_META, PANEL_ORDER, WIDE_PANELS, type DockLayout, type PanelId,
 } from "./panels/dock";
 import { WorkflowsPanel } from "./panels/WorkflowsPanel";
 import { BackBar, ShellNavContext, type ItemRef, type NewKind, type ShellNav } from "./shell/nav";
@@ -75,9 +77,7 @@ import { RuntimesPanel } from "./panels/RuntimesPanel";
 import { RuntimeConfig } from "./RuntimeConfig";
 import { useRunDeepLink } from "@/lib/runDeepLink";
 import { useItemAddress, type AddressedItem } from "@/lib/itemAddress";
-import { useSessionsAvailable } from "@/hooks/useAgentSessions";
-import { SessionsPanel } from "./agentSessions/SessionsPanel";
-import { SessionScreen } from "./agentSessions/SessionScreen";
+import { useChatAvailable } from "@/hooks/useChatSessions";
 import { LimitsPanel } from "./concurrency/LimitsPanel";
 import { ApproveRunnerDialog, ConnectRunnerDialog, useApproveRunnerDeepLink } from "./RunnerDialogs";
 import { ApproveAppDialog, useConnectAppDeepLink } from "./AppDialogs";
@@ -174,8 +174,10 @@ function useHiddenWorkflows() {
 /** Which editor the centre pane shows. */
 type CenterViewName =
   | "run" | "workflow" | "script" | "event" | "agent" | "datasource" | "approval" | "admin" | "brains" | "runtime"
-  | "chat" | "draft" | "session" | "workflow-runs";
+  | "new-chat" | "session" | "earlier-chat" | "draft" | "workflow-runs";
 type CenterView = CenterViewName | null;
+/** Those that fit a phone. */
+const PHONE_VIEWS: ReadonlySet<CenterViewName> = new Set<CenterViewName>(["new-chat", "session", "earlier-chat", "draft", "workflow-runs"]);
 
 /** What the main area shows. `owner`: the panel it was opened from, which closes it when it closes. */
 interface MainView {
@@ -256,13 +258,13 @@ function DashboardShell() {
   const canManageTeams = isSuperAdmin(me) || isTeamAdmin(me);
   const canSeeTeams = canManageTeams || !!me?.team;
   const approvalsHidden = me?.approvals === "none";
-  const sessionsAvailability = useSessionsAvailable();
-  const sessionsAvailable = sessionsAvailability.available;
+  const chatAvailability = useChatAvailable();
+  const chatAvailable = chatAvailability.available === true;
   /** Panels the user does not have. */
   const missingPanels = useMemo(() => new Set<PanelId>([
     ...(canSeeTeams ? [] : ["teams" as const]), ...(approvalsHidden ? ["approvals" as const] : []),
-    ...(sessionsAvailable ? [] : ["sessions" as const]),
-  ]), [canSeeTeams, approvalsHidden, sessionsAvailable]);
+    ...(chatAvailable ? [] : ["chat" as const]),
+  ]), [canSeeTeams, approvalsHidden, chatAvailable]);
   /** Those without an icon: members open their team from the team tag. */
   const hiddenIcons = useMemo(
     () => new Set<PanelId>([...missingPanels, ...(canManageTeams ? [] : ["teams" as const])]),
@@ -316,12 +318,14 @@ function DashboardShell() {
   const [runnersToken, setRunnersToken] = useState(0);
   // The machine whose configuration the centre pane shows.
   const [runtimeId, setRuntimeId] = useState<string | null>(null);
-  // The chat thread, or the workflow whose draft, the centre pane shows. The
-  // answers themselves are read in `chatSessions`, whatever is open.
-  const [chatId, setChatId] = useState<string | null>(null);
-  const chatSessions = useChatSessionsRoot();
-  // The agent session the centre pane shows.
+  // The chat the centre pane shows, the earlier one, or the workflow whose draft it shows.
   const [sessionId, setSessionId] = useState<string | null>(null);
+  const [earlierChatId, setEarlierChatId] = useState<string | null>(null);
+  const [draftId, setDraftId] = useState<string | null>(null);
+  // The chat begun last, whose first message was just sent.
+  const [begunId, setBegunId] = useState<string | null>(null);
+  // Counts the empty chats: New on one of them puts the cursor there again.
+  const [newChatToken, setNewChatToken] = useState(0);
   // An app (Immich) that sent its admin here to be connected.
   const [connectApp, setConnectApp] = useState<ConnectAppLink | null>(null);
   const [dsTarget, setDsTarget] = useState<{ datasource: DataSourceDefinition | null } | null>(null);
@@ -376,8 +380,10 @@ function DashboardShell() {
     setSelectedRunId(null);
     setFactoryId(null);
     setRuntimeId(null);
-    setChatId(null);
     setSessionId(null);
+    setBegunId(null);
+    setEarlierChatId(null);
+    setDraftId(null);
     setApprovalCase(null);
     setScriptDraft(null);
     setEventDraft(null);
@@ -407,10 +413,11 @@ function DashboardShell() {
       case "script": return scriptDraft?.id ? entry(scriptDraft.name || scriptDraft.id, { kind: "script", id: scriptDraft.id }) : null;
       case "approval": return approvalCase && entry("approval", { kind: "approval", item: approvalCase });
       case "runtime": return runtimeId ? entry("runtime", { kind: "runtime", id: runtimeId }) : null;
-      case "chat": return chatId ? entry("chat", { kind: "chat", id: chatId }) : null;
-      case "draft": return chatId ? entry("draft", { kind: "draft", id: chatId }) : null;
+      case "new-chat": return null;
+      case "earlier-chat": return earlierChatId ? entry("chat", { kind: "earlier-chat", id: earlierChatId }) : null;
+      case "draft": return draftId ? entry("draft", { kind: "draft", id: draftId }) : null;
       case "workflow-runs": return factoryId ? entry("runs", { kind: "workflow-runs", id: factoryId }) : null;
-      case "session": return sessionId ? entry("session", { kind: "session", id: sessionId }) : null;
+      case "session": return sessionId ? entry("chat", { kind: "session", id: sessionId }) : null;
       case "admin": return entry("Administration", { kind: "admin", tab: adminTab });
       case "brains": return entry("gbrain", { kind: "brains" });
     }
@@ -484,7 +491,8 @@ function DashboardShell() {
       case "event": return eventDraft?.id === item.id;
       case "script": return scriptDraft?.id === item.id;
       case "runtime": return runtimeId === item.id;
-      case "chat": case "draft": return chatId === item.id;
+      case "draft": return draftId === item.id;
+      case "earlier-chat": return earlierChatId === item.id;
       case "session": return sessionId === item.id;
       case "workflow-runs": return factoryId === item.id;
       case "approval": return approvalCase?.id === item.item.id;
@@ -495,7 +503,8 @@ function DashboardShell() {
     switch (item.kind) {
       case "run": setSelectedRunId(item.id); break;
       case "runtime": setRuntimeId(item.id); break;
-      case "chat": case "draft": setChatId(item.id); break;
+      case "draft": setDraftId(item.id); break;
+      case "earlier-chat": setEarlierChatId(item.id); break;
       case "session": setSessionId(item.id); break;
       case "workflow-runs": setFactoryId(item.id); break;
       case "approval": setApprovalCase(item.item); break;
@@ -541,6 +550,7 @@ function DashboardShell() {
 
   function newItem(kind: NewKind) {
     switch (kind) {
+      case "chat": openNew("new-chat", "chat", () => setNewChatToken((t) => t + 1)); break;
       case "run": setShowModal(true); break;
       case "workflow": openNew("workflow", "workflows", () => startWorkflow(newWorkflowDraft(`workflow-${Date.now()}`))); break;
       case "auto-workflow": openNew("workflow", "workflows", () => startWorkflow(newWorkflowDraft(`workflow-${Date.now()}`, "auto"))); break;
@@ -555,13 +565,6 @@ function DashboardShell() {
     newIdsRef.current.add(workflow.id);
     setEditingWorkflow(workflow);
   }
-
-  // The chat reports a started run while it streams, which can be long after
-  // the message was sent: with the panel closed by then, the run is not put in
-  // front of whatever the user is doing now.
-  const handleWorkflowStarted = useLatestCallback((runId: string) => {
-    if (dock.open.includes("copilot")) selectItem({ kind: "run", id: runId }, "copilot");
-  });
 
   // ── Held deletions ────────────────────────────────────────────────────────
 
@@ -580,10 +583,10 @@ function DashboardShell() {
 
   // `<UI>/#session=<id>` and `<UI>/#workflow-runs=<id>` are the addresses of what stays open.
   const openPanelScreen = (panel: PanelId) => show(HOME, () => {}, { dock: (d) => openPanelIn(d, panel) });
-  const openSessionList = () => openPanelScreen("sessions");
+  const openChatList = () => openPanelScreen("chat");
   const addressed: AddressedItem | null = center === "session" && sessionId ? { kind: "session", id: sessionId }
     : center === "workflow-runs" && factoryId ? { kind: "workflow-runs", id: factoryId } : null;
-  const panelOf = (kind: AddressedItem["kind"]) => (kind === "session" ? "sessions" : "runs");
+  const panelOf = (kind: AddressedItem["kind"]) => (kind === "session" ? "chat" : "runs");
   useItemAddress(addressed, {
     onOpen: (item) => show({ view: item.kind, owner: panelOf(item.kind) }, () => loadItem(item), { dock: (d) => openPanelIn(d, panelOf(item.kind)) }),
     onLeave: (kind) => openPanelScreen(panelOf(kind)),
@@ -861,23 +864,13 @@ function DashboardShell() {
   // ── Panels ────────────────────────────────────────────────────────────────
   function renderPanel(id: PanelId) {
     switch (id) {
-      case "copilot":
+      case "chat":
         return (
-          <PanelShell key={id} id={id} bare hidden={!dock.open.includes(id)} onClose={() => closePanel(id)}>
-            <CopilotPanel
-              selectedId={center === "chat" ? chatId : null}
-              onOpenThread={(threadId) => selectItem({ kind: "chat", id: threadId }, id)}
-              onOpenDraft={(workflowId) => selectItem({ kind: "draft", id: workflowId }, id)}
-              onThreadDeleted={(threadId) => { if (isOpenItem({ kind: "chat", id: threadId })) goHome(id); }}
-              onWorkflowStarted={handleWorkflowStarted}
-              onClose={() => closePanel(id)}
-            />
-          </PanelShell>
-        );
-      case "sessions":
-        return (
-          <SessionsPanel key={id} selectedId={sessionId} onClose={() => closePanel(id)}
-            onOpen={(openId) => selectItem({ kind: "session", id: openId }, id)} />
+          <ChatsPanel key={id} selectedId={sessionId} earlierId={earlierChatId} onClose={() => closePanel(id)}
+            onNew={() => newItem("chat")}
+            onOpen={(openId) => selectItem({ kind: "session", id: openId }, id)}
+            onOpenEarlier={(threadId) => selectItem({ kind: "earlier-chat", id: threadId }, id)}
+            onOpenDraft={(workflowId) => selectItem({ kind: "draft", id: workflowId }, id)} />
         );
       case "runs":
         return (
@@ -1042,14 +1035,23 @@ function DashboardShell() {
           onChanged={() => { setRunnersToken((t) => t + 1); setAgentsToken((t) => t + 1); }} />
       );
     }
-    if (center === "chat" && chatId) {
-      return <ChatThreadScreen key={chatId} threadId={chatId} onPublished={() => void loadWorkflowList()} />;
-    }
-    if (center === "draft" && chatId) {
-      return <DraftScreen key={chatId} workflowId={chatId} onPublished={() => void loadWorkflowList()} />;
+    if (center === "new-chat") {
+      return (
+        <NewChatScreen key={newChatToken} availability={chatAvailability} onBack={openChatList}
+          onBegun={(id) => show({ view: "session", owner: main.owner }, () => { setSessionId(id); setBegunId(id); })} />
+      );
     }
     if (center === "session" && sessionId) {
-      return <SessionScreen key={sessionId} sessionId={sessionId} availability={sessionsAvailability} onBack={openSessionList} />;
+      return (
+        <ChatScreen key={sessionId} sessionId={sessionId} availability={chatAvailability} isNew={sessionId === begunId}
+          onBack={openChatList} onPublished={() => void loadWorkflowList()} />
+      );
+    }
+    if (center === "earlier-chat" && earlierChatId) {
+      return <EarlierChatScreen key={earlierChatId} threadId={earlierChatId} availability={chatAvailability} onBack={openChatList} />;
+    }
+    if (center === "draft" && draftId) {
+      return <DraftScreen key={draftId} workflowId={draftId} hasChat={chatAvailable} onPublished={() => void loadWorkflowList()} />;
     }
     if (center === "brains") {
       return <BrainsView onClose={closeItem} />;
@@ -1202,9 +1204,6 @@ function DashboardShell() {
   const filling = fillingPanel(active, center === null, WIDE_PANELS);
   const sizedPanels = useMemo(() => shownPanels.filter((id) => id !== filling), [shownPanels, filling]);
   const widths = usePanelWidths(sizedPanels);
-  // Once opened, the chat stays mounted: closing it must not stop the answer.
-  const [chatOpened, setChatOpened] = useState(false);
-  if (!chatOpened && dock.open.includes("copilot")) setChatOpened(true);
 
   const togglePin = useLatestCallback((id: PanelId) => changeDock((d) => togglePinIn(d, id)));
   const showScreen = useLatestCallback((id: PanelId) => goHome(id));
@@ -1214,7 +1213,7 @@ function DashboardShell() {
   );
 
   /** These views fit a phone, which then shows them alone. */
-  const narrow = center === "session" || center === "workflow-runs";
+  const narrow = center !== null && PHONE_VIEWS.has(center);
   /** And this is where the way back from the runs leads there: the list instead of its main screen. */
   const listAlone = center === null && active === "runs";
 
@@ -1230,7 +1229,6 @@ function DashboardShell() {
 
   return (
     <ShellNavContext.Provider value={nav}>
-    <ChatSessionsProvider value={chatSessions}>
     <div className="flex h-dvh overflow-hidden bg-slate-950">
       <DockRail
         open={new Set(dock.open)}
@@ -1260,7 +1258,7 @@ function DashboardShell() {
 
       <DockContext.Provider value={layout}>
         <div className={clsx("flex min-w-0 overflow-x-auto", filling && "flex-1", narrow && "max-md:hidden", listAlone && "max-md:flex-1")} data-testid="dock-panels">
-          {PANEL_ORDER.filter((id) => shownPanels.includes(id) || (id === "copilot" && chatOpened)).map(renderPanel)}
+          {shownPanels.map(renderPanel)}
         </div>
       </DockContext.Provider>
 
@@ -1307,7 +1305,6 @@ function DashboardShell() {
         />
       )}
     </div>
-    </ChatSessionsProvider>
     </ShellNavContext.Provider>
   );
 }

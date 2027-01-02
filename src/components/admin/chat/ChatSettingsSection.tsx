@@ -19,7 +19,7 @@ import { EntryList } from "./EntryList";
 import { PriceFields } from "./PriceFields";
 import { ToolsFields } from "./ToolsFields";
 
-const DESCRIPTION = "What answers in Copilot, what it may use, and how much of it.";
+const DESCRIPTION = "What answers in the chat, what it may use, and how much of it.";
 
 /** Administration > General > Chat. Nothing on a backend without these settings. */
 export function ChatSettingsSection() {

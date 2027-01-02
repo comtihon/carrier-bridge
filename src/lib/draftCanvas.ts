@@ -1,6 +1,12 @@
 /** Where a workflow draft's steps go on the canvas, and what is said about them there. */
-import type { DraftChangeKind } from "./chatApi";
-import type { DraftEdit } from "./chatSessions";
+import type { DraftChange, DraftChangeKind } from "carrier-chat/client";
+
+/** One edit of a workflow draft, as the chat made it. */
+export interface DraftEdit {
+  revision: number;
+  message: string;
+  changes: DraftChange[];
+}
 
 export interface Point { x: number; y: number }
 

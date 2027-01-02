@@ -1,15 +1,19 @@
 import { useState, type ReactNode } from "react";
-import type { Plan, PlanItem } from "../client";
+import type { Plan, PlanItem, Work } from "../client";
+import { useChat } from "./host";
+import { Link } from "./Link";
 import { ITEM } from "./looks";
 import { Status } from "./Status";
 
 interface PlanPanelProps {
   plan: Plan;
+  /** The runs that were started for it. */
+  work: readonly Work[];
   /** Show this position of the transcript. */
   onShow: (pos: number) => void;
 }
 
-export function PlanPanel({ plan, onShow }: PlanPanelProps) {
+export function PlanPanel({ plan, work, onShow }: PlanPanelProps) {
   const [openItem, setOpenItem] = useState<string | null>(null);
   const tops = topItems(plan.items);
 
@@ -34,6 +38,7 @@ export function PlanPanel({ plan, onShow }: PlanPanelProps) {
               <span>{item.title}</span>
               <Status look={ITEM[item.status]} status={item.status} />
             </button>
+            <Worker item={item} />
             {openItem === item.id && <Details item={item} onShow={onShow} />}
             {list(item.id)}
           </li>
@@ -42,8 +47,42 @@ export function PlanPanel({ plan, onShow }: PlanPanelProps) {
     );
   };
 
-  if (plan.items.length === 0) return <p className="cc-meta">No plan yet.</p>;
-  return list(null);
+  return (
+    <>
+      {work.length > 0 && <Runs work={work} />}
+      {list(null)}
+    </>
+  );
+}
+
+function Runs({ work }: { work: readonly Work[] }) {
+  const { runLink } = useChat();
+  return (
+    <ul className="cc-runs" aria-label="Runs">
+      {work.map(({ run_id, title, status }) => (
+        <li key={run_id}>
+          <Link href={runLink(run_id)}>{title}</Link> <span className="cc-meta">{status.replaceAll("_", " ")}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Who works on an item, and where that can be watched. */
+function Worker({ item: { title, agent, run_id } }: { item: PlanItem }) {
+  const { runLink } = useChat();
+  const href = run_id ? runLink(run_id) : undefined;
+  if (!agent && href === undefined) return null;
+  return (
+    <p className="cc-worker cc-meta">
+      {agent && <span>{agent.name}</span>}
+      {href !== undefined && (
+        <Link href={href} label={`Open run: ${title}`}>
+          Open run
+        </Link>
+      )}
+    </p>
+  );
 }
 
 /** Where the lists begin: items without a parent here, and one of each circle, so that every item is drawn. */

@@ -4,8 +4,8 @@ The web UI of [AI Agents Carrier](https://github.com/comtihon/ai-agents-carrier)
 a software factory, an AI orchestration platform and a workflow automation
 engine in one. Build, run and supervise workflows and agents: a workflow editor and canvas,
 agents, scripts, datasources (REST, GraphQL, Google Sheets, Pub/Sub), events,
-run history, approvals, a chat panel, and agent sessions: long work with one
-agent on a connected machine (`packages/chat`), shown when the backend offers it.
+run history, approvals and a chat (`packages/chat`) that answers questions and
+gives work to agents, shown when the deployment has it switched on.
 
 Built with Next.js (static export), React and Tailwind.
 

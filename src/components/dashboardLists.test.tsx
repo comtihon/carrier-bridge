@@ -14,10 +14,10 @@ vi.mock("@/lib/listsApi", async () => ({
   ...await vi.importActual<typeof import("@/lib/listsApi")>("@/lib/listsApi"),
   setWorkflowStar: vi.fn(async () => undefined),
 }));
-// A backend without agent sessions.
-vi.mock("@/lib/agentSessionsApi", async () => ({
-  ...await vi.importActual<typeof import("@/lib/agentSessionsApi")>("@/lib/agentSessionsApi"),
-  getSessionFeatures: vi.fn(async () => []),
+// A backend without the chat.
+vi.mock("@/lib/chatSessionsApi", async () => ({
+  ...await vi.importActual<typeof import("@/lib/chatSessionsApi")>("@/lib/chatSessionsApi"),
+  getChatCapabilities: vi.fn(async () => ({ user_id: null, features: [] })),
 }));
 vi.mock("@/lib/api", async () => {
   const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api");

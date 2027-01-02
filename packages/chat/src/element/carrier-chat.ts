@@ -1,6 +1,6 @@
 import { createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import type { GetToken, SessionView } from "../client";
+import type { Draft, GetToken, SessionView } from "../client";
 import { Chat } from "../ui";
 import styles from "../ui/styles.css?inline";
 
@@ -8,12 +8,12 @@ import styles from "../ui/styles.css?inline";
 const PROPERTIES = ["getToken", "fetch"] as const;
 
 /**
- * `<carrier-chat base-url session-id theme locale>` with the property
+ * `<carrier-chat base-url session-id theme locale run-url>` with the property
  * `getToken`. Events: `open-link` (`{ href }`; `preventDefault()` when the host
- * opens it itself), `session-changed` and `needs-you` (the session).
+ * opens it itself), `session-changed` and `needs-you` (the session), `draft`.
  */
 export class CarrierChat extends HTMLElement {
-  static readonly observedAttributes = ["base-url", "session-id", "theme", "locale"];
+  static readonly observedAttributes = ["base-url", "session-id", "theme", "locale", "run-url"];
 
   private root: Root | null = null;
   private token: GetToken = () => null;
@@ -69,6 +69,7 @@ export class CarrierChat extends HTMLElement {
     const baseUrl = this.getAttribute("base-url");
     const sessionId = this.getAttribute("session-id");
     const locale = this.getAttribute("locale");
+    const runUrl = this.getAttribute("run-url");
     if (baseUrl === null || sessionId === null) {
       this.root?.render(null);
       return;
@@ -80,10 +81,12 @@ export class CarrierChat extends HTMLElement {
         getToken: this.token,
         theme: this.getAttribute("theme") === "dark" ? "dark" : "light",
         ...(locale !== null && { locale }),
+        ...(runUrl !== null && { runUrl }),
         ...(this.send && { fetch: this.send }),
         onOpenLink: (href) => !this.emit("open-link", { href }),
         onSessionChanged: (session: SessionView) => this.emit("session-changed", session),
         onNeedsYou: (session: SessionView) => this.emit("needs-you", session),
+        onDraft: (draft: Draft) => this.emit("draft", draft),
       }),
     );
   }

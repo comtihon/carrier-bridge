@@ -8,16 +8,18 @@ import type { PanelId } from "../panels/dock";
 /** Something the main area can open. */
 export type ItemRef =
   | { kind: "run" | "workflow" | "agent" | "datasource" | "event" | "script" | "runtime"; id: string }
-  /** A chat thread, or the caller's unpublished draft of the workflow `id`. */
-  | { kind: "chat" | "draft"; id: string }
+  /** The caller's unpublished draft of the workflow `id`. */
+  | { kind: "draft"; id: string }
   /** The runs of the workflow `id` on its graph (`#workflow-runs=<id>`). */
   | { kind: "workflow-runs"; id: string }
-  /** An agent session (`#session=<id>`), not a chat thread. */
+  /** A chat (`#session=<id>`). */
   | { kind: "session"; id: string }
+  /** One from before the chat had sessions: a thread, only to read. */
+  | { kind: "earlier-chat"; id: string }
   | { kind: "approval"; item: ApprovalCaseSummary };
 
 /** What a "New" button can start. */
-export type NewKind = "run" | "workflow" | "auto-workflow" | "agent" | "datasource" | "event" | "script";
+export type NewKind = "chat" | "run" | "workflow" | "auto-workflow" | "agent" | "datasource" | "event" | "script";
 
 export interface ShellNav {
   /** Open an item from a main screen or another item, with a way back to it. */

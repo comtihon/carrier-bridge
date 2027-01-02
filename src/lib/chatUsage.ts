@@ -1,5 +1,5 @@
 /** What to say about the caps of the chat. */
-import type { ChatCaps, ChatUsage, UsageStanding } from "./chatApi";
+import type { ChatCaps, UsageStanding } from "./chatApi";
 
 export function formatCount(n: number): string {
   return n.toLocaleString("en-US");
@@ -24,13 +24,4 @@ export function standingParts({ caps, used }: Pick<UsageStanding, "caps" | "used
 
 export function hasCap(caps: ChatCaps | null | undefined): boolean {
   return !!caps && (caps.tokens != null || caps.cost_usd != null || caps.messages != null);
-}
-
-const sameStanding = (a: UsageStanding, b: UsageStanding) => a.scope === b.scope && a.id === b.id && a.period === b.period;
-
-/** `usage` with what an event of the chat said since. */
-export function withStandings(usage: ChatUsage | undefined, seen: UsageStanding[]): ChatUsage {
-  const kept = (usage?.usage ?? []).filter((old) => !seen.some((now) => sameStanding(now, old)));
-  const all = [...kept, ...seen];
-  return { blocked: all.some((s) => s.state === "blocked"), usage: all };
 }

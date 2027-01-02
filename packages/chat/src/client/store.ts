@@ -1,7 +1,7 @@
 import { ApiError, SessionApi, sleep, type Host } from "./api";
 import { applyEvent, firstPos, hasNewer, hasOlder, INITIAL, joinNewer, joinOlder, lastPos, WINDOW } from "./state";
 import type { ChatState } from "./state";
-import type { Answer, Entry, LiveEvent, MessageMode } from "./types";
+import type { Answer, Draft, Entry, LiveEvent, MessageMode } from "./types";
 
 const PAGE = 50;
 /** The most the server gives at once. */
@@ -26,6 +26,8 @@ export class ChatStore {
   private readonly since = new Set<LiveEvent[]>();
   private cursor: string | null = null;
 
+  private readonly draftListeners = new Set<(draft: Draft) => void>();
+
   constructor(host: Host, session: string) {
     this.api = new SessionApi(host, session);
   }
@@ -36,6 +38,12 @@ export class ChatStore {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   };
+
+  /** Each edit of a workflow draft. It is no part of the state: only the host can show one. */
+  onDraft(listener: (draft: Draft) => void): () => void {
+    this.draftListeners.add(listener);
+    return () => this.draftListeners.delete(listener);
+  }
 
   setHost(host: Host): void {
     this.api.setHost(host);
@@ -148,6 +156,10 @@ export class ChatStore {
           }
           if (this.state.connection !== "live") this.set({ connection: "live", error: null });
           this.receive(batch.events);
+          // Not in `receive`, which gets some events twice.
+          for (const event of batch.events) {
+            if (event.event === "draft") for (const listener of this.draftListeners) listener(event.data);
+          }
           if (batch.events.length > 0) failures = 0;
           this.cursor = batch.cursor ?? this.cursor;
         }

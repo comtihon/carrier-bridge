@@ -120,7 +120,11 @@ export class FakeServer {
   }
 
   setState(state: SessionState): void {
-    this.publish({ event: "session", data: { ...this.session, state, rev: this.session.rev + 1 } });
+    this.update({ state });
+  }
+
+  update(change: Partial<SessionView>): void {
+    this.publish({ event: "session", data: { ...this.session, ...change, rev: this.session.rev + 1 } });
   }
 
   updatePlan(change: (plan: Plan) => Partial<Plan>): void {
@@ -175,6 +179,12 @@ export class FakeServer {
       case "plan":
         this.plan = event.data;
         break;
+      case "draft": {
+        const { workflow_id } = event.data;
+        const drafts = [...(this.session.drafts ?? []).filter((id) => id !== workflow_id), workflow_id];
+        this.session = { ...this.session, drafts, rev: this.session.rev + 1 };
+        break;
+      }
       case "reset":
         break;
     }
@@ -207,6 +217,7 @@ export class FakeServer {
     this.done.add(body.op_id);
     if (path === "/messages") {
       const { text, mode } = body as unknown as { text: string; mode: MessageMode };
+      if (this.session.title === "") this.update({ title: text.slice(0, 80) });
       const isBusy = this.session.state === "working" || this.session.state === "needs_you";
       const delivery = isBusy && mode === "queue" ? "queued" : "sent";
       this.add({ kind: "user", text, attachments: [], delivery });
